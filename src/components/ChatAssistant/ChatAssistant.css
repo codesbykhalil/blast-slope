@@ -1,0 +1,1351 @@
+/* 聊天组件容器 */
+.aiblast-chat-assistant {
+  position: fixed;
+  z-index: 10000;
+  bottom: 0;
+  right: 0;
+}
+
+/* 聊天按钮 */
+.chat-button {
+  position: fixed;
+  bottom: 30px;
+  right: 30px;
+  width: 55px;
+  height: 55px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #006d92, #005778);
+  box-shadow: 0 4px 15px rgba(0, 109, 146, 0.3);
+  cursor: pointer;
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10000;
+  user-select: none;
+}
+
+.chat-button:hover {
+  transform: scale(1.05);
+  box-shadow: 0 6px 18px rgba(0, 109, 146, 0.4);
+}
+
+.chat-button svg {
+  width: 24px;
+  height: 24px;
+}
+
+/* 聊天容器 */
+.chat-container {
+  position: fixed;
+  bottom: 100px;
+  right: 30px;
+  width: 350px;
+  height: 500px;
+  background: #ffffff;
+  border-radius: 20px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
+  display: none;
+  flex-direction: column;
+  z-index: 9999;
+  overflow: hidden;
+  border: 1px solid #e0e6f5;
+  resize: both;
+  min-width: 300px;
+  min-height: 400px;
+}
+
+/* 拖拽标题栏 */
+.draggable-header {
+  padding: 8px 15px;
+  background: linear-gradient(135deg, #006d92, #005778, #004a66);
+  color: white;
+  border-radius: 20px 20px 0 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: move;
+}
+
+.draggable-header h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.header-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.new-chat-button, .history-button, .close-button {
+  background: rgba(255, 255, 255, 0.2);
+  border: none;
+  color: white;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.history-button:hover, .close-button:hover, .new-chat-button:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+/* 消息区域 */
+.chat-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px;
+  background-color: #f9faff;
+}
+
+.message {
+  margin-bottom: 10px;
+  display: flex;
+  flex-direction: column;
+}
+
+.message.user {
+  align-items: flex-end;
+}
+
+.message.assistant {
+  align-items: flex-start;
+}
+
+.message-content {
+  max-width: 90%;
+  padding: 8px 12px;
+  border-radius: 15px;
+  font-size: 12px;
+  line-height: 1.4;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+  white-space: normal;
+  margin: 0;
+  word-break: break-word;
+  contain: layout;
+}
+
+.user .message-content {
+  background: linear-gradient(135deg, #006d92, #005778);
+  color: white;
+  border-radius: 15px 15px 0 15px;
+}
+
+.assistant .message-content {
+  background: #e7f5fa;
+  color: #333333;
+  border-radius: 15px 15px 15px 0;
+  max-width: 95%;
+}
+
+/* 输入区域 */
+.chat-input {
+  position: relative !important;
+  padding: 8px 10px !important;
+  border-top: 1px solid #e0e6f5;
+  display: flex;
+  gap: 6px !important;
+  background-color: white;
+  align-items: center;
+}
+
+/* 完全隐藏上下箭头调整按钮 */
+#userInput {
+  resize: none !important;
+  overflow: hidden !important; /* 重要 - 防止出现调整大小控件 */
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  height: 28px !important;
+  min-height: 28px !important;
+  max-height: 80px;
+  line-height: 15px !important;
+  font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 11px;
+  transition: border-color 0.2s;
+  outline: none;
+  box-sizing: border-box !important;
+  width: calc(100% - 60px) !important;
+  display: block !important;
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid #e0e6f5;
+  border-radius: 15px;
+  background-color: white;
+}
+
+/* 输入框焦点状态 */
+#userInput:focus {
+  border-color: #006d92;
+  height: 32px !important;
+}
+
+/* 只有在输入内容超过一行时才增加高度 */
+#userInput.has-content {
+  height: auto !important;
+  min-height: 32px !important;
+}
+
+/* 发送按钮样式 */
+#sendButton {
+  background: linear-gradient(135deg, #006d92, #005778);
+  color: white;
+  border: none;
+  border-radius: 15px;
+  padding: 0 10px;
+  height: 28px;
+  min-width: 35px;
+  cursor: pointer;
+  transition: all 0.3s;
+  font-weight: 500;
+  font-size: 11px;
+  flex-shrink: 0;
+  margin-left: 0 !important;
+}
+
+#sendButton:hover {
+  background: linear-gradient(135deg, #005070, #004a66);
+  box-shadow: 0 4px 10px rgba(0, 109, 146, 0.2);
+}
+
+#sendButton:disabled {
+  background: #ccc;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* 停止生成按钮样式 - 与发送按钮保持一致 */
+#stopButton {
+  background: #f2f2f2;
+  color: #666;
+  border: none;
+  border-radius: 15px;
+  padding: 0 10px; /* 与发送按钮相同 */
+  height: 28px; /* 与发送按钮相同 */
+  min-width: 35px; /* 与发送按钮相同 */
+  cursor: pointer;
+  transition: all 0.3s;
+  font-weight: 500;
+  font-size: 11px;
+  flex-shrink: 0;
+  margin-right: 8px;
+  display: none; /* 默认隐藏 */
+}
+
+#stopButton:hover {
+  background: #e6e6e6;
+  color: #333;
+}
+
+#stopButton.visible {
+  display: block; /* 生成回复时显示 */
+}
+
+/* 图片上传按钮样式 */
+.image-upload-button {
+  background: none;
+  border: none;
+  color: #006d92;
+  cursor: pointer;
+  padding: 4px !important;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.2s;
+  flex-shrink: 0;
+  width: 28px !important;
+  height: 28px !important;
+}
+
+.image-upload-button:hover {
+  background-color: #e7f5fa;
+}
+
+/* 图片预览容器 */
+.image-preview-container {
+  border: 1px solid #e0e6f5;
+  border-radius: 8px;
+  margin: 6px 12px;
+  overflow: hidden;
+  background-color: white;
+  max-width: calc(100% - 24px);
+}
+
+.image-preview-header {
+  padding: 4px 8px;
+  background-color: #e7f5fa;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: #333333;
+}
+
+.image-preview-header button {
+  background: none;
+  border: none;
+  color: #999;
+  cursor: pointer;
+  font-size: 16px;
+}
+
+.image-preview-header button:hover {
+  color: #ff4d4f;
+}
+
+.image-preview-content {
+  padding: 6px;
+  display: flex;
+  justify-content: center;
+}
+
+.image-preview-content img {
+  max-width: 100%;
+  max-height: 120px;
+  border-radius: 4px;
+}
+
+/* 消息中的图片样式 */
+.message-image-container {
+  margin-bottom: 10px;
+  max-width: 100%;
+}
+
+.message-image {
+  max-width: 100%;
+  max-height: 100px;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.user .message-image {
+  border-radius: 8px 8px 0 8px;
+}
+
+.message-text {
+  margin-top: 6px;
+}
+
+/* 历史记录面板 - 修复高度和位置 */
+.history-panel {
+  position: absolute;
+  top: 0;
+  right: -280px; /* 与面板宽度相匹配 */
+  width: 280px;
+  height: 100%; /* 保持与父容器相同高度 */
+  background: white;
+  border-left: 1px solid #e0e6f5;
+  z-index: 10001;
+  transition: right 0.3s ease;
+  display: flex;
+  flex-direction: column;
+  box-shadow: -2px 0 8px rgba(0, 0, 0, 0.08); /* 添加阴影效果 */
+}
+
+.history-panel.visible {
+  right: 0;
+}
+
+/* 历史记录头部 - 调整样式与主头部协调 */
+.history-header {
+  padding: 7px 15px; /* 与主头部高度一致 */
+  background: linear-gradient(135deg, #006d92, #005778, #004a66);
+  color: white;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-radius: 0; /* 确保没有圆角 */
+}
+
+.history-header h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.history-close {
+  background: none;
+  border: none;
+  color: white;
+  cursor: pointer;
+  font-size: 20px;
+}
+
+/* 历史记录列表项样式美化 */
+.history-item {
+  padding: 10px 12px;
+  border-bottom: 1px solid #e0e6f5;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  position: relative;
+  margin: 0 5px 5px 5px; /* 添加间距 */
+  border-radius: 8px; /* 圆角 */
+}
+
+.history-item:hover {
+  background-color: #f0f7fa;
+  transform: translateY(-1px); /* 轻微上浮效果 */
+  box-shadow: 0 2px 4px rgba(0, 109, 146, 0.1); /* 悬停时添加阴影 */
+}
+
+/* 改进历史记录项标题 */
+.history-item .title {
+  font-size: 12px;
+  font-weight: 500;
+  color: #006d92; /* 使用主题色 */
+  margin-bottom: 5px;
+  padding-right: 25px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 改进预览文本样式 */
+.history-item .preview {
+  font-size: 11px;
+  color: #666;
+  margin-bottom: 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-right: 25px;
+  opacity: 0.85; /* 轻微透明 */
+}
+
+/* 改善日期显示 */
+.history-item .date {
+  font-size: 10px;
+  color: #888;
+  font-style: italic; /* 斜体日期 */
+}
+
+/* 改进删除按钮 */
+.history-item .delete-button {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  color: #bbb;
+  cursor: pointer;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  opacity: 0.7;
+  font-size: 14px;
+  transition: all 0.2s;
+}
+
+.history-item .delete-button:hover {
+  background-color: #ffeeee;
+  color: #ff4d4f;
+  opacity: 1;
+}
+
+/* 历史列表容器调整 */
+.history-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 5px;
+  background-color: #fafbfd; /* 轻微背景色 */
+}
+
+/* 当历史记录为空时的样式 */
+.history-item.empty {
+  text-align: center;
+  color: #999;
+  padding: 25px 15px;
+  background: none;
+  border: 1px dashed #ddd;
+  margin: 20px 10px;
+  font-style: italic;
+}
+
+/* 活跃的历史记录项 */
+.history-item.active {
+  background-color: #e7f5fa;
+  border-left: 3px solid #006d92;
+}
+
+/* 思考中消息样式 */
+.message.thinking .message-content {
+  background-color: #f0f4ff !important;
+  border: 1px dashed #91c4d6 !important;
+  color: #006d92 !important;
+  font-size: 11px !important;
+  box-shadow: none !important;
+  border-radius: 15px !important;
+  padding: 8px 12px !important;
+}
+
+.thinking-header {
+  font-weight: bold !important;
+  margin-bottom: 4px !important;
+  color: #006d92 !important;
+  font-size: 11px !important;
+}
+
+/* 图标样式 */
+.fas {
+  font-style: normal;
+}
+.fa-history:before {
+  content: "↻";
+}
+.fa-times:before {
+  content: "×";
+}
+.fa-plus:before {
+  content: "+";
+}
+
+/* 代码块样式 */
+.message-content pre {
+  background-color: #f5f7fa;
+  padding: 8px;
+  border-radius: 6px;
+  overflow-x: auto;
+  margin: 6px 0;
+  border: 1px solid #e0e6f5;
+}
+
+.message-content code {
+  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+  font-size: 11px;
+  background-color: #f0f2f7;
+  padding: 1px 3px;
+  border-radius: 3px;
+}
+
+.message-content pre code {
+  background-color: transparent;
+  padding: 0;
+  border-radius: 0;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+/* 强化表格样式 - 更加美观的版本 */
+.message-content table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 10px 0;
+  font-size: 12px;
+  border: 1px solid #c0d8e2;
+  background-color: white;
+  display: table;
+  table-layout: fixed;
+  box-shadow: 0 1px 4px rgba(0, 109, 146, 0.08);
+}
+
+/* 更明显的表头样式 */
+.message-content th {
+  background-color: #e7f0f7;
+  padding: 6px 10px;
+  border: 1px solid #c0d8e2;
+  text-align: center;
+  font-weight: 600;
+  color: #006d92;
+  white-space: normal;
+  word-break: break-word;
+}
+
+/* 调整单元格样式 */
+.message-content td {
+  padding: 6px 10px;
+  border: 1px solid #d8e5ec;
+  vertical-align: middle;
+  white-space: normal;
+  word-break: break-word;
+}
+
+/* 增强表格行的交替颜色 */
+.message-content tr:nth-child(even) {
+  background-color: #f7fbff;
+}
+
+.message-content tr:hover {
+  background-color: #f0f7fc;
+}
+
+/* 确保表格在小屏幕上可以水平滚动 */
+.message-content .table-container {
+  width: 100%;
+  overflow-x: auto;
+  margin: 12px 0;
+  border-radius: 3px;
+}
+
+/* 自定义输入框样式 - 调整宽度 */
+.custom-input {
+  flex: 1;
+  border: 1px solid #e0e6f5;
+  border-radius: 15px;
+  padding: 6px 10px;
+  min-height: 28px;
+  max-height: 80px;
+  line-height: 15px;
+  font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 11px;
+  transition: border-color 0.2s;
+  outline: none;
+  overflow: hidden !important;
+  box-sizing: border-box;
+  width: calc(100% - 52px);
+  background-color: white;
+  margin-right: 8px;
+  position: relative;
+  z-index: 1;
+  display: block;
+  resize: none !important;
+  -webkit-resize: none !important;
+  -moz-resize: none !important;
+}
+
+.custom-input:focus {
+  border-color: #006d92;
+}
+
+/* 调整输入框占位符文字样式 */
+.custom-input:empty:before {
+  content: attr(placeholder);
+  color: #aaa;
+  pointer-events: none;
+  display: block;
+  font-weight: 300;
+  opacity: 0.8;
+  font-size: 11px;
+}
+
+/* 创建一个小型精确的遮挡元素 */
+.custom-input::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px !important;
+  height: 16px !important;
+  background-color: white;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* 添加水平分隔线样式 */
+.message-content hr {
+  border: 0;
+  height: 1px;
+  background-image: linear-gradient(to right, rgba(0, 109, 146, 0.1), rgba(0, 109, 146, 0.5), rgba(0, 109, 146, 0.1));
+  margin: 15px 0;
+}
+
+/* 添加公式渲染样式 */
+.message-content .math-output {
+  display: inline-block;
+  min-height: 24px;
+}
+
+/* 增强公式容器稳定性但不改变其外观 */
+.math-container {
+  display: inline-block;
+  min-height: 1em;
+  vertical-align: middle;
+}
+
+/* 恢复MathJax默认样式，只保留防闪烁属性 */
+.message-content .MathJax {
+  transition: none !important;
+  overflow-x: auto;
+  max-width: 100%;
+  margin: 6px 0;
+}
+
+/* 恢复行间公式的默认外观 */
+.message-content mjx-container[jax="CHTML"][display="true"] {
+  margin: 1em 0 !important;
+  font-weight: normal !important;
+}
+
+/* 保留稳定性属性 */
+.MathJax[data-formula-rendered="true"] {
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+
+/* 修复MathJax公式显示加粗问题 */
+.message-content mjx-container {
+  font-weight: normal !important;
+}
+
+.message-content mjx-math {
+  font-weight: normal !important;
+}
+
+/* 确保不同类型MathJax元素都使用正常字重 */
+.message-content .MathJax {
+  font-weight: normal !important;
+}
+
+.message-content .mjx-char {
+  font-weight: normal !important;
+}
+
+/* 优化公式间距 */
+.message-content mjx-container[jax="CHTML"][display="true"] {
+  margin: 1em 0 !important;
+  font-weight: normal !important;
+}
+
+/* 删除所有重复和冲突的公式样式 */
+.message-content mjx-container[jax="CHTML"][display="true"] {
+  display: block !important;
+  margin: 1em 0 !important;
+  font-weight: normal !important;
+}
+
+/* 恢复主要公式样式，保持原有的MathJax样式 */
+.message-content .MathJax {
+  transition: none !important;
+  font-weight: normal !important;
+  overflow-x: auto;
+  max-width: 100%;
+  margin: 6px 0;
+}
+
+/* 简单样式确保公式容器稳定 */
+.math-container {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+/* 确保所有公式字符使用正常字重 */
+.message-content mjx-container,
+.message-content mjx-math,
+.message-content .mjx-char {
+  font-weight: normal !important;
+}
+
+/* 添加特殊标记样式 */
+.special-marker {
+  display: block;
+  padding: 5px;
+  margin: 10px 0;
+  background-color: #f0f6ff;
+  border-left: 3px solid #006d92;
+  font-weight: bold;
+}
+
+.triple-equal {
+  display: inline;
+  font-family: monospace;
+}
+
+/* 增强Markdown样式 */
+
+/* 标题样式 */
+.message-content h1 {
+  font-size: 1.8em;
+  margin: 1em 0 0.6em;
+  border-bottom: 1px solid #eaecef;
+  padding-bottom: 0.3em;
+  color: #005070;
+}
+
+.message-content h2 {
+  font-size: 1.5em;
+  margin: 1em 0 0.6em;
+  border-bottom: 1px solid #eaecef;
+  padding-bottom: 0.3em;
+  color: #005778;
+}
+
+.message-content h3 {
+  font-size: 1.3em;
+  margin: 1em 0 0.6em;
+  color: #006d92;
+}
+
+.message-content h4 {
+  font-size: 1.2em;
+  margin: 1em 0 0.6em;
+  color: #006d92;
+}
+
+.message-content h5 {
+  font-size: 1.1em;
+  margin: 1em 0 0.6em;
+  color: #006d92;
+}
+
+.message-content h6 {
+  font-size: 1em;
+  margin: 1em 0 0.6em;
+  color: #006d92;
+  font-weight: 500;
+}
+
+/* 优化列表显示 */
+.message-content ul.md-list,
+.message-content ol.md-list {
+  margin: 0.5em 0;
+  padding-left: 1.5em;
+}
+
+/* 精致的无序列表样式 */
+.message-content ul.md-list {
+  list-style-type: none;
+}
+
+.message-content ul.md-list li {
+  position: relative;
+  padding-left: 0.5em; 
+  margin: 0.2em 0;
+  line-height: 1.5;
+}
+
+.message-content ul.md-list li::before {
+  content: "▪";  /* 使用小方块替代大黑点 */
+  position: absolute;
+  left: -1em;
+  color: #555;
+  font-size: 0.75em;
+  top: 0.4em;
+}
+
+/* 可选的替代样式，使用小方块或其他符号 */
+.message-content blockquote ul.md-list li::before {
+  content: "▫";
+}
+
+/* 优化段落和换行 */
+.message-content br {
+  display: block;
+  margin: 0.5em 0;
+  content: "";
+}
+
+/* 箭头符号样式 */
+.message-content .arrow-marker {
+  color: #ff4d4f;
+  font-weight: bold;
+  margin-right: 5px;
+}
+
+/* 特殊标记样式 - 增强 */
+.special-marker {
+  display: block;
+  padding: 8px 12px;
+  margin: 15px 0;
+  background-color: #f0f6ff;
+  border-left: 4px solid #006d92;
+  font-weight: bold;
+  border-radius: 0 4px 4px 0;
+}
+
+/* 只保留必要的公式样式 - 删除其他所有公式相关CSS */
+.message-content mjx-container[jax="CHTML"][display="true"] {
+  display: block !important;
+  margin: 1em 0 !important;
+  font-weight: normal !important;
+}
+
+.message-content .MathJax {
+  transition: none !important;
+  font-weight: normal !important;
+}
+
+.math-container {
+  display: inline;
+}
+
+/* 禁用所有可能导致问题的过渡效果 */
+.message-content mjx-container * {
+  transition: none !important;
+}
+
+/* 删除所有现有公式样式，只保留以下简单规则 */
+
+/* 公式基本样式 */
+.MathJax {
+  outline: none !important;
+}
+
+/* 行内公式样式 */
+mjx-container:not([display="true"]) {
+  display: inline !important;
+}
+
+/* 行间公式样式 */
+mjx-container[display="true"] {
+  display: block !important;
+  margin: 1em 0 !important;
+}
+
+/* 修复公式宽度问题，让公式更好地利用可用空间 */
+mjx-container {
+  width: auto !important;
+  max-width: 100% !important;
+  min-width: auto !important;
+}
+
+.message-content mjx-container[jax="CHTML"][display="true"] {
+  display: block !important;
+  margin: 1em 0 !important;
+  width: 100% !important;
+  overflow-x: auto;
+}
+
+/* 行内公式不应该受到不必要的宽度限制 */
+mjx-container:not([display="true"]) {
+  display: inline !important; 
+  max-width: none !important;
+}
+
+/* 确保公式容器不受限制 */
+.message-content .MathJax {
+  width: auto !important;
+  min-width: auto !important;
+  max-width: none !important;
+}
+
+/* 修复行内公式的对齐和宽度 */
+.message-content mjx-math {
+  max-width: none !important; 
+  min-width: auto !important;
+}
+
+/* 移除可能导致容器宽度限制的规则 */
+.math-container {
+  display: inline !important;
+  max-width: none !important;
+  width: auto !important;
+}
+
+/* 删除所有之前的MathJax相关样式 */
+
+/* 彻底重置公式样式，只保留真正必要的规则 */
+.message-content .formula {
+  display: inline-block;
+  margin: 0;
+  padding: 0;
+}
+
+/* 确保行间公式有正确的边距和宽度 */
+mjx-container[display="true"] {
+  overflow-x: auto;
+  overflow-y: hidden;
+  margin: 1em 0 !important;
+  width: auto !important;
+  min-width: 0 !important;
+  padding: 0 !important;
+}
+
+/* 确保行内公式正确显示 */
+mjx-container:not([display="true"]) {
+  display: inline !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+/* 禁用所有MathJax元素的过渡效果 */
+mjx-container * {
+  transition: none !important;
+}
+
+/* 修复公式字体和文本属性 */
+.message-content mjx-container {
+  font-weight: normal !important;
+  font-size: inherit !important;
+  line-height: normal !important;
+}
+
+/* 禁止任何可能干扰公式布局的属性 */
+.math-container, .MathJax {
+  display: inline !important;  
+  width: auto !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  border: none !important;
+  background: none !important;
+}
+
+/* 删除Lines 439-628中所有MathJax相关样式 */
+
+/* 删除所有冲突和重复的MathJax样式 */
+
+/* 添加统一的MathJax样式 */
+/* 行内公式样式 */
+mjx-container:not([display="true"]) {
+  display: inline !important;
+  margin: 0 3px !important;
+}
+
+/* 行间公式样式 */
+mjx-container[display="true"] {
+  display: block !important;
+  margin: 1em 0 !important;
+  text-align: center !important;
+}
+
+/* 通用MathJax设置 */
+.message-content mjx-container {
+  font-size: 100% !important;
+  font-weight: normal !important;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+/* 防止公式闪烁 */
+mjx-container * {
+  transition: none !important;
+}
+
+/* 确保公式容器不干扰布局 */
+.MathJax, .math-container {
+  display: inline !important;
+  background: none !important;
+  border: none !important;
+}
+
+/* 添加一个重要的CSS规则来防止闪烁 */
+/* 已处理的公式保持可见状态 */
+mjx-container[data-processed="true"] {
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+/* 确保所有公式可见 */
+mjx-container {
+  visibility: visible !important;
+}
+
+/* 简化公式相关CSS，避免冲突 */
+.math-formula {
+  display: inline-block;
+  min-height: 1em;
+  font-family: inherit;
+}
+
+.math-formula[data-formula-type="display"] {
+  display: block;
+  width: 100%;
+  margin: 1em 0;
+  text-align: center;
+}
+
+/* 确保MathJax能正确渲染 */
+.MathJax {
+  outline: none !important;
+  font-weight: normal !important;
+}
+
+/* 修复箭头列表项样式 */
+.message-content li:before {
+  margin-right: 0;
+}
+
+/* 添加新的数学公式样式 */
+.math-display, .math-inline {
+  font-weight: normal !important;
+  line-height: normal !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.math-display {
+  display: block;
+  text-align: center;
+  margin: 1em 0 !important;
+  width: 100%;
+}
+
+.math-inline {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+/* 简化MathJax样式规则 */
+mjx-container {
+  overflow-x: auto;
+  overflow-y: hidden;
+  min-width: auto !important;
+  outline: none !important;
+}
+
+mjx-container[display="true"] {
+  display: block !important;
+  text-align: center !important;
+  margin: 1em 0 !important;
+}
+
+mjx-container[display="true"] mjx-math {
+  min-width: auto !important;
+}
+
+mjx-container:not([display="true"]) {
+  display: inline-block !important;
+  margin: 0 !important;
+  vertical-align: middle !important;
+}
+
+/* 确保MathJax中不使用粗体 */
+.MathJax, mjx-math, mjx-container, mjx-container * {
+  font-weight: normal !important;
+  transition: none !important;
+}
+
+/* 增强数学公式的稳定性 */
+mjx-container[data-rendered="true"] {
+  display: inline-block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  pointer-events: none !important; /* 防止事件干扰 */
+}
+
+/* 确保行间公式有正确的显示方式 */
+mjx-container[data-rendered="true"][display="true"] {
+  display: block !important;
+  text-align: center !important;
+  margin: 1em 0 !important;
+  width: auto !important;
+}
+
+/* 保护渲染过的数学元素不被修改 */
+.math-display[data-processed="true"], 
+.math-inline[data-processed="true"] {
+  contain: content !important;
+  pointer-events: none !important;
+}
+
+/* 增强MathJax显示稳定性 */
+.math-display, .math-inline {
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  -webkit-font-smoothing: subpixel-antialiased;
+  will-change: contents;
+}
+
+/* 公式渲染稳定性增强 - 防止公式闪烁 */
+.math-display, .math-inline {
+  display: inline-block;
+  min-height: 1em;
+  opacity: 1 !important;
+  visibility: visible !important;
+  transition: none !important;
+}
+
+.math-display {
+  display: block;
+  width: 100%;
+  text-align: center;
+  margin: 0.75em 0 !important;
+  overflow-x: auto;
+}
+
+/* 确保公式内容在渲染前后不会闪烁 */
+mjx-container {
+  visibility: visible !important;
+  opacity: 1 !important;
+  min-height: 1em;
+  transition: none !important;
+}
+
+/* 隐藏未渲染的TeX源代码，但保持空间 */
+.math-display .MathJax_Preview,
+.math-inline .MathJax_Preview {
+  visibility: hidden;
+  opacity: 0;
+  height: 0;
+  position: absolute;
+}
+
+/* 确保MathJax和原始文本有相似的空间占用，防止布局跳动 */
+.math-display .tex-source,
+.math-inline .tex-source {
+  display: none;
+}
+
+/* 防止MathJax渲染过程中的可见性变化 */
+.MathJax {
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+/* 禁用所有公式相关的过渡效果 */
+.message-content mjx-container,
+.message-content mjx-math,
+.message-content .MathJax,
+.message-content .math-display,
+.message-content .math-inline,
+.message-content .MathJax *,
+.message-content mjx-container * {
+  transition: none !important;
+  animation: none !important;
+}
+
+/* 数学公式相关样式修复 */
+.message-content .math-display, 
+.message-content .math-inline {
+  overflow: visible;
+  line-height: 1.5;
+}
+
+.message-content .math-display {
+  display: block;
+  text-align: center;
+  margin: 0.5em 0;
+  padding: 0;
+}
+
+.message-content .math-inline {
+  display: inline-block;
+  vertical-align: middle;
+  margin: 0;
+  padding: 0;
+}
+
+/* MathJax生成的容器元素样式调整 */
+.message-content mjx-container {
+  display: inline-block !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  min-width: auto !important;
+}
+
+/* 显示公式的容器调整 */
+.message-content mjx-container[jax="CHTML"][display="true"] {
+  display: block !important;
+  text-align: center;
+  margin: 0.5em 0 !important;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+/* 确保公式表达式内容不换行 */
+.message-content mjx-math {
+  white-space: nowrap !important;
+}
+
+/* 优化列表显示 */
+.message-content ul.md-list,
+.message-content ol.md-list {
+  margin: 0.5em 0;
+  padding-left: 1.5em;
+}
+
+/* 添加更精致的列表样式 */
+.message-content ul.md-list {
+  list-style-type: none;
+}
+
+.message-content ul.md-list li {
+  position: relative;
+  padding-left: 0.5em; 
+  margin: 0.2em 0;
+  line-height: 1.5;
+}
+
+.message-content ul.md-list li::before {
+  content: "•";
+  position: absolute;
+  left: -1em;
+  color: #666;
+  font-size: 0.8em;
+  top: 0.2em;
+}
+
+/* 针对工程案例等专业内容的列表样式 */
+.message-content ul.md-list li::before {
+  content: "▪";
+  font-size: 0.7em;
+  color: #555;
+}
+
+/* 可选的替代样式，使用小方块或其他符号 */
+.message-content blockquote ul.md-list li::before {
+  content: "▫";
+}
+
+/* 优化段落和换行 */
+.message-content br {
+  display: block;
+  margin: 0.5em 0;
+  content: "";
+}
+
+/* 改进MathJax公式样式 */
+/* 确保公式正确居中显示 */
+mjx-container[jax="CHTML"][display="true"] {
+  display: block !important;
+  margin: 0.5em auto !important;
+  text-align: center !important;
+  max-width: 100% !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+}
+
+/* 行内公式对齐 */
+mjx-container[jax="CHTML"]:not([display="true"]) {
+  display: inline-block !important;
+  line-height: normal !important;
+  vertical-align: middle !important;
+  padding: 0 0.2em !important;
+}
+
+/* 公式内容的字体设置 */
+mjx-container mjx-math {
+  font-size: 115% !important;
+  min-height: 1em !important;
+  line-height: 1.5 !important;
+}
+
+/* 保证上下标正确显示 */
+mjx-container mjx-msub, mjx-container mjx-msup, mjx-container mjx-msubsup {
+  line-height: normal !important;
+  vertical-align: baseline !important;
+}
+
+/* 分数样式改进 */
+mjx-container mjx-frac {
+  line-height: 1 !important;
+}
+
+/* 确保公式中的分母分子比例合适 */
+mjx-container mjx-frac > mjx-den {
+  border-top: 1px solid !important;
+  padding-top: 0.1em !important;
+}
+
+mjx-container mjx-frac > mjx-num {
+  padding-bottom: 0.1em !important;
+}
+
+/* 根号样式 */
+mjx-container mjx-sqrt, mjx-container mjx-root {
+  padding-top: 2px !important;
+}
+
+/* 矩阵样式 */
+mjx-container mjx-mtable {
+  vertical-align: middle !important;
+  text-align: center !important;
+  margin: 0 auto !important;
+}
+
+/* 括号样式 */
+mjx-container .mjx-mrow {
+  display: inline-block !important;
+  white-space: nowrap !important;
+}

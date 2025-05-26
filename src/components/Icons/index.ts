@@ -1,0 +1,76 @@
+import Background from "./Background"
+import RockStructure from "./RockStructure"
+import Text from "./Text"
+import RockSpecies from "./RockSpecies"
+import Search from "./Search"
+import RockStructureFace from "./RockStructureFace"
+import Graphics from "./Graphics"
+import Pixabay from "./Pixabay"
+import Uploads from "./Uploads"
+import Logo from "./Logo"
+import Compress from "./Compress"
+import Expand from "./Expand"
+import Undo from "./Undo"
+import Redo from "./Redo"
+import Layers from "./Layers"
+import Refresh from "./Refresh"
+import TimePast from "./TimePast"
+import AddCircleOutline from "./AddCircleOutline"
+import RemoveCircleOutline from "./RemoveCircleOutline"
+import InformationCircleOutline from "./InformationCircleOutline"
+import Strength from "./Strength"
+import SwapHorizontal from "./SwapHorizontal"
+import ArrowBackOutline from "./ArrowBackOutline"
+import Underline from "./Underline"
+import Add from "./Add"
+import Video from "./Video"
+import Feedback from "./Feedback"
+import Videos from "~/views/DesignEditor/components/Panels/panelItems/GroundStress"
+import BlastHoleArrangement from "./BlastHoleArrangement"
+import Outline from "./Outline"
+import Export from "./Export"
+import AiChat from "./Ai"
+import Area from "./Area"
+import Model from "./Model"
+import Information from "./Information"
+import Dynamite from "./Dynamite"
+class Icons {
+  
+  static Background = Background
+  static RockStructure = RockStructure
+  static Text = Text
+  static RockSpecies = RockSpecies
+  static Search = Search
+  static RockStructureFace = RockStructureFace
+  static Videos = Video
+  static Graphics = Graphics
+  static Pixabay = Pixabay
+  static Uploads = Uploads
+  static Area = Area
+  static Model = Model
+  static Logo = Logo
+  static Compress = Compress
+  static Expand = Expand
+  static Undo = Undo
+  static Redo = Redo
+  static Refresh = Refresh
+  static Layers = Layers
+  static TimePast = TimePast
+  static AddCircleOutline = AddCircleOutline
+  static RemoveCircleOutline = RemoveCircleOutline
+  static InformationCircleOutline = InformationCircleOutline
+  static Strength = Strength
+  static SwapHorizontal = SwapHorizontal
+  static ArrowBackOutline = ArrowBackOutline
+  static Underline = Underline
+  static Add = Add
+  static Feedback = Feedback
+  static BlastHoleArrangement = BlastHoleArrangement
+  static Outline = Outline
+  static Export = Export
+  static AiChat = AiChat
+  static Information = Information
+  static Dynamite = Dynamite
+}
+
+export default Icons

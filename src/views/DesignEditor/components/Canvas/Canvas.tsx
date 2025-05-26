@@ -1,0 +1,92 @@
+import React, { useState } from "react"
+import Playback from "../Playback"
+import useDesignEditorContext from "~/hooks/useDesignEditorContext"
+import { Button } from "baseui/button"
+import Canvas2D from "./Canvas2D"
+import Canvas3D from "./Canvas3D"
+
+/**
+ * 设计编辑器的主画布组件
+ * 负责渲染编辑器的主要工作区域，包含2D/3D切换功能
+ */
+export default function () {
+  const { displayPlayback } = useDesignEditorContext()
+  const [is3D, setIs3D] = useState(false)
+
+  return (
+    <div style={{ flex: 1, display: "flex", position: "relative" }}>
+      {displayPlayback && <Playback />}
+      
+      {/* 2D/3D 切换按钮组 */}
+      <div style={{
+        position: "absolute",
+        top: "10px",
+        right: "10px",
+        zIndex: 1000,
+        display: "flex",
+        gap: "4px",
+        background: "rgba(255, 255, 255, 0.9)",
+        padding: "4px",
+        borderRadius: "8px",
+        boxShadow: "0 2px 6px rgba(0,0,0,0.1)"
+      }}>
+        <Button
+          onClick={() => setIs3D(false)}
+          size="compact"
+          overrides={{
+            Root: {
+              style: {
+                backgroundColor: !is3D ? "#4f4f4f" : "#ffffff",
+                color: !is3D ? "#ffffff" : "#4f4f4f",
+                borderRadius: "6px",
+                marginRight: "2px",
+                transition: "all 0.3s ease",
+                ':hover': {
+                  backgroundColor: !is3D ? "#3f3f3f" : "#f5f5f5"
+                }
+              }
+            }
+          }}
+        >
+          2D
+        </Button>
+        <Button
+          onClick={() => setIs3D(true)}
+          size="compact"
+          overrides={{
+            Root: {
+              style: {
+                backgroundColor: is3D ? "#4f4f4f" : "#ffffff",
+                color: is3D ? "#ffffff" : "#4f4f4f",
+                borderRadius: "6px",
+                marginLeft: "2px",
+                transition: "all 0.3s ease",
+                ':hover': {
+                  backgroundColor: is3D ? "#3f3f3f" : "#f5f5f5"
+                }
+              }
+            }
+          }}
+        >
+          3D
+        </Button>
+      </div>
+
+      {/* 渲染区域 */}
+      <div style={{ 
+        position: 'relative',
+        flex: 1,
+        width: '100%',
+        height: '100%'
+      }}>
+        {/* 画布区域 */}
+        <div style={{ 
+          width: '100%',
+          height: '100%'
+        }}>
+          {is3D ? <Canvas3D /> : <Canvas2D />}
+        </div>
+      </div>
+    </div>
+  )
+}

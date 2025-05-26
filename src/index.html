@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/src/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Aiblast</title>
+    
+    <!-- MathJax预设样式，修复间距问题 -->
+    <style>
+      /* 全局性防闪烁处理 - 渲染前隐藏公式 */
+      .math-display, .math-inline {
+        visibility: hidden;
+      }
+      
+      /* 公式渲染后显示 */
+      .math-display[data-processed="true"], 
+      .math-inline[data-processed="true"],
+      .MathJax_Processed {
+        visibility: visible !important;
+      }
+      
+      /* 控制公式容器 */
+      .math-display, .math-inline {
+        display: inline-block;
+        margin: 0;
+        padding: 0;
+      }
+      
+      /* 行内公式紧凑显示 */
+      .math-inline {
+        display: inline-block;
+        vertical-align: middle;
+      }
+      
+      /* 显示公式居中且没有过多空白 */
+      .math-display {
+        display: block;
+        text-align: center;
+        margin: 0.5em 0;
+      }
+      
+      /* MathJax生成的容器元素样式调整 */
+      mjx-container {
+        display: inline-block;
+        margin: 0 !important;
+        padding: 0 !important;
+        min-width: auto !important;
+        outline: none !important;
+      }
+      
+      /* 显示公式的容器调整 */
+      mjx-container[jax="CHTML"][display="true"] {
+        display: block;
+        text-align: center;
+        margin: 0.5em 0 !important;
+      }
+      
+      /* 修复MathJax可能的溢出问题 */
+      .message-content {
+        overflow-x: auto;
+        width: 100%;
+      }
+      
+      /* 确保公式表达式内容不换行 */
+      mjx-math {
+        white-space: nowrap !important;
+      }
+    </style>
+    
+    <!-- MathJax 配置 -->
+    <script>
+      window.MathJax = {
+        tex: {
+          inlineMath: [['$', '$'], ['\\(', '\\)']],
+          displayMath: [['$$', '$$'], ['\\[', '\\]']],
+          processEscapes: true,
+          tags: 'ams',
+          packages: ['base', 'ams', 'noerrors', 'noundefined']
+        },
+        output: {
+          displayAlign: 'center',
+          displayIndent: '0',
+        },
+        options: {
+          enableMenu: false,
+          skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'],
+          processHtmlClass: 'math',
+          renderActions: {
+            // 先找到所有公式
+            find: [10, function(doc) {
+              for (const math of doc.math) {
+                // 给公式容器添加处理中标记
+                if (math.state() < 1) {
+                  const node = document.getElementById(math.inputID);
+                  if (node) {
+                    node.classList.add('MathJax_Processing');
+                  }
+                }
+              }
+            }],
+            // 渲染完成后标记
+            addMenu: [0, '', ''],
+            markAsProcessed: [1000, function(doc) {
+              // 确保所有容器都被标记为已处理
+              for (const math of doc.math) {
+                const node = document.getElementById(math.inputID);
+                if (node) {
+                  node.classList.remove('MathJax_Processing');
+                  node.classList.add('MathJax_Processed');
+                  node.setAttribute('data-processed', 'true');
+                }
+              }
+              
+              // 也处理我们自定义的容器
+              const allMath = document.querySelectorAll('.math-display, .math-inline');
+              allMath.forEach(node => {
+                node.setAttribute('data-processed', 'true');
+                node.classList.add('MathJax_Processed');
+              });
+            }, '']
+          }
+        },
+        startup: {
+          ready: function() {
+            // 防止闪烁
+            MathJax.startup.defaultReady();
+            console.log('MathJax 初始化完成');
+          }
+        }
+      };
+    </script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js"></script>
+  </head>
+  <body style="margin: 0; font-family: 'Uber Move Text';">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html> 
