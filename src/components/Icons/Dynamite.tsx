@@ -13,7 +13,7 @@ function Outline({ size, isActive }: { size: number, isActive?: boolean }) {
   };
   return (
     <img 
-    src="/images/logo/开挖轮廓.png" 
+    src="src\assets\images\logo\装药设计.png" 
     alt="Logo" 
     style={styles}
   />
