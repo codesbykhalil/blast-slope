@@ -397,7 +397,7 @@ export default function Outline() {
                     <span style={{
                         fontSize: "20px",
                         fontWeight: "bold",
-                    }}>爆区规划</span>
+                    }}>装药设计</span>
                 </Block>
 
                 <Block onClick={() => setIsSidebarOpen(false)} $style={{ cursor: "pointer", display: "flex" }}>

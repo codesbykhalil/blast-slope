@@ -16,6 +16,7 @@ import cookie from 'js-cookie'
 import useImageStore from "~/store/imageStore"
 import { useRockStructureStore } from '~/store/rockStructureStore'
 import { useRockStructureFaceStore } from '~/store/rockStructureFaceStore'
+import man from "../../../../assets/images/man.jpg"
 
 const Container = styled<"div", {}, Theme>("div", ({ $theme }) => ({
   height: "64px",
@@ -230,7 +231,7 @@ function UserMenu({ onClose }: { onClose: () => void }) {
               <Avatar
                 name="特别周"
                 size="scale900"
-                src={avatarImage}
+                src={man}
               />
               <UserName>特别周</UserName>
             </Block>
@@ -361,7 +362,7 @@ const Navbar = () => {
           <Avatar
             name="特别周"
             size="scale900"
-            src={avatarImage}
+            src={man}
           />
         </UserInfo>
       </Block>
