@@ -5,7 +5,7 @@ import { styled } from "baseui"
 import useLoginModal from "~/hooks/useLoginModal"
 import useDesignEditorContext from "~/hooks/useDesignEditorContext"
 import { DesignType } from "~/interfaces/DesignEditor"
-import tunnel1Icon from "~/assets/icons/tunnel-1.png"
+import tunnel1Icon from "~/assets/icons/slope-logo.png"
 import tunnel2Icon from "~/assets/icons/tunnel-2.png"
 import tunnel3Icon from "~/assets/icons/tunnel-3.png"
 import tunnel4Icon from "~/assets/icons/tunnel-4.png"
@@ -119,61 +119,61 @@ function SelectModel() {
     // 上排四个模块
     {
       id: "full-wedge-1",
-      title: "全断面+楔形掏槽",
+      title: "边坡爆破设计",
       icon: tunnel1Icon,
       type: "GRAPHIC",
       url: "/index"
     },
-    {
-      id: "partial-wedge-1",
-      title: "分台阶+楔形掏槽",
-      icon: tunnel2Icon,
-      type: "PRESENTATION",
-      url: "/index"
-    },
-    {
-      id: "full-straight-1",
-      title: "全断面+直孔掏槽",
-      icon: tunnel3Icon,
-      type: "VIDEO",
-      url: "/index"
-    },
-    {
-      id: "partial-straight-1",
-      title: "分台阶+直孔掏槽",
-      icon: tunnel4Icon,
-      type: "GRAPHIC",
-      url: "/index"
-    },
-    // 下排四个模块
-    {
-      id: "full-wedge-2",
-      title: "全断面+楔形掏槽",
-      icon: tunnel1Icon,
-      type: "GRAPHIC",
-      url: "/index"
-    },
-    {
-      id: "partial-wedge-2",
-      title: "分台阶+楔形掏槽",
-      icon: tunnel2Icon,
-      type: "PRESENTATION",
-      url: "/index"
-    },
-    {
-      id: "full-straight-2",
-      title: "全断面+直孔掏槽",
-      icon: tunnel3Icon,
-      type: "VIDEO",
-      url: "/index"
-    },
-    {
-      id: "partial-straight-2",
-      title: "分台阶+直孔掏槽",
-      icon: tunnel4Icon,
-      type: "GRAPHIC",
-      url: "/index"
-    }
+    // {
+    //   id: "partial-wedge-1",
+    //   title: "分台阶+楔形掏槽",
+    //   icon: tunnel2Icon,
+    //   type: "PRESENTATION",
+    //   url: "/index"
+    // },
+    // {
+    //   id: "full-straight-1",
+    //   title: "全断面+直孔掏槽",
+    //   icon: tunnel3Icon,
+    //   type: "VIDEO",
+    //   url: "/index"
+    // },
+    // {
+    //   id: "partial-straight-1",
+    //   title: "分台阶+直孔掏槽",
+    //   icon: tunnel4Icon,
+    //   type: "GRAPHIC",
+    //   url: "/index"
+    // },
+    // // 下排四个模块
+    // {
+    //   id: "full-wedge-2",
+    //   title: "全断面+楔形掏槽",
+    //   icon: tunnel1Icon,
+    //   type: "GRAPHIC",
+    //   url: "/index"
+    // },
+    // {
+    //   id: "partial-wedge-2",
+    //   title: "分台阶+楔形掏槽",
+    //   icon: tunnel2Icon,
+    //   type: "PRESENTATION",
+    //   url: "/index"
+    // },
+    // {
+    //   id: "full-straight-2",
+    //   title: "全断面+直孔掏槽",
+    //   icon: tunnel3Icon,
+    //   type: "VIDEO",
+    //   url: "/index"
+    // },
+    // {
+    //   id: "partial-straight-2",
+    //   title: "分台阶+直孔掏槽",
+    //   icon: tunnel4Icon,
+    //   type: "GRAPHIC",
+    //   url: "/index"
+    // }
   ]
 
   // 处理卡片点击
@@ -201,41 +201,18 @@ function SelectModel() {
 
   return (
     <Container>
-      <Title>隧道爆破智能设计平台</Title>
-      <Subtitle>Blasting Design Online System for NATM Tunnels</Subtitle>
+      <Title>边坡爆破智能设计平台</Title>
+      <Subtitle>Blasting Design Online System for Slope</Subtitle>
       
       <LoginModal isOpen={isOpen} onClose={() => setIsOpen(false)} />
 
-      <Block marginBottom="2rem" display="flex" alignItems="center" justifyContent="center">
-        <Button
-          overrides={{
-            BaseButton: {
-              style: {
-                background: "linear-gradient(45deg, #4a90e2, #357abd)",
-                color: "white",
-                border: "none",
-                paddingLeft: "24px",
-                paddingRight: "24px",
-                paddingTop: "12px",
-                paddingBottom: "12px",
-                fontSize: "1.125rem",
-                fontWeight: "500",
-                borderRadius: "8px",
-                boxShadow: "0 4px 12px rgba(74,144,226,0.3)",
-                ":hover": {
-                  background: "linear-gradient(45deg, #5a9ee8, #4289d0)",
-                  transform: "translateY(-2px)",
-                  boxShadow: "0 6px 16px rgba(74,144,226,0.4)",
-                },
-              },
-            },
-          }}
-        >
-          一键设计模块
-        </Button>
-      </Block>
+      {/* 删除一键设计模块按钮 */}
 
-      <Grid>
+      <Grid style={{ 
+        display: "flex", 
+        justifyContent: "center" ,
+        marginTop: "10rem"
+      }}>
         {templates.map((template) => (
           <Card
             key={template.id}
@@ -247,9 +224,10 @@ function SelectModel() {
                   flexDirection: "column",
                   alignItems: "center",
                   justifyContent: "center",
-                  background: "rgba(255,255,255,0.1)",
+                  background: "rgba(130, 137, 197, 0.1)",
                   backdropFilter: "blur(10px)",
-                  border: "1px solid rgba(255,255,255,0.2)",
+                  border: "1px solid rgba(255, 255, 255, 0.2)",
+                  maxWidth: "300px", // 限制卡片最大宽度
                   ":hover": {
                     background: "rgba(255,255,255,0.15)",
                     border: "1px solid rgba(255,255,255,0.3)",
