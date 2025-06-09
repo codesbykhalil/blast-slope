@@ -1,5 +1,5 @@
 import { iconImageStyle } from '../../styles/iconStyles';
-function Outline({ size, isActive }: { size: number, isActive?: boolean }) {
+function Model({ size, isActive }: { size: number, isActive?: boolean }) {
   const styles = {
     ...iconImageStyle,
     filter: isActive ? 
@@ -13,11 +13,11 @@ function Outline({ size, isActive }: { size: number, isActive?: boolean }) {
   };
   return (
     <img 
-    src="src\assets\images\logo\三维建模.png" 
+    src="src/assets/images/logo/三维建模.png" 
     alt="Logo" 
     style={styles}
   />
   )
 }
 
-export default Outline
+export default Model

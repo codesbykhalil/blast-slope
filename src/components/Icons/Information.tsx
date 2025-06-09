@@ -1,5 +1,7 @@
+import React from 'react';
 import { iconImageStyle } from '../../styles/iconStyles';
-function Outline({ size, isActive }: { size: number, isActive?: boolean }) {
+
+function Elements({ size, isActive }: { size: number, isActive?: boolean }) {
   const styles = {
     ...iconImageStyle,
     filter: isActive ? 
@@ -8,16 +10,16 @@ function Outline({ size, isActive }: { size: number, isActive?: boolean }) {
     transform: isActive ? 'scale(1.01) translateY(-3px)' : 'scale(1)',
     transition: 'all 0.3s ease',
     boxShadow: isActive ? '0 4px 8px rgba(24, 144, 255, 0.3)' : 'none',
-    borderRadius: isActive ? '8px' : '0',
-    padding: '0 5px 6px',
+    borderRadius: isActive ? '8px' : '0'
   };
+
   return (
     <img 
-    src="src\assets\images\logo\随钻参数.png" 
-    alt="Logo" 
-    style={styles}
-  />
+      src="src\assets\images\logo\information.png" 
+      alt="Logo" 
+      style={styles}
+    />
   )
 }
 
-export default Outline
+export default Elements

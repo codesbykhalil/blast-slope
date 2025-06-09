@@ -1,5 +1,5 @@
 import { iconImageStyle } from '../../styles/iconStyles';
-function Outline({ size, isActive }: { size: number, isActive?: boolean }) {
+function Dynamite({ size, isActive }: { size: number, isActive?: boolean }) {
   const styles = {
     ...iconImageStyle,
     filter: isActive ? 
@@ -13,11 +13,11 @@ function Outline({ size, isActive }: { size: number, isActive?: boolean }) {
   };
   return (
     <img 
-    src="src\assets\images\logo\装药设计.png" 
+    src="src/assets/images/logo/装药设计.png" 
     alt="Logo" 
     style={styles}
   />
   )
 }
 
-export default Outline
+export default Dynamite
