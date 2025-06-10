@@ -52,6 +52,7 @@
     "styletron-react": "^6.1.1",
     "three": "^0.173.0",
     "use-latest": "^1.2.1",
+    "xlsx": "^0.18.5",
     "zustand": "^4.4.7",
     "zustand-persist": "^0.4.0"
   },

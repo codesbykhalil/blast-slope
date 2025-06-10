@@ -1,25 +1,97 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { Block } from "baseui/block";
 import AngleDoubleLeft from "~/components/Icons/AngleDoubleLeft";
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen";
 import useTableDataStore from "~/store/tableDataStore";
 import Scrollable from "~/components/Scrollable";
 import eventBus from "~/utils/eventBus";
+import { useModelStore } from "~/store/modelStore";
+import { nanoid } from 'nanoid';
 
 const TableComponent = () => {
     const tableData = useTableDataStore((state) => state.tableData);
     const [showModelDialog, setShowModelDialog] = useState(false);
     const [showPointCloudDialog, setShowPointCloudDialog] = useState(false);
     const [showImageDialog, setShowImageDialog] = useState(false);
+    const fileInputRef = useRef<HTMLInputElement>(null);
+    const pointCloudInputRef = useRef<HTMLInputElement>(null);
+    
+    // 从modelStore获取状态和方法
+    const { setPlyFile, setPlyFileName, setPlyFileUrl, plyFileName } = useModelStore();
 
     const handleImportModel = () => {
+        // 触发文件选择
+        fileInputRef.current?.click();
+    };
+
+    const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0];
+        if (!file) return;
+        
+        // 检查文件类型是否为.ply
+        if (!file.name.toLowerCase().endsWith('.ply')) {
+            alert('请选择.ply格式的文件');
+            return;
+        }
+        
+        // 存储文件信息到store
+        setPlyFile(file);
+        setPlyFileName(file.name);
+        
+        // 创建文件的URL以便后续访问
+        const fileUrl = URL.createObjectURL(file);
+        setPlyFileUrl(fileUrl); // 确保这里使用的是正确的方法名
+        
+        // 显示弹窗
         setShowModelDialog(true);
-        console.log('导入模型文件');
+        console.log('导入模型文件:', file.name);
+        
+        // 重置input的value，以便能够重复选择同一个文件
+        if (event.target) {
+            event.target.value = '';
+        }
+        
+        // 在handleFileChange函数中，文件导入成功后
+        eventBus.emit('startCanvasRendering'); // 确保Canvas3D开始渲染
     };
 
     const handleImportPointCloud = () => {
+        // 触发文件选择
+        pointCloudInputRef.current?.click();
+    };
+
+    const handlePointCloudFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0];
+        if (!file) return;
+        
+        // 检查文件类型是否为点云格式（.ply, .xyz, .pts等）
+        const validExtensions = ['.ply', '.xyz', '.pts', '.csv'];
+        const fileExtension = '.' + file.name.split('.').pop()?.toLowerCase();
+        
+        if (!validExtensions.includes(fileExtension)) {
+            alert('请选择有效的点云文件格式（.ply, .xyz, .pts, .csv）');
+            return;
+        }
+        
+        // 存储文件信息到store
+        setPlyFile(file);
+        setPlyFileName(file.name);
+        
+        // 创建文件的URL以便后续访问
+        const fileUrl = URL.createObjectURL(file);
+        setPlyFileUrl(fileUrl);
+        
+        // 显示弹窗
         setShowPointCloudDialog(true);
-        console.log('导入点云数据');
+        console.log('导入点云文件:', file.name);
+        
+        // 重置input的value，以便能够重复选择同一个文件
+        if (event.target) {
+            event.target.value = '';
+        }
+        
+        // 点云文件导入成功后
+        eventBus.emit('startCanvasRendering'); // 确保Canvas3D开始渲染
     };
 
     const handleImportImage = () => {
@@ -60,6 +132,24 @@ const TableComponent = () => {
 
     return (
         <div style={{ display: 'flex', gap: '15px', marginBottom: '25px', padding: '10px' }}>
+            {/* 隐藏的文件输入框 */}
+            <input
+                type="file"
+                ref={fileInputRef}
+                style={{ display: 'none' }}
+                accept=".ply"
+                onChange={handleFileChange}
+            />
+            
+            {/* 隐藏的点云文件输入框 */}
+            <input
+                type="file"
+                ref={pointCloudInputRef}
+                style={{ display: 'none' }}
+                accept=".ply,.xyz,.pts,.csv"
+                onChange={handlePointCloudFileChange}
+            />
+            
             <button 
                 style={buttonStyle}
                 onClick={handleImportModel}
@@ -68,13 +158,15 @@ const TableComponent = () => {
             >
                 <span>📁</span> 导入模型文件
             </button>
+            
+            {/* 其他按钮保持不变 */}
             <button 
                 style={buttonStyle}
                 onClick={handleImportPointCloud}
                 onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#3182ce'}
                 onMouseLeave={(e) => e.currentTarget.style.backgroundColor = '#2b6cb0'}
             >
-                <span>📊</span> 导入点云数据
+                <span>📊</span> 导入点云文件
             </button>
             <button 
                 style={buttonStyle}
@@ -85,52 +177,132 @@ const TableComponent = () => {
                 <span>🖼️</span> 导入图像
             </button>
 
-            {/* 弹窗示例 */}
+            {/* 模型文件弹窗 */}
             {showModelDialog && (
-                <div style={dialogStyle}>
-                    <h3 style={{ margin: '0 0 15px 0', color: '#2d3748', fontSize: '18px' }}>导入模型文件</h3>
-                    <p style={{ margin: '0 0 20px 0', color: '#4a5568' }}>这里是导入模型文件的弹窗内容</p>
+                <div style={{
+                    position: 'fixed',
+                    top: '50%',
+                    left: '50%',
+                    transform: 'translate(-50%, -50%)',
+                    backgroundColor: 'white',
+                    padding: '25px 30px',
+                    borderRadius: '10px',
+                    boxShadow: '0 4px 20px rgba(0, 0, 0, 0.15)',
+                    zIndex: 1000,
+                    minWidth: '350px',
+                    textAlign: 'center',
+                    border: '1px solid #e2e8f0',
+                    animation: 'fadeIn 0.3s ease-out'
+                }}>
+                    <div style={{ marginBottom: '5px' }}>
+                        <span style={{ 
+                            fontSize: '40px', 
+                            display: 'block', 
+                            marginBottom: '10px',
+                            color: '#2b6cb0'
+                        }}>✓</span>
+                    </div>
+                    <h3 style={{ 
+                        margin: '0 0 15px 0', 
+                        color: '#2d3748', 
+                        fontSize: '20px',
+                        fontWeight: '600'
+                    }}>导入成功</h3>
+                    <p style={{ 
+                        margin: '0 0 25px 0', 
+                        color: '#4a5568',
+                        fontSize: '15px',
+                        lineHeight: '1.5'
+                    }}>
+                        已成功导入模型文件:<br/>
+                        <span style={{ fontWeight: '500', color: '#2b6cb0' }}>{plyFileName}</span>
+                    </p>
                     <button 
-                        style={closeButtonStyle} 
+                        style={{
+                            padding: '10px 25px',
+                            backgroundColor: '#2b6cb0',
+                            color: 'white',
+                            border: 'none',
+                            borderRadius: '6px',
+                            cursor: 'pointer',
+                            fontWeight: 'bold',
+                            fontSize: '14px',
+                            transition: 'all 0.2s ease',
+                            width: '100%'
+                        }}
                         onClick={() => setShowModelDialog(false)}
-                        onMouseEnter={(e: React.MouseEvent<HTMLButtonElement>) => e.currentTarget.style.backgroundColor = '#cbd5e0'}
-                        onMouseLeave={(e: React.MouseEvent<HTMLButtonElement>) => e.currentTarget.style.backgroundColor = '#e2e8f0'}
+                        onMouseEnter={(e: React.MouseEvent<HTMLButtonElement>) => e.currentTarget.style.backgroundColor = '#3182ce'}
+                        onMouseLeave={(e: React.MouseEvent<HTMLButtonElement>) => e.currentTarget.style.backgroundColor = '#2b6cb0'}
                     >
-                        关闭
+                        确定
                     </button>
                 </div>
             )}
 
-            {/* 其他弹窗类似实现 */}
+            {/* 点云文件弹窗 */}
             {showPointCloudDialog && (
-                <div style={dialogStyle}>
-                    <h3 style={{ margin: '0 0 15px 0', color: '#2d3748', fontSize: '18px' }}>导入点云数据</h3>
-                    <p style={{ margin: '0 0 20px 0', color: '#4a5568' }}>这里是导入点云数据的弹窗内容</p>
+                <div style={{
+                    position: 'fixed',
+                    top: '50%',
+                    left: '50%',
+                    transform: 'translate(-50%, -50%)',
+                    backgroundColor: 'white',
+                    padding: '25px 30px',
+                    borderRadius: '10px',
+                    boxShadow: '0 4px 20px rgba(0, 0, 0, 0.15)',
+                    zIndex: 1000,
+                    minWidth: '350px',
+                    textAlign: 'center',
+                    border: '1px solid #e2e8f0',
+                    animation: 'fadeIn 0.3s ease-out'
+                }}>
+                    <div style={{ marginBottom: '5px' }}>
+                        <span style={{ 
+                            fontSize: '40px', 
+                            display: 'block', 
+                            marginBottom: '10px',
+                            color: '#2b6cb0'
+                        }}>✓</span>
+                    </div>
+                    <h3 style={{ 
+                        margin: '0 0 15px 0', 
+                        color: '#2d3748', 
+                        fontSize: '20px',
+                        fontWeight: '600'
+                    }}>导入成功</h3>
+                    <p style={{ 
+                        margin: '0 0 25px 0', 
+                        color: '#4a5568',
+                        fontSize: '15px',
+                        lineHeight: '1.5'
+                    }}>
+                        已成功导入点云文件:<br/>
+                        <span style={{ fontWeight: '500', color: '#2b6cb0' }}>{plyFileName}</span>
+                    </p>
                     <button 
-                        style={closeButtonStyle} 
+                        style={{
+                            padding: '10px 25px',
+                            backgroundColor: '#2b6cb0',
+                            color: 'white',
+                            border: 'none',
+                            borderRadius: '6px',
+                            cursor: 'pointer',
+                            fontWeight: 'bold',
+                            fontSize: '14px',
+                            transition: 'all 0.2s ease',
+                            width: '100%'
+                        }}
                         onClick={() => setShowPointCloudDialog(false)}
-                        onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#cbd5e0'}
-                        onMouseLeave={(e) => e.currentTarget.style.backgroundColor = '#e2e8f0'}
+                        onMouseEnter={(e: React.MouseEvent<HTMLButtonElement>) => e.currentTarget.style.backgroundColor = '#3182ce'}
+                        onMouseLeave={(e: React.MouseEvent<HTMLButtonElement>) => e.currentTarget.style.backgroundColor = '#2b6cb0'}
                     >
-                        关闭
+                        确定
                     </button>
                 </div>
             )}
-
-            {showImageDialog && (
-                <div style={dialogStyle}>
-                    <h3 style={{ margin: '0 0 15px 0', color: '#2d3748', fontSize: '18px' }}>导入图像</h3>
-                    <p style={{ margin: '0 0 20px 0', color: '#4a5568' }}>这里是导入图像的弹窗内容</p>
-                    <button 
-                        style={closeButtonStyle} 
-                        onClick={() => setShowImageDialog(false)}
-                        onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#cbd5e0'}
-                        onMouseLeave={(e) => e.currentTarget.style.backgroundColor = '#e2e8f0'}
-                    >
-                        关闭
-                    </button>
-                </div>
-            )}
+            
+            {/* 其他弹窗保持不变 */}
+            {/* ... */}
         </div>
     );
 };

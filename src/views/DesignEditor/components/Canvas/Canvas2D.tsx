@@ -362,7 +362,7 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
         if (!isDragging) {
           controls.update()
         }
-        renderer.render(scene, camera)
+        // renderer.render(scene, camera)
       }
     }
     
