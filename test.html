@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>点云文件查看器</title>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.132.2/build/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.132.2/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.132.2/examples/js/loaders/PLYLoader.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: Arial, sans-serif;
+            background-color: #f5f5f5;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            height: 100vh;
+        }
+        .container {
+            width: 90%;
+            max-width: 1200px;
+            margin: 20px auto;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+        .header {
+            text-align: center;
+            padding: 20px 0;
+        }
+        .upload-section {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            padding: 20px;
+            background-color: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        }
+        .canvas-container {
+            width: 100%;
+            height: 70vh;
+            background-color: #f1f2f6;
+            border-radius: 8px;
+            overflow: hidden;
+            position: relative;
+        }
+        #fileInput {
+            display: none;
+        }
+        .upload-btn {
+            padding: 10px 18px;
+            background-color: #2b6cb0;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: background-color 0.3s;
+        }
+        .upload-btn:hover {
+            background-color: #3182ce;
+        }
+        .file-info {
+            margin-top: 10px;
+            font-size: 14px;
+            color: #4a5568;
+        }
+        .loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #2b6cb0;
+            font-size: 18px;
+            background-color: rgba(255, 255, 255, 0.8);
+            padding: 10px 20px;
+            border-radius: 4px;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>点云文件查看器</h1>
+        </div>
+        
+        <div class="upload-section">
+            <input type="file" id="fileInput" accept=".ply,.xyz,.pts,.csv" />
+            <button class="upload-btn" id="uploadBtn">
+                <span>📁</span> 上传点云文件
+            </button>
+            <div class="file-info" id="fileInfo">未选择文件</div>
+        </div>
+        
+        <div class="canvas-container">
+            <div id="canvas"></div>
+            <div class="loading" id="loading">加载中...</div>
+        </div>
+    </div>
+
+    <script>
+        // 全局变量
+        let scene, camera, renderer, controls;
+        let plyMesh = null;
+        
+        // 初始化Three.js
+        function initThreeJS() {
+            // 创建场景
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0xf1f2f6);
+            
+            // 创建相机
+            const container = document.getElementById('canvas');
+            const width = container.clientWidth || window.innerWidth;
+            const height = container.clientHeight || window.innerHeight;
+            camera = new THREE.PerspectiveCamera(75, width / height, 0.1, 1000);
+            camera.position.set(10, 10, 10);
+            
+            // 创建渲染器
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(width, height);
+            container.appendChild(renderer.domElement);
+            
+            // 添加轨道控制器
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = false;
+            controls.rotateSpeed = 0.8;
+            controls.zoomSpeed = 1.0;
+            controls.panSpeed = 1.0;
+            controls.minDistance = 5;
+            controls.maxDistance = 200;
+            controls.enableRotate = true;
+            controls.screenSpacePanning = true;
+            
+            // 添加光源
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+            scene.add(ambientLight);
+            
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            directionalLight.position.set(1, 2, 3);
+            scene.add(directionalLight);
+            
+            const fillLight = new THREE.DirectionalLight(0xffffff, 0.6);
+            fillLight.position.set(-3, 2, 3);
+            scene.add(fillLight);
+            
+            // 添加窗口大小调整事件
+            window.addEventListener('resize', onWindowResize);
+            
+            // 开始动画循环
+            animate();
+        }
+        
+        // 窗口大小调整处理
+        function onWindowResize() {
+            const container = document.getElementById('canvas');
+            const width = container.clientWidth || window.innerWidth;
+            const height = container.clientHeight || window.innerHeight;
+            
+            camera.aspect = width / height;
+            camera.updateProjectionMatrix();
+            renderer.setSize(width, height);
+        }
+        
+        // 动画循环
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+        
+        // 加载PLY文件
+        function loadPLYFile(file) {
+            const fileUrl = URL.createObjectURL(file);
+            document.getElementById('loading').style.display = 'block';
+            
+            // 清理之前的模型
+            if (plyMesh) {
+                scene.remove(plyMesh);
+                if (plyMesh.geometry) {
+                    plyMesh.geometry.dispose();
+                }
+                if (plyMesh.material) {
+                    if (Array.isArray(plyMesh.material)) {
+                        plyMesh.material.forEach(material => material.dispose());
+                    } else {
+                        plyMesh.material.dispose();
+                    }
+                }
+                plyMesh = null;
+            }
+            
+            const loader = new THREE.PLYLoader();
+            loader.load(fileUrl, (geometry) => {
+                // 初始化颜色属性
+                const vertexCount = geometry.attributes.position.count;
+                const colors = new Float32Array(vertexCount * 3);
+                
+                // 获取几何体的边界框，用于计算相对高度
+                const box = new THREE.Box3().setFromBufferAttribute(geometry.attributes.position);
+                const minY = box.min.y;
+                const maxY = box.max.y;
+                const heightRange = maxY - minY;
+                
+                // 为每个顶点设置颜色
+                for (let i = 0; i < vertexCount; i++) {
+                    const y = geometry.attributes.position.array[i * 3 + 1];
+                    const normalizedHeight = (y - minY) / heightRange; // 0到1之间的值
+                    
+                    colors[i * 3 + 0] = 0.8 - normalizedHeight * 0.6; // R
+                    colors[i * 3 + 1] = 0.9 - normalizedHeight * 0.4; // G
+                    colors[i * 3 + 2] = 1.0; // B 保持最高值
+                }
+                
+                geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+                
+                // 创建材质和网格
+                const material = new THREE.PointsMaterial({
+                    size: 0.05,
+                    vertexColors: true
+                });
+                
+                plyMesh = new THREE.Points(geometry, material);
+                scene.add(plyMesh);
+                
+                // 自动调整相机位置
+                const boundingBox = new THREE.Box3().setFromObject(plyMesh);
+                const center = boundingBox.getCenter(new THREE.Vector3());
+                const size = boundingBox.getSize(new THREE.Vector3());
+                
+                const maxDim = Math.max(size.x, size.y, size.z);
+                const fov = camera.fov * (Math.PI / 180);
+                const cameraDistance = Math.abs(maxDim / Math.sin(fov / 2) / 1.5);
+                
+                camera.position.set(
+                    center.x + cameraDistance,
+                    center.y + cameraDistance,
+                    center.z + cameraDistance
+                );
+                camera.lookAt(center);
+                controls.target.copy(center);
+                
+                document.getElementById('loading').style.display = 'none';
+            }, undefined, (error) => {
+                console.error('加载失败', error);
+                document.getElementById('loading').style.display = 'none';
+                alert('文件加载失败，请检查文件格式是否正确。');
+            });
+        }
+        
+        // 初始化页面
+        document.addEventListener('DOMContentLoaded', () => {
+            // 初始化Three.js
+            initThreeJS();
+            
+            // 上传按钮点击事件
+            document.getElementById('uploadBtn').addEventListener('click', () => {
+                document.getElementById('fileInput').click();
+            });
+            
+            // 文件选择事件
+            document.getElementById('fileInput').addEventListener('change', (event) => {
+                const file = event.target.files[0];
+                if (!file) return;
+                
+                // 检查文件类型
+                const validExtensions = ['.ply', '.xyz', '.pts', '.csv'];
+                const fileExtension = '.' + file.name.split('.').pop().toLowerCase();
+                
+                if (!validExtensions.includes(fileExtension)) {
+                    alert('请选择有效的点云文件格式（.ply, .xyz, .pts, .csv）');
+                    return;
+                }
+                
+                // 更新文件信息
+                document.getElementById('fileInfo').textContent = `已选择: ${file.name}`;
+                
+                // 加载文件
+                loadPLYFile(file);
+            });
+        });
+    </script>
+</body>
+</html>

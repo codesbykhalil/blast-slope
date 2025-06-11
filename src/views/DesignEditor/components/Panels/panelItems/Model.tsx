@@ -5,7 +5,7 @@ import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen";
 import useTableDataStore from "~/store/tableDataStore";
 import Scrollable from "~/components/Scrollable";
 import eventBus from "~/utils/eventBus";
-import { useModelStore } from "~/store/modelStore";
+import { useModelStore, FileType } from "~/store/modelStore";
 import { nanoid } from 'nanoid';
 
 // 导入 react-toastify
@@ -21,7 +21,7 @@ const TableComponent = () => {
     const pointCloudInputRef = useRef<HTMLInputElement>(null);
     
     // 从modelStore获取状态和方法
-    const { setPlyFile, setPlyFileName, setPlyFileUrl, plyFileName } = useModelStore();
+    const { setPlyFile, setPlyFileName, setPlyFileUrl, setFileType, plyFileName } = useModelStore();
 
     const handleImportModel = () => {
         // 触发文件选择
@@ -32,42 +32,34 @@ const TableComponent = () => {
         const file = event.target.files?.[0];
         if (!file) return;
         
-        // 检查文件类型是否为.ply
-        // if (!file.name.toLowerCase().endsWith('.ply')) {
-        //     alert('请选择.ply格式的文件');
-        //     return;
-        // }
-        
         // 存储文件信息到store
         setPlyFile(file);
         setPlyFileName(file.name);
         
         // 创建文件的URL以便后续访问
         const fileUrl = URL.createObjectURL(file);
-        setPlyFileUrl(fileUrl); // 确保这里使用的是正确的方法名
+        setPlyFileUrl(fileUrl);
+        
+        // 设置文件类型为模型
+        setFileType(FileType.MODEL);
         
         // 显示提示信息
         toast.success(`已成功导入模型文件: ${file.name}`);
         
-        // 点云文件导入成功后
-        eventBus.emit('startCanvasRendering'); // 确保Canvas3D开始渲染
+        // 模型文件导入成功后
+        eventBus.emit('startCanvasRendering');
         
-        // 重置input的value，以便能够重复选择同一个文件
+        // 重置input的value
         if (event.target) {
             event.target.value = '';
         }
-    };
-
-    const handleImportPointCloud = () => {
-        // 触发文件选择
-        pointCloudInputRef.current?.click();
     };
 
     const handlePointCloudFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
         const file = event.target.files?.[0];
         if (!file) return;
         
-        // 检查文件类型是否为点云格式（.ply, .xyz, .pts等）
+        // 检查文件类型是否为点云格式
         const validExtensions = ['.ply', '.xyz', '.pts', '.csv','.pcd','.gltf','json','bin'];
         const fileExtension = '.' + file.name.split('.').pop()?.toLowerCase();
         
@@ -84,19 +76,63 @@ const TableComponent = () => {
         const fileUrl = URL.createObjectURL(file);
         setPlyFileUrl(fileUrl);
         
+        // 设置文件类型为点云
+        setFileType(FileType.POINT_CLOUD);
+        
         // 显示提示信息
         toast.success(`已成功导入点云文件: ${file.name}`);
         
         // 点云文件导入成功后
-        eventBus.emit('startCanvasRendering'); // 确保Canvas3D开始渲染
+        eventBus.emit('startCanvasRendering');
         
-        // 重置input的value，以便能够重复选择同一个文件
+        // 重置input的value
         if (event.target) {
             event.target.value = '';
         }
     };
 
     const handleImportImage = () => {
+        // 创建一个临时的文件输入元素
+        const imageInput = document.createElement('input');
+        imageInput.type = 'file';
+        imageInput.accept = 'image/*';
+        imageInput.style.display = 'none';
+        
+        imageInput.onchange = (event) => {
+            const file = (event.target as HTMLInputElement).files?.[0];
+            if (!file) return;
+            
+            // 存储文件信息到store
+            setPlyFile(file);
+            setPlyFileName(file.name);
+            
+            // 创建文件的URL以便后续访问
+            const fileUrl = URL.createObjectURL(file);
+            setPlyFileUrl(fileUrl);
+            
+            // 设置文件类型为图像
+            setFileType(FileType.IMAGE);
+            
+            // 显示提示信息
+            toast.success(`已成功导入图像文件: ${file.name}`);
+            
+            // 图像文件导入成功后
+            eventBus.emit('startCanvasRendering');
+            
+            // 移除临时元素
+            document.body.removeChild(imageInput);
+        };
+        
+        document.body.appendChild(imageInput);
+        imageInput.click();
+    };
+
+    const handleImportPointCloud = () => {
+        // 触发文件选择
+        pointCloudInputRef.current?.click();
+    };
+
+    const handleShowImageDialog = () => {
         setShowImageDialog(true);
         console.log('导入图像');
     };
@@ -172,7 +208,7 @@ const TableComponent = () => {
             </button>
             <button 
                 style={buttonStyle}
-                onClick={handleImportImage}
+                onClick={handleShowImageDialog}
                 onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#3182ce'}
                 onMouseLeave={(e) => e.currentTarget.style.backgroundColor = '#2b6cb0'}
             >
