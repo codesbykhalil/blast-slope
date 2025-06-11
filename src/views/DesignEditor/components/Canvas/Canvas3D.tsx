@@ -151,7 +151,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     const loader = new PLYLoader();
     const plyFilePath = plyFileUrl || 'LC_2_35wan_Poisson.ply';
 
-    console.log('正在加载PLY模型，路径:', plyFilePath);
+    console.log('正在加载模型，路径:', plyFilePath);
     // 在loadPLYModel函数中修改
     loader.load(plyFilePath, geometry => {
       // 初始化颜色属性
@@ -186,17 +186,20 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       });
 
       const mesh = new THREE.Mesh(geometry, material);
+      // 绕 x 轴旋转 90 度
+      mesh.rotation.x = Math.PI / 2; 
       sceneRef.current?.add(mesh);
       plyMeshRef.current = mesh;
 
       // 自动调整相机位置
-      const boundingBox = new THREE.Box3().setFromObject(mesh); // 这里改为boundingBox
+      const boundingBox = new THREE.Box3().setFromObject(mesh);
       const center = boundingBox.getCenter(new THREE.Vector3());
       const size = boundingBox.getSize(new THREE.Vector3());
 
       const maxDim = Math.max(size.x, size.y, size.z);
       const fov = cameraRef.current!.fov * (Math.PI / 180);
-      const cameraDistance = Math.abs(maxDim / Math.sin(fov / 2) / 1.5);
+      // 减小相机距离，让相机离模型更近
+      const cameraDistance = Math.abs(maxDim / Math.sin(fov / 2) / 5); // 原来除以 1.5，现在改为除以 3
 
       cameraRef.current!.position.set(
         center.x + cameraDistance,

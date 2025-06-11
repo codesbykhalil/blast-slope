@@ -8,6 +8,10 @@ import eventBus from "~/utils/eventBus";
 import { useModelStore } from "~/store/modelStore";
 import { nanoid } from 'nanoid';
 
+// 导入 react-toastify
+import { ToastContainer, toast } from 'react-toastify';
+import 'react-toastify/dist/ReactToastify.css';
+
 const TableComponent = () => {
     const tableData = useTableDataStore((state) => state.tableData);
     const [showModelDialog, setShowModelDialog] = useState(false);
@@ -29,10 +33,10 @@ const TableComponent = () => {
         if (!file) return;
         
         // 检查文件类型是否为.ply
-        if (!file.name.toLowerCase().endsWith('.ply')) {
-            alert('请选择.ply格式的文件');
-            return;
-        }
+        // if (!file.name.toLowerCase().endsWith('.ply')) {
+        //     alert('请选择.ply格式的文件');
+        //     return;
+        // }
         
         // 存储文件信息到store
         setPlyFile(file);
@@ -42,17 +46,16 @@ const TableComponent = () => {
         const fileUrl = URL.createObjectURL(file);
         setPlyFileUrl(fileUrl); // 确保这里使用的是正确的方法名
         
-        // 显示弹窗
-        setShowModelDialog(true);
-        console.log('导入模型文件:', file.name);
+        // 显示提示信息
+        toast.success(`已成功导入模型文件: ${file.name}`);
+        
+        // 点云文件导入成功后
+        eventBus.emit('startCanvasRendering'); // 确保Canvas3D开始渲染
         
         // 重置input的value，以便能够重复选择同一个文件
         if (event.target) {
             event.target.value = '';
         }
-        
-        // 在handleFileChange函数中，文件导入成功后
-        eventBus.emit('startCanvasRendering'); // 确保Canvas3D开始渲染
     };
 
     const handleImportPointCloud = () => {
@@ -65,11 +68,11 @@ const TableComponent = () => {
         if (!file) return;
         
         // 检查文件类型是否为点云格式（.ply, .xyz, .pts等）
-        const validExtensions = ['.ply', '.xyz', '.pts', '.csv'];
+        const validExtensions = ['.ply', '.xyz', '.pts', '.csv','.pcd','.gltf','json','bin'];
         const fileExtension = '.' + file.name.split('.').pop()?.toLowerCase();
         
         if (!validExtensions.includes(fileExtension)) {
-            alert('请选择有效的点云文件格式（.ply, .xyz, .pts, .csv）');
+            alert('请选择有效的点云文件格式（.ply, .xyz, .pts, .csv, .pcd, .gltf, .json, .bin）');
             return;
         }
         
@@ -81,17 +84,16 @@ const TableComponent = () => {
         const fileUrl = URL.createObjectURL(file);
         setPlyFileUrl(fileUrl);
         
-        // 显示弹窗
-        setShowPointCloudDialog(true);
-        console.log('导入点云文件:', file.name);
+        // 显示提示信息
+        toast.success(`已成功导入点云文件: ${file.name}`);
+        
+        // 点云文件导入成功后
+        eventBus.emit('startCanvasRendering'); // 确保Canvas3D开始渲染
         
         // 重置input的value，以便能够重复选择同一个文件
         if (event.target) {
             event.target.value = '';
         }
-        
-        // 点云文件导入成功后
-        eventBus.emit('startCanvasRendering'); // 确保Canvas3D开始渲染
     };
 
     const handleImportImage = () => {
@@ -146,7 +148,7 @@ const TableComponent = () => {
                 type="file"
                 ref={pointCloudInputRef}
                 style={{ display: 'none' }}
-                accept=".ply,.xyz,.pts,.csv"
+                accept=".ply,.xyz,.pts,.csv,.pcd,.gltf,.json,.bin"
                 onChange={handlePointCloudFileChange}
             />
             
@@ -301,8 +303,7 @@ const TableComponent = () => {
                 </div>
             )}
             
-            {/* 其他弹窗保持不变 */}
-            {/* ... */}
+
         </div>
     );
 };
