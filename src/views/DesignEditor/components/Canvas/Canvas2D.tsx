@@ -1,430 +1,291 @@
-import React, { useEffect, useRef, useState } from "react"
-import * as THREE from "three"
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls"
-import useTableDataStore from "../../../../store/tableDataStore"
-import useBlastHoleStore from "../../../../store/blastHoleStore"
-import eventBus from "../../../../utils/eventBus"
+import React, { useEffect, useRef, useState, useCallback } from "react";
+import * as THREE from 'three';
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls";
+import { FontLoader } from "three/examples/jsm/loaders/FontLoader";
+import { TextGeometry } from "three/examples/jsm/geometries/TextGeometry";
+import useBlastHoleStore from '~/store/blastHoleStore';
 
-interface Canvas2DProps {
-  canvasRef?: React.RefObject<HTMLDivElement>
-}
-
-interface CylinderCoordinates {
-  id: number;
-  start: { x: number; y: number; z: number };
-  end: { x: number; y: number; z: number };
-}
-
-export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: Canvas2DProps) {
-  const tableData = useTableDataStore(state => state.tableData)
-  const blastHoles = useBlastHoleStore(state => state.blastHoles)
-  const [shouldRender, setShouldRender] = useState(() => {
-    // 初始化时从eventBus获取渲染状态
-    return eventBus.getState('shouldRender') || false;
+export default function Canvas2D() {
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const blastHoles = useBlastHoleStore(state => state.blastHoles);
+  const [formData] = useState({
+    width: 95,
+    thickness: 40,
+    height: 24,
+    slope_angle: 30
   });
-  const [coordinates, setCoordinates] = useState<CylinderCoordinates>({
-    id: 0,
-    start: { x: 0, y: 0, z: 0 },
-    end: { x: 0, y: 0, z: 0 }
-  })
+  
+  // Three.js相关引用
+  const scene = useRef<THREE.Scene | null>(null);
+  const camera = useRef<THREE.PerspectiveCamera | null>(null);
+  const renderer = useRef<THREE.WebGLRenderer | null>(null);
+  const controls = useRef<OrbitControls | null>(null);
+  const animationId = useRef<number | null>(null);
+  const blastHoleGroup = useRef<THREE.Group | null>(null);
+  const font = useRef<any>(null);
+  
+  // 创建梯形体
+  const createTrapezoid = useCallback(() => {
+    if (!scene.current) return;
+  
+    // 计算梯形的顶点
+    const { width, thickness, height, slope_angle } = formData;
+    const angleRad = (slope_angle * Math.PI) / 180;
+    const bottomOffset = height * Math.tan(angleRad);
+    
+    // 创建梯形的顶点
+    const vertices = new Float32Array([
+      // 底面四点
+      0, 0, 0,               // 左下
+      width, 0, 0,           // 右下
+      width, 0, -thickness,    // 右后
+      0, 0, -thickness,       // 左后
+      // 顶面四点
+      0, height, 0,                    // 左上
+      width - bottomOffset, height, 0,  // 右上
+      width - bottomOffset, height, -thickness, // 右后上
+      0, height, -thickness,             // 左后上
+    ]);
+    
+    // 创建面的索引
+    const indices = new Uint16Array([
+      0, 2, 1, 0, 3, 2,    // 底面
+      4, 6, 5, 4, 7, 6,    // 顶面
+      2, 6, 3, 3, 6, 7,    // 后面
+      0, 4, 7, 0, 7, 3,    // 左面
+      1, 5, 6, 1, 6, 2,    // 右面
+    ]);
+    
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+    geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+    geometry.computeVertexNormals();
+    
+    // 所有面使用半透明材质
+    const material = new THREE.MeshPhongMaterial({
+      color: 0xcccccc,
+      transparent: true,
+      opacity: 0.3,
+      side: THREE.DoubleSide,
+      depthWrite: false // 确保透明度正确显示
+    });
+    
+    // 创建主体网格
+    const mainMesh = new THREE.Mesh(geometry, material);
+    scene.current.add(mainMesh);
+    
+    // 添加线框以突出形状
+    const edgesGeometry = new THREE.EdgesGeometry(geometry);
+    const linesMaterial = new THREE.LineBasicMaterial({ 
+      color: 0x666666,
+      transparent: true,
+      opacity: 0.5
+    });
+    const lines = new THREE.LineSegments(edgesGeometry, linesMaterial);
+    scene.current.add(lines);
+  }, [formData]);
+  
+  // 初始化Three.js场景
+  const initThreeJS = useCallback(() => {
+    if (!canvasRef.current) return;
+    
+    // 创建场景
+    scene.current = new THREE.Scene();
+    scene.current.background = new THREE.Color(0xf1f2f6);
+    
+    // 创建相机
+    camera.current = new THREE.PerspectiveCamera(
+      75, 
+      canvasRef.current.clientWidth / canvasRef.current.clientHeight, 
+      0.1, 
+      1000
+    );
+    camera.current.position.set(120, 80, -120);
+    camera.current.lookAt(formData.width/2, formData.height/2, -formData.thickness/2);
+    
+    // 创建渲染器
+    renderer.current = new THREE.WebGLRenderer({ antialias: true });
+    renderer.current.setSize(
+      canvasRef.current.clientWidth, 
+      canvasRef.current.clientHeight
+    );
+    renderer.current.setPixelRatio(window.devicePixelRatio);
+    
+    // 添加到DOM
+    canvasRef.current.appendChild(renderer.current.domElement);
+    
+    // 添加轨道控制器
+    if (camera.current && renderer.current) {
+      controls.current = new OrbitControls(camera.current, renderer.current.domElement);
+      controls.current.enableDamping = true;
+      controls.current.dampingFactor = 0.05;
+    }
+    
+    // 添加网格辅助线
+    const gridHelper = new THREE.GridHelper(200, 20, 0xcccccc, 0xeeeeee);
+    scene.current.add(gridHelper);
+    
+    // 添加坐标轴辅助线
+    const axesHelper = new THREE.AxesHelper(100);
+    // 设置不同轴的颜色
+    if (axesHelper.material instanceof THREE.Material) {
+      const material = axesHelper.material as THREE.LineBasicMaterial;
+      material.vertexColors = true; // 启用顶点颜色
+    }
+    // 添加轴的标签
+    const xMaterial = new THREE.MeshBasicMaterial({ color: 0xff0000 }); // 红色
+    const yMaterial = new THREE.MeshBasicMaterial({ color: 0x00ff00 }); // 绿色
+    const zMaterial = new THREE.MeshBasicMaterial({ color: 0x0000ff }); // 蓝色
+    const loader = new FontLoader();
+    loader.load('/fonts/helvetiker_regular.typeface.json', function(font) {
+      const xLabel = new TextGeometry('X', { font: font, size: 5, depth: 1 });
+      const yLabel = new TextGeometry('Y', { font: font, size: 5, depth: 1 });
+      const zLabel = new TextGeometry('Z', { font: font, size: 5, depth: 1 });
+      
+      const xMesh = new THREE.Mesh(xLabel, xMaterial);
+      const yMesh = new THREE.Mesh(yLabel, yMaterial);
+      const zMesh = new THREE.Mesh(zLabel, zMaterial);
+      
+      xMesh.position.set(105, 0, 0);
+      yMesh.position.set(0, 105, 0);
+      zMesh.position.set(0, 0, 105);
+      
+      scene.current?.add(xMesh);
+      scene.current?.add(yMesh);
+      scene.current?.add(zMesh);
+    });
+    scene.current.add(axesHelper);
+    
+    // 添加光源
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+    scene.current.add(ambientLight);
+    
+    const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+    directionalLight.position.set(1, 1, 1);
+    scene.current.add(directionalLight);
+    
+    // 创建梯形体
+    createTrapezoid();
+    
+    // 启动渲染循环
+    animate();
+  }, [createTrapezoid]);
 
-  // 监听渲染事件
-  useEffect(() => {
-    // 监听startCanvasRendering事件
-    const renderSubscription = eventBus.on('startCanvasRendering', () => {
-      setShouldRender(true);
-      eventBus.setState('shouldRender', true); // 更新全局状态
-    });
+  // 渲染循环
+  const animate = () => {
+    animationId.current = requestAnimationFrame(animate);
+    controls.current?.update();
+    renderer.current?.render(scene.current!, camera.current!);
+  };
+  
+  // 清理资源
+  const cleanup = useCallback(() => {
+    if (animationId.current) {
+      cancelAnimationFrame(animationId.current);
+    }
     
-    // 监听shouldRenderChanged事件
-    const stateSubscription = eventBus.on('shouldRenderChanged', (value) => {
-      setShouldRender(value);
-    });
+    if (renderer.current) {
+      renderer.current.dispose();
+    }
     
-    // 组件卸载时取消订阅
-    return () => {
-      renderSubscription();
-      stateSubscription();
+    if (canvasRef.current) {
+      while (canvasRef.current.firstChild) {
+        canvasRef.current.removeChild(canvasRef.current.firstChild);
+      }
     }
   }, []);
-
+  
+  // 渲染爆破孔
+   const renderBlastHoles = useCallback(() => {
+     if (!scene.current || !blastHoles || blastHoles.length === 0) return;
+  
+     // 清除现有的爆破孔组
+     if (blastHoleGroup.current) {
+       scene.current.remove(blastHoleGroup.current);
+     }
+  
+     // 创建新的组
+     blastHoleGroup.current = new THREE.Group();
+  
+     // 创建圆形几何体（用于标记爆破孔位置）
+     const circleGeometry = new THREE.CircleGeometry(0.5, 32);
+     const circleMaterial = new THREE.MeshBasicMaterial({
+       color: 0xff0000,
+       side: THREE.DoubleSide
+     });
+  
+     blastHoles.forEach((hole, index) => {
+       const circle = new THREE.Mesh(circleGeometry, circleMaterial);
+       
+       // 设置圆形位置
+       circle.position.set(hole.x1 ,24  , -hole.y1); // 固定z坐标为24，并取反以匹配当前坐标系
+       // 旋转圆形使其平行于xz平面  
+       circle.rotation.x = -Math.PI / 2;
+       
+       // 添加到组中
+       blastHoleGroup.current?.add(circle);
+  
+       // 添加标签
+       if (font.current) {
+         const textGeometry = new TextGeometry(String(index + 1), {
+           font: font.current,
+           size: 1,
+           depth: 0.1
+         });
+         const textMaterial = new THREE.MeshPhongMaterial({ color: 0x000000 });
+         const textMesh = new THREE.Mesh(textGeometry, textMaterial);
+         
+         // 将文本放在圆点旁边
+         textMesh.position.set(hole.x1 - 0.3, hole.y1 + 0.5, -24 - 0.3); // 固定z坐标为24
+        //  blastHoleGroup.current?.add(textMesh);
+       }
+     });
+  
+     scene.current.add(blastHoleGroup.current);
+   }, [blastHoles]);
+  
+   // 在初始化时加载字体
+   useEffect(() => {
+     const fontLoader = new FontLoader();
+     fontLoader.load('https://threejs.org/examples/fonts/helvetiker_regular.typeface.json', (loadedFont) => {
+       font.current = loadedFont;
+       renderBlastHoles();
+     });
+   }, [renderBlastHoles]);
+  
+   // 当爆破孔数据更新时重新渲染
+   useEffect(() => {
+     renderBlastHoles();
+   }, [blastHoles, renderBlastHoles]);
+  
+  // 响应窗口大小变化
+  const handleResize = useCallback(() => {
+    if (!camera.current || !renderer.current || !canvasRef.current) return;
+    
+    camera.current.aspect = canvasRef.current.clientWidth / canvasRef.current.clientHeight;
+    camera.current.updateProjectionMatrix();
+    renderer.current.setSize(
+      canvasRef.current.clientWidth, 
+      canvasRef.current.clientHeight
+    );
+  }, []);
+  
+  // 组件挂载时初始化Three.js
   useEffect(() => {
-    // 只有当shouldRender为true且tableData有数据时才渲染
-    if (!canvasRef.current || tableData.length === 0 || !shouldRender) return
-
-    const scene = new THREE.Scene()
-    scene.background = new THREE.Color(0xffffff)
-
-    // 修改相机角度以更好地展示z轴
-    const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000)
-    camera.position.set(0, 0, 20)
-    camera.lookAt(0, 0, 0)
-
-    const renderer = new THREE.WebGLRenderer({ 
-      antialias: true,
-      alpha: true
-    })
-    renderer.setPixelRatio(window.devicePixelRatio)
-    renderer.shadowMap.enabled = true
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap
-
-    // 创建 Raycaster 用于拖拽检测
-    const raycaster = new THREE.Raycaster()
-    const mouse = new THREE.Vector2()
-    let isDragging = false
-    let selectedObject: THREE.Mesh | null = null
-    const dragPlane = new THREE.Plane()
-    const intersection = new THREE.Vector3()
+    initThreeJS();
+    window.addEventListener('resize', handleResize);
     
-    // 保存拖拽开始时的偏移量
-    const dragOffset = new THREE.Vector3()
-
-    // 创建环境光和其他光源
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.8)
-    scene.add(ambientLight)
-
-    const axesHelper = new THREE.AxesHelper(10)
-    // scene.add(axesHelper)
-
-    const mainLight = new THREE.DirectionalLight(0xffffff, 1.2)
-    mainLight.position.set(3, 8, 5)
-    scene.add(mainLight)
-
-    const fillLight = new THREE.DirectionalLight(0xffffff, 0.6)
-    fillLight.position.set(-3, 2, 3)
-    scene.add(fillLight)
-
-    // 创建轨道控制器
-    const controls = new OrbitControls(camera, renderer.domElement)
-    controls.enableDamping = true
-    controls.dampingFactor = 0.05
-    controls.rotateSpeed = 0.8
-    controls.zoomSpeed = 1.0
-    controls.panSpeed = 1.0
-    controls.minDistance = 5
-    controls.maxDistance = 50
-    controls.enableRotate = false // 禁用旋转以保持2D视角
-    controls.enableZoom = false   // 禁用缩放功能
-    controls.enablePan = false    // 禁用平移功能
-    controls.screenSpacePanning = true
-
-    // 存储所有炮孔的引用，使用Map以便通过id快速查找
-    const cylinderMap = new Map<number, THREE.Mesh>()
-
-    // 记录拖拽开始时的位置和方向
-    let dragStartPosition = new THREE.Vector3()
-    let dragStartDirection = new THREE.Vector3()
-
-    // 渲染炮孔 - 修改方向计算，正确处理z轴
-    blastHoles.forEach((hole) => {
-      // 修改direction计算，正确包含z轴信息
-      const direction = new THREE.Vector3(
-        0, // x方向无变化，使圆柱体平行于z轴
-        0, // y方向无变化，使圆柱体平行于z轴
-        hole.z2 - hole.z1 // 使用z轴差值作为主要方向
-      )
-      const length = Math.abs(hole.z2 - hole.z1) || 3 // 使用z轴差值计算长度
-      direction.normalize()
-
-      const cylinderGeometry = new THREE.CylinderGeometry(0.1, 0.1, 0.00, 16)
-      const cylinderMaterial = new THREE.MeshPhongMaterial({
-        color: 0x6dd3e2,//炮孔颜色
-        transparent: true,
-        opacity: 0.8,
-        specular: 0x111111,
-        shininess: 30
-      })
-
-      const cylinder = new THREE.Mesh(cylinderGeometry, cylinderMaterial)
-      
-      // 更新位置计算，保持x和y值，但正确处理z轴中点
-      cylinder.position.set(
-        hole.x1, // 使用x1作为x坐标
-        hole.y1, // 使用y1作为y坐标
-        (hole.z1 + hole.z2) / 2 // 使用z1和z2的中点作为z坐标
-      )
-
-      // 设置用户数据，存储炮孔ID
-      cylinder.userData.holeId = hole.id
-
-      // 修改旋转计算，使圆柱体默认沿z轴
-      cylinder.quaternion.setFromUnitVectors(
-        new THREE.Vector3(0, 1, 0), // 默认方向改为z轴
-        direction
-      )
-
-      cylinderMap.set(hole.id, cylinder)
-      scene.add(cylinder)
-    })
-
-    // 鼠标事件处理函数
-    const onMouseDown = (event: MouseEvent) => {
-      event.preventDefault()
-      
-      const rect = renderer.domElement.getBoundingClientRect()
-      mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
-      mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
-
-      raycaster.setFromCamera(mouse, camera)
-      const intersects = raycaster.intersectObjects([...cylinderMap.values()])
-
-      if (intersects.length > 0) {
-        controls.enabled = false
-        isDragging = true
-        selectedObject = intersects[0].object as THREE.Mesh
-        dragStartPosition.copy(selectedObject.position)
-
-        // 记录初始方向 - 修改为z轴方向
-        const holeId = selectedObject.userData.holeId
-        const hole = blastHoles.find(h => h.id === holeId)
-        if (hole) {
-          dragStartDirection.set(
-            0,
-            0,
-            Math.sign(hole.z2 - hole.z1) // 保持z轴方向
-          ).normalize()
-        }
-
-        // 创建拖拽平面 - 在2D视图中使用固定的Z轴法线
-        const planeNormal = new THREE.Vector3(0, 0, 1)
-        dragPlane.setFromNormalAndCoplanarPoint(planeNormal, selectedObject.position)
-        
-        // 保存射线与拖拽平面的交点作为拖拽开始点
-        raycaster.ray.intersectPlane(dragPlane, intersection)
-        dragOffset.copy(selectedObject.position).sub(intersection)
-      }
-    }
-
-    const onMouseMove = (event: MouseEvent) => {
-      event.preventDefault()
-
-      if (isDragging && selectedObject) {
-        const rect = renderer.domElement.getBoundingClientRect()
-        mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
-        mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
-
-        raycaster.setFromCamera(mouse, camera)
-        if (raycaster.ray.intersectPlane(dragPlane, intersection)) {
-          // 更新物体位置 - 仅更新x和y坐标，保持z坐标不变
-          const newPosition = intersection.add(dragOffset.clone());
-          const currentZ = selectedObject.position.z; // 保存当前z值
-          selectedObject.position.copy(newPosition);
-          selectedObject.position.z = currentZ; // 恢复z值，确保只在xy平面移动
-        }
-      }
-    }
-
-    const onMouseUp = (event: MouseEvent) => {
-      event.preventDefault()
-      if (isDragging && selectedObject) {
-        const holeId = selectedObject.userData.holeId
-        const cylinder = cylinderMap.get(holeId)
-        if (cylinder) {
-          const currentPosition = cylinder.position.clone()
-          const cylinderGeometry = cylinder.geometry as THREE.CylinderGeometry
-          const halfHeight = (cylinderGeometry as any).parameters?.height / 2 || 1.5
-
-          // 获取当前炮孔信息
-          const hole = blastHoles.find(h => h.id === holeId)
-          if (!hole) return;
-
-          // 计算新的起点和终点坐标
-          // 只更新孔口坐标(x1, y1)，保持孔底坐标(x2, y2, z2)和z1不变
-          useBlastHoleStore.getState().updateHoleWithSource(holeId, {
-            x1: Number(currentPosition.x.toFixed(2)),
-            y1: Number(currentPosition.y.toFixed(2)),
-            z1: hole.z1, // 保持原来的z1值
-            x2: hole.x2, // 保持原来的x2值
-            y2: hole.y2, // 保持原来的y2值
-            z2: hole.z2  // 保持原来的z2值
-          }, '2d-drag')
-        }
-
-        isDragging = false
-        selectedObject = null
-        controls.enabled = true
-      }
-    }
-
-    // 添加事件监听器
-    renderer.domElement.addEventListener('mousedown', onMouseDown)
-    renderer.domElement.addEventListener('mousemove', onMouseMove)
-    renderer.domElement.addEventListener('mouseup', onMouseUp)
-    document.addEventListener('mouseleave', onMouseUp)
-    document.addEventListener('mouseout', onMouseUp)
-
-    const shape = new THREE.Shape()
-
-    // 计算圆弧参数的辅助函数
-    const calculateArcParams = (x1: number, y1: number, x2: number, y2: number, radius: number) => {
-      const dx = x2 - x1
-      const dy = y2 - y1
-      const distance = Math.sqrt(dx * dx + dy * dy)
-      const angle = Math.atan2(dy, dx)
-      const centerDistance = Math.sqrt(radius * radius - (distance / 2) * (distance / 2))
-      const centerX = x1 + dx / 2 + centerDistance * Math.sin(angle)
-      const centerY = y1 + dy / 2 - centerDistance * Math.cos(angle)
-      const startAngle = Math.atan2(y1 - centerY, x1 - centerX)
-      const endAngle = Math.atan2(y2 - centerY, x2 - centerX)
-      return { centerX, centerY, startAngle, endAngle }
-    }
-
-    shape.moveTo(tableData[0].x1, tableData[0].y1)
-
-    tableData.forEach((segment) => {
-      const { x1, y1, x2, y2, radius } = segment
-
-      if (radius === 0) {
-        shape.lineTo(x2, y2)
-      } else {
-        const arcParams = calculateArcParams(x1, y1, x2, y2, radius)
-        const clockwise = x2 > x1
-        shape.absarc(
-          arcParams.centerX,
-          arcParams.centerY,
-          radius,
-          arcParams.startAngle,
-          arcParams.endAngle,
-          clockwise
-        )
-      }
-    })
-
-    const extrudeSettings = {
-      steps: 2,
-      depth: 0.1, // 在2D视图中深度很小
-      bevelEnabled: false,
-      bevelThickness: 0,
-      bevelSize: 0,
-      bevelOffset: 0,
-      bevelSegments: 1,
-      openEnded: true,
-      curveSegments: 12
-    }
-
-    const geometry = new THREE.ExtrudeGeometry(shape, extrudeSettings)
-    
-    const material = new THREE.MeshPhongMaterial({ 
-      color: 0xffffff,
-      shininess: 100,
-      specular: 0x666666,
-      flatShading: false,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false
-    })
-
-    const mesh = new THREE.Mesh(geometry, material)
-    
-    const box = new THREE.Box3().setFromObject(mesh)
-    const center = box.getCenter(new THREE.Vector3())
-    const size = box.getSize(new THREE.Vector3())
-    
-    mesh.position.sub(center)
-    
-    const maxDim = Math.max(size.x, size.y)
-    const fov = camera.fov * (Math.PI / 180)
-    const cameraDistance = Math.abs(maxDim / Math.sin(fov / 2) / 2)
-    
-    camera.position.set(0, 0, cameraDistance * 1.2)
-    camera.lookAt(0, 0, 0)
-    
-    controls.target.set(0, 0, 0)
-    
-    scene.add(mesh)
-
-    const edges = new THREE.EdgesGeometry(geometry, 40)
-    const lineMaterial = new THREE.LineBasicMaterial({ 
-      color: 0x000000,
-      linewidth: 2
-    })
-    const wireframe = new THREE.LineSegments(edges, lineMaterial)
-    mesh.add(wireframe)
-
-    const updateRendererSize = () => {
-      if (!canvasRef.current) return
-      const width = canvasRef.current.clientWidth
-      const height = canvasRef.current.clientHeight
-      renderer.setSize(width, height)
-      camera.aspect = width / height
-      camera.updateProjectionMatrix()
-    }
-
-    updateRendererSize()
-    canvasRef.current.appendChild(renderer.domElement)
-    window.addEventListener('resize', updateRendererSize)
-
-    // 创建动画循环函数
-    const animate = () => {
-      // 只有在shouldRender为true时才继续请求动画帧
-      if (shouldRender) {
-        requestAnimationFrame(animate)
-        if (!isDragging) {
-          controls.update()
-        }
-        // renderer.render(scene, camera)
-      }
-    }
-    
-    // 开始动画循环
-    animate()
-
-    // 监听store中坐标的变化
-    const unsubscribe = useBlastHoleStore.subscribe((state) => {
-      // 检查更新是否来自2D场景的拖拽
-      const isFromDrag = state.updateSource === '2d-drag'
-      if (isFromDrag) {
-        return // 如果是从2D场景拖拽触发的更新，则不需要再更新2D场景
-      }
-
-      state.blastHoles.forEach(hole => {
-        const cylinder = cylinderMap.get(hole.id)
-        if (cylinder) {
-          // 修改direction计算，使用z轴方向
-          const direction = new THREE.Vector3(
-            0,
-            0,
-            hole.z2 - hole.z1
-          )
-          const length = Math.abs(hole.z2 - hole.z1) || 3
-          direction.normalize()
-
-          // 更新位置 - 使用正确的z轴位置
-          cylinder.position.set(
-            hole.x1, // 只使用x1
-            hole.y1, // 只使用y1
-            (hole.z1 + hole.z2) / 2 // 使用z轴中点
-          )
-
-          // 更新旋转
-          cylinder.quaternion.setFromUnitVectors(
-            new THREE.Vector3(0, 0, 1), // 默认方向为z轴
-            direction
-          )
-
-          // 更新几何体
-          const geometry = cylinder.geometry as THREE.CylinderGeometry
-          geometry.dispose()
-          cylinder.geometry = new THREE.CylinderGeometry(0.1, 0.1, length, 16)
-        }
-      })
-    })
-
     return () => {
-      unsubscribe()
-      controls.dispose()
-      window.removeEventListener('resize', updateRendererSize)
-      renderer.domElement.removeEventListener('mousedown', onMouseDown)
-      renderer.domElement.removeEventListener('mousemove', onMouseMove)
-      renderer.domElement.removeEventListener('mouseup', onMouseUp)
-      document.removeEventListener('mouseleave', onMouseUp)
-      document.removeEventListener('mouseout', onMouseUp)
-      scene.clear()
-      canvasRef.current?.removeChild(renderer.domElement)
-      renderer.dispose()
-    }
-  }, [tableData, blastHoles, shouldRender]) // 添加shouldRender依赖
-
+      cleanup();
+      window.removeEventListener('resize', handleResize);
+    };
+  }, [initThreeJS, cleanup, handleResize]);
+  
+  // 当爆破孔数据变化时重新渲染
+  useEffect(() => {
+    renderBlastHoles();
+  }, [blastHoles, renderBlastHoles]);
+  
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
       <div 
@@ -440,16 +301,21 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       <div 
         style={{
           position: 'absolute',
-          top: '0px',
-          left: '0px',
+          top: '10px',
+          left: '10px',
           background: 'rgba(0, 0, 0, 0.7)',
           color: 'white',
-          padding: '0px',
+          padding: '8px 12px',
           borderRadius: '5px',
-          fontFamily: 'monospace'
+          fontFamily: 'monospace',
+          fontSize: '12px',
+          zIndex: 10
         }}
       >
+        <p>爆破孔3D可视化</p>
+        <p>状态: {blastHoles.length > 0 ? `已渲染 ${blastHoles.length} 个爆破孔` : '等待数据'}</p>
+        <p>操作提示: 拖动鼠标旋转视图，滚轮缩放，按住Shift平移</p>
       </div>
     </div>
-  )
+  );
 }
