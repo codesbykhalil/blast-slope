@@ -20,6 +20,7 @@ const TableComponent = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const setBlastHoles = useBlastHoleStore(state => state.setBlastHoles);
+  const [selectedHoleIndex, setSelectedHoleIndex] = useState(0);
   const [formData, setFormData] = useState({
     width: 80,
     thickness: 40,
@@ -82,97 +83,139 @@ const TableComponent = () => {
   };
 
   return (
-    <div style={{ padding: '20px' }}>
-      <div style={{ marginBottom: '15px' }}>
-        <label style={{ display: 'block', marginBottom: '5px' }}>宽度:</label>
-        <input
-          type="number"
-          name="width"
-          value={formData.width}
-          onChange={handleChange}
-          style={{ width: '100%', padding: '8px', borderRadius: '4px', border: '1px solid #ddd' }}
-        />
-      </div>
-      <div style={{ marginBottom: '15px' }}>
-        <label style={{ display: 'block', marginBottom: '5px' }}>厚度:</label>
-        <input
-          type="number"
-          name="thickness"
-          value={formData.thickness}
-          onChange={handleChange}
-          style={{ width: '100%', padding: '8px', borderRadius: '4px', border: '1px solid #ddd' }}
-        />
-      </div>
-      <div style={{ marginBottom: '15px' }}>
-        <label style={{ display: 'block', marginBottom: '5px' }}>高度:</label>
-        <input
-          type="number"
-          name="height"
-          value={formData.height}
-          onChange={handleChange}
-          style={{ width: '100%', padding: '8px', borderRadius: '4px', border: '1px solid #ddd' }}
-        />
-      </div>
-      <div style={{ marginBottom: '20px' }}>
-        <label style={{ display: 'block', marginBottom: '5px' }}>倾斜角度:</label>
-        <input
-          type="number"
-          name="slope_angle"
-          value={formData.slope_angle}
-          onChange={handleChange}
-          style={{ width: '100%', padding: '8px', borderRadius: '4px', border: '1px solid #ddd' }}
-        />
-      </div>
-      <button
-        onClick={testAPI}
-        style={{
-          backgroundColor: '#007bff',
-          color: 'white',
-          border: 'none',
-          padding: '10px 15px',
-          borderRadius: '4px',
-          cursor: 'pointer',
-          fontSize: '16px'
-        }}
-      >
-        保存数据
-      </button>
-
-      {responseData && (
-        <div style={{ marginTop: '20px', borderTop: '1px solid #eee', paddingTop: '20px' }}>
-          <h3 style={{ marginBottom: '10px', fontSize: '16px', color: '#333' }}>接口返回数据:</h3>
-          {isLoading ? (
-            <div style={{ padding: '20px', textAlign: 'center', color: '#666' }}>加载中...</div>
-          ) : error ? (
-            <div style={{ padding: '20px', textAlign: 'center', color: '#ff4d4f' }}>获取数据失败: {error}</div>
-          ) : responseData.length === 0 ? (
-            <div style={{ padding: '20px', textAlign: 'center', color: '#666' }}>暂无数据</div>
-          ) : (
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '14px' }}>
-                <thead>
-                  <tr style={{ backgroundColor: '#f5f5f5' }}>
-                    <th style={{ padding: '8px', border: '1px solid #ddd', textAlign: 'left' }}>row</th>
-                    <th style={{ padding: '8px', border: '1px solid #ddd', textAlign: 'left' }}>x</th>
-                    <th style={{ padding: '8px', border: '1px solid #ddd', textAlign: 'left' }}>y</th>
-                    <th style={{ padding: '8px', border: '1px solid #ddd', textAlign: 'left' }}>z</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {responseData.map((item, index) => (
-                    <tr key={index} style={{ backgroundColor: index % 2 === 0 ? '#fff' : '#f9f9f9' }}>
-                      <td style={{ padding: '8px', border: '1px solid #ddd' }}>{item.row}</td>
-                      <td style={{ padding: '8px', border: '1px solid #ddd' }}>{item.x.toFixed(4)}</td>
-                      <td style={{ padding: '8px', border: '1px solid #ddd' }}>{item.y.toFixed(4)}</td>
-                      <td style={{ padding: '8px', border: '1px solid #ddd' }}>{item.z.toFixed(4)}</td>
-                    </tr>
-                  ))} 
-                </tbody>
-              </table>
-            </div>
-          )}
+    <div style={{ 
+        padding: '16px', 
+        backgroundColor: '#fff', 
+        borderRadius: '8px', 
+        boxShadow: '0 2px 4px rgba(0, 0, 0, 0.1)',
+        maxWidth: '400px',
+        margin: '0 auto'
+      }}>
+        <div style={{ 
+          display: 'grid', 
+          gridTemplateColumns: 'repeat(2, 1fr)', 
+          gap: '16px',
+          marginBottom: '16px'
+        }}>
+          <div>
+            <label style={{ 
+              display: 'block', 
+              marginBottom: '8px', 
+              fontSize: '14px', 
+              fontWeight: '600', 
+              color: '#1a1a1a' 
+            }}>宽度 (m)</label>
+            <input
+              type="number"
+              name="width"
+              value={formData.width}
+              onChange={handleChange}
+              style={{ 
+                width: '100%', 
+                padding: '10px 16px', 
+                borderRadius: '8px', 
+                border: '2px solid #e2e8f0',
+                fontSize: '14px',
+                transition: 'all 0.2s ease',
+                backgroundColor: '#f8fafc'
+              }}
+            />
+          </div>
+          <div>
+            <label style={{ 
+              display: 'block', 
+              marginBottom: '8px', 
+              fontSize: '14px', 
+              fontWeight: '600', 
+              color: '#1a1a1a' 
+            }}>厚度 (m)</label>
+            <input
+              type="number"
+              name="thickness"
+              value={formData.thickness}
+              onChange={handleChange}
+              style={{ 
+                width: '100%', 
+                padding: '10px 16px', 
+                borderRadius: '8px', 
+                border: '2px solid #e2e8f0',
+                fontSize: '14px',
+                transition: 'all 0.2s ease',
+                backgroundColor: '#f8fafc'
+              }}
+            />
+          </div>
+          <div>
+            <label style={{ 
+              display: 'block', 
+              marginBottom: '8px', 
+              fontSize: '14px', 
+              fontWeight: '600', 
+              color: '#1a1a1a' 
+            }}>高度 (m)</label>
+            <input
+              type="number"
+              name="height"
+              value={formData.height}
+              onChange={handleChange}
+              style={{ 
+                width: '100%', 
+                padding: '10px 16px', 
+                borderRadius: '8px', 
+                border: '2px solid #e2e8f0',
+                fontSize: '14px',
+                transition: 'all 0.2s ease',
+                backgroundColor: '#f8fafc'
+              }}
+            />
+          </div>
+          <div>
+            <label style={{ 
+              display: 'block', 
+              marginBottom: '8px', 
+              fontSize: '14px', 
+              fontWeight: '600', 
+              color: '#1a1a1a' 
+            }}>倾斜角度 (°)</label>
+            <input
+              type="number"
+              name="slope_angle"
+              value={formData.slope_angle}
+              onChange={handleChange}
+              style={{ 
+                width: '100%', 
+                padding: '10px 16px', 
+                borderRadius: '8px', 
+                border: '2px solid #e2e8f0',
+                fontSize: '14px',
+                transition: 'all 0.2s ease',
+                backgroundColor: '#f8fafc'
+              }}
+            />
+          </div>
         </div>
-      )}
+        <button
+          onClick={testAPI}
+          style={{
+            width: '100%',
+            backgroundColor: '#3b82f6',
+            color: 'white',
+            border: 'none',
+            padding: '14px 24px',
+            borderRadius: '8px',
+            cursor: 'pointer',
+            fontSize: '16px',
+            fontWeight: '600',
+            transition: 'all 0.2s ease',
+            boxShadow: '0 4px 6px -1px rgba(59, 130, 246, 0.2)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '8px'
+          }}
+        >
+          <span>保存数据</span>
+        </button>
     </div>
   );
 };
