@@ -19,6 +19,10 @@ export default defineConfig({
         target: 'http://212.64.29.33:1126',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/chat/, '')
+      },
+      '/generate_holes': {
+        target: 'http://127.0.0.1:5000',
+        changeOrigin: true
       }
     }
   }

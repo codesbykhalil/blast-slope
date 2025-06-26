@@ -48,7 +48,7 @@ export default function () {
             }
           }}
         >
-          2D
+          3D
         </Button>
         <Button
           onClick={() => setIs3D(true)}
@@ -68,7 +68,7 @@ export default function () {
             }
           }}
         >
-          3D
+          模型
         </Button>
       </div>
 

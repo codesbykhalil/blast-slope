@@ -298,24 +298,6 @@ export default function Canvas2D() {
           borderRadius: "8px",
         }}
       />
-      <div 
-        style={{
-          position: 'absolute',
-          top: '10px',
-          left: '10px',
-          background: 'rgba(0, 0, 0, 0.7)',
-          color: 'white',
-          padding: '8px 12px',
-          borderRadius: '5px',
-          fontFamily: 'monospace',
-          fontSize: '12px',
-          zIndex: 10
-        }}
-      >
-        <p>爆破孔3D可视化</p>
-        <p>状态: {blastHoles.length > 0 ? `已渲染 ${blastHoles.length} 个爆破孔` : '等待数据'}</p>
-        <p>操作提示: 拖动鼠标旋转视图，滚轮缩放，按住Shift平移</p>
-      </div>
     </div>
   );
 }
