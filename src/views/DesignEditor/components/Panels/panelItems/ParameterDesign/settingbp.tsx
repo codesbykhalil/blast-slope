@@ -29,18 +29,20 @@ const SettingBP: React.FC = () => {
   };
 
   React.useEffect(() => {
-    // 设置 directions 和 length 的默认值
+    // 设置默认值
     updateParameter('directions', [1, 1]);
     updateParameter('length', 500);
-  }, []);
+  }, [updateParameter]);
 
   const handleInputChange = (field: keyof typeof parameters, value: string) => {
-    if (field === 'free_surface' || field === 'grid_size') {
+    if (field === 'free_surface') {
       const arrayValue = value.split(',').map(Number);
       updateParameter(field, arrayValue);
     } else if (field === 'explosion_boundary') {
       const arrayValue = value.split(';').map(pair => pair.split(',').map(Number));
       updateParameter(field, arrayValue);
+    } else if (field === 'main_explosive_type' || field === 'perimeter_explosive_type') {
+      updateParameter(field, value);
     } else {
       updateParameter(field, Number(value));
     }
@@ -78,40 +80,22 @@ const SettingBP: React.FC = () => {
 
   return (
     <Block $style={{ 
-      padding: '16px',
+      padding: '24px',
       backgroundColor: '#fff',
-      borderRadius: '8px',
-      boxShadow: '0 2px 4px rgba(0, 0, 0, 0.1)',
+      borderRadius: '12px',
+      boxShadow: '0 4px 12px rgba(0, 0, 0, 0.08)',
       maxWidth: '500px',
       margin: '0 auto'
     }}>
-      <div style={{ marginBottom: '20px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-          <h2 style={{ fontSize: '18px', fontWeight: '600', margin: 0 }}>爆破参数设置</h2>
-          <label
-            style={{
-              display: 'inline-block',
-              padding: '8px 16px',
-              backgroundColor: '#4b5563',
-              color: 'white',
-              borderRadius: '4px',
-              cursor: 'pointer',
-              fontSize: '14px'
-            }}
-          >
-            导入轮廓线
-            <input
-              type="file"
-              accept=".txt,.csv,.ply,.npy"
-              onChange={handleFileUpload}
-              style={{ display: 'none' }}
-            />
-          </label>
+      <div style={{ marginBottom: '24px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+          <h2 style={{ fontSize: '20px', fontWeight: '700', margin: 0, color: '#1e40af' }}>爆破参数设置</h2>
         </div>
         
-        <div style={{ display: 'grid', gap: '12px' }}>
+        <div style={{ display: 'grid', gap: '16px' }}>
+          {/* 基础参数 */}
           <div>
-            <label style={{ display: 'block', marginBottom: '4px', fontSize: '14px' }}>自由面</label>
+            <label style={{ display: 'block', marginBottom: '6px', fontSize: '15px', fontWeight: '500', color: '#4b5563' }}>自由面</label>
             <div style={{ position: 'relative', width: '100%' }}>
               <input
                 type="text"
@@ -119,20 +103,24 @@ const SettingBP: React.FC = () => {
                 onChange={(e) => handleInputChange('free_surface', e.target.value)}
                 style={{
                   width: '100%',
-                  padding: '8px',
-                  paddingRight: '40px',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: '4px',
-                  fontSize: '14px'
+                  padding: '10px 12px',
+                  paddingRight: '45px',
+                  border: '1px solid #d1d5db',
+                  borderRadius: '6px',
+                  fontSize: '14px',
+                  boxShadow: '0 1px 2px rgba(0, 0, 0, 0.05)',
+                  transition: 'border-color 0.2s, box-shadow 0.2s',
+                  outline: 'none'
                 }}
               />
               <span style={{
                 position: 'absolute',
-                right: '10px',
+                right: '12px',
                 top: '50%',
                 transform: 'translateY(-50%)',
-                color: '#94a3b8',
-                fontSize: '14px'
+                color: '#6b7280',
+                fontSize: '14px',
+                fontWeight: '500'
               }}>
                 x,y
               </span>
@@ -140,7 +128,7 @@ const SettingBP: React.FC = () => {
           </div>
 
           <div>
-            <label style={{ display: 'block', marginBottom: '4px', fontSize: '14px' }}>爆破边界</label>
+            <label style={{ display: 'block', marginBottom: '6px', fontSize: '15px', fontWeight: '500', color: '#4b5563' }}>爆破边界</label>
             <div style={{ position: 'relative', width: '100%' }}>
               <input
                 type="text"
@@ -148,197 +136,162 @@ const SettingBP: React.FC = () => {
                 onChange={(e) => handleInputChange('explosion_boundary', e.target.value)}
                 style={{
                   width: '100%',
-                  padding: '8px',
-                  paddingRight: '40px',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: '4px',
-                  fontSize: '14px'
+                  padding: '10px 12px',
+                  paddingRight: '45px',
+                  border: '1px solid #d1d5db',
+                  borderRadius: '6px',
+                  fontSize: '14px',
+                  boxShadow: '0 1px 2px rgba(0, 0, 0, 0.05)',
+                  transition: 'border-color 0.2s, box-shadow 0.2s',
+                  outline: 'none'
                 }}
               />
               <span style={{
                 position: 'absolute',
-                right: '10px',
+                right: '12px',
                 top: '50%',
                 transform: 'translateY(-50%)',
-                color: '#94a3b8',
-                fontSize: '14px'
+                color: '#6b7280',
+                fontSize: '14px',
+                fontWeight: '500'
               }}>
                 x,y
               </span>
             </div>
           </div>
 
+          {/* 台阶参数 */}
+          <h3 style={{ fontSize: '17px', fontWeight: '600', margin: '20px 0 12px 0', borderBottom: '1px solid #e2e8f0', paddingBottom: '10px', color: '#2563eb' }}>台阶参数</h3>
+          
           <div>
-            <label style={{ display: 'block', marginBottom: '4px', fontSize: '14px' }}>炮孔间距</label>
+            <label style={{ display: 'block', marginBottom: '6px', fontSize: '15px', fontWeight: '500', color: '#4b5563' }}>台阶高度(H)</label>
             <div style={{ position: 'relative', width: '100%' }}>
               <input
                 type="number"
-                value={formData.hole_spacing}
-                onChange={(e) => handleInputChange('hole_spacing', e.target.value)}
+                value={formData.bench_height}
+                onChange={(e) => handleInputChange('bench_height', e.target.value)}
                 style={{
                   width: '100%',
-                  padding: '8px',
-                  paddingRight: '40px',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: '4px',
-                  fontSize: '14px'
+                  padding: '10px 12px',
+                  paddingRight: '45px',
+                  border: '1px solid #d1d5db',
+                  borderRadius: '6px',
+                  fontSize: '14px',
+                  boxShadow: '0 1px 2px rgba(0, 0, 0, 0.05)',
+                  transition: 'border-color 0.2s, box-shadow 0.2s',
+                  outline: 'none'
                 }}
               />
               <span style={{
                 position: 'absolute',
-                right: '10px',
+                right: '12px',
                 top: '50%',
                 transform: 'translateY(-50%)',
-                color: '#94a3b8',
-                fontSize: '14px'
+                color: '#6b7280',
+                fontSize: '14px',
+                fontWeight: '500'
               }}>
                 m
               </span>
             </div>
           </div>
 
+          {/* 主爆孔参数 */}
+          <h3 style={{ fontSize: '17px', fontWeight: '600', margin: '20px 0 12px 0', borderBottom: '1px solid #e2e8f0', paddingBottom: '10px', color: '#2563eb' }}>主爆孔参数</h3>
+          
           <div>
-            <label style={{ display: 'block', marginBottom: '4px', fontSize: '14px' }}>排距</label>
+            <label style={{ display: 'block', marginBottom: '6px', fontSize: '15px', fontWeight: '500', color: '#4b5563' }}>炮孔直径(D)</label>
             <div style={{ position: 'relative', width: '100%' }}>
               <input
                 type="number"
-                value={formData.row_spacing}
-                onChange={(e) => handleInputChange('row_spacing', e.target.value)}
+                value={formData.main_hole_diameter}
+                onChange={(e) => handleInputChange('main_hole_diameter', e.target.value)}
                 style={{
                   width: '100%',
-                  padding: '8px',
-                  paddingRight: '40px',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: '4px',
-                  fontSize: '14px'
+                  padding: '10px 12px',
+                  paddingRight: '45px',
+                  border: '1px solid #d1d5db',
+                  borderRadius: '6px',
+                  fontSize: '14px',
+                  boxShadow: '0 1px 2px rgba(0, 0, 0, 0.05)',
+                  transition: 'border-color 0.2s, box-shadow 0.2s',
+                  outline: 'none'
                 }}
               />
               <span style={{
                 position: 'absolute',
-                right: '10px',
+                right: '12px',
                 top: '50%',
                 transform: 'translateY(-50%)',
-                color: '#94a3b8',
-                fontSize: '14px'
+                color: '#6b7280',
+                fontSize: '14px',
+                fontWeight: '500'
               }}>
-                m
+                mm
               </span>
             </div>
           </div>
 
           <div>
-            <label style={{ display: 'block', marginBottom: '4px', fontSize: '14px' }}>最小抵抗线</label>
-            <div style={{ position: 'relative', width: '100%' }}>
-              <input
-                type="number"
-                value={formData.front_row_burden}
-                onChange={(e) => handleInputChange('front_row_burden', e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '8px',
-                  paddingRight: '40px',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: '4px',
-                  fontSize: '14px'
-                }}
-              />
-              <span style={{
-                position: 'absolute',
-                right: '10px',
-                top: '50%',
-                transform: 'translateY(-50%)',
-                color: '#94a3b8',
-                fontSize: '14px'
-              }}>
-                m
-              </span>
-            </div>
-          </div>
-
-          <div>
-            <label style={{ display: 'block', marginBottom: '4px', fontSize: '14px' }}>半径</label>
-            <div style={{ position: 'relative', width: '100%' }}>
-              <input
-                type="number"
-                value={formData.R}
-                onChange={(e) => handleInputChange('R', e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '8px',
-                  paddingRight: '40px',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: '4px',
-                  fontSize: '14px'
-                }}
-              />
-              <span style={{
-                position: 'absolute',
-                right: '10px',
-                top: '50%',
-                transform: 'translateY(-50%)',
-                color: '#94a3b8',
-                fontSize: '14px'
-              }}>
-                m
-              </span>
-            </div>
-          </div>
-
-
-
-          <div>
-            <label style={{ display: 'block', marginBottom: '4px', fontSize: '14px' }}>容差阈值</label>
+            <label style={{ display: 'block', marginBottom: '6px', fontSize: '15px', fontWeight: '500', color: '#4b5563' }}>炸药类型</label>
             <input
-              type="number"
-              step="0.1"
-              value={formData.tau}
-              onChange={(e) => handleInputChange('tau', e.target.value)}
+              type="text"
+              value={formData.main_explosive_type}
+              onChange={(e) => handleInputChange('main_explosive_type', e.target.value)}
               style={{
                 width: '100%',
-                padding: '8px',
-                border: '1px solid #e2e8f0',
-                borderRadius: '4px',
-                fontSize: '14px'
+                padding: '10px 12px',
+                border: '1px solid #d1d5db',
+                borderRadius: '6px',
+                fontSize: '14px',
+                boxShadow: '0 1px 2px rgba(0, 0, 0, 0.05)',
+                transition: 'border-color 0.2s, box-shadow 0.2s',
+                outline: 'none'
               }}
             />
           </div>
 
           <div>
-            <label style={{ display: 'block', marginBottom: '4px', fontSize: '14px' }}>容差角度</label>
+            <label style={{ display: 'block', marginBottom: '6px', fontSize: '15px', fontWeight: '500', color: '#4b5563' }}>炸药密度</label>
             <div style={{ position: 'relative', width: '100%' }}>
               <input
                 type="number"
-                value={formData.theta}
-                onChange={(e) => handleInputChange('theta', e.target.value)}
+                step="0.1"
+                value={formData.main_explosive_density}
+                onChange={(e) => handleInputChange('main_explosive_density', e.target.value)}
                 style={{
                   width: '100%',
-                  padding: '8px',
-                  paddingRight: '40px',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: '4px',
-                  fontSize: '14px'
+                  padding: '10px 12px',
+                  paddingRight: '45px',
+                  border: '1px solid #d1d5db',
+                  borderRadius: '6px',
+                  fontSize: '14px',
+                  boxShadow: '0 1px 2px rgba(0, 0, 0, 0.05)',
+                  transition: 'border-color 0.2s, box-shadow 0.2s',
+                  outline: 'none'
                 }}
               />
               <span style={{
                 position: 'absolute',
-                right: '10px',
+                right: '12px',
                 top: '50%',
                 transform: 'translateY(-50%)',
-                color: '#94a3b8',
-                fontSize: '14px'
+                color: '#6b7280',
+                fontSize: '14px',
+                fontWeight: '500'
               }}>
-                °
+                g/cm³
               </span>
             </div>
           </div>
 
           <div>
-            <label style={{ display: 'block', marginBottom: '4px', fontSize: '14px' }}>网格尺寸</label>
+            <label style={{ display: 'block', marginBottom: '6px', fontSize: '15px', fontWeight: '500', color: '#4b5563' }}>炸药爆速</label>
             <div style={{ position: 'relative', width: '100%' }}>
               <input
-                type="text"
-                value={formData.grid_size.join(',')}
-                onChange={(e) => handleInputChange('grid_size', e.target.value)}
+                type="number"
+                value={formData.main_explosive_velocity}
+                onChange={(e) => handleInputChange('main_explosive_velocity', e.target.value)}
                 style={{
                   width: '100%',
                   padding: '8px',
@@ -350,36 +303,152 @@ const SettingBP: React.FC = () => {
               />
               <span style={{
                 position: 'absolute',
-                right: '10px',
+                right: '12px',
                 top: '50%',
                 transform: 'translateY(-50%)',
-                color: '#94a3b8',
-                fontSize: '14px'
+                color: '#6b7280',
+                fontSize: '14px',
+                fontWeight: '500'
               }}>
-                x,y
+                m/s
               </span>
             </div>
           </div>
 
+          {/* 周边孔参数 */}
+          <h3 style={{ fontSize: '17px', fontWeight: '600', margin: '20px 0 12px 0', borderBottom: '1px solid #e2e8f0', paddingBottom: '10px', color: '#2563eb' }}>周边孔参数</h3>
+          
+          <div>
+            <label style={{ display: 'block', marginBottom: '6px', fontSize: '15px', fontWeight: '500', color: '#4b5563' }}>炮孔直径(D)</label>
+            <div style={{ position: 'relative', width: '100%' }}>
+              <input
+                type="number"
+                value={formData.perimeter_hole_diameter}
+                onChange={(e) => handleInputChange('perimeter_hole_diameter', e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '8px',
+                  paddingRight: '40px',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '4px',
+                  fontSize: '14px'
+                }}
+              />
+              <span style={{
+                position: 'absolute',
+                right: '12px',
+                top: '50%',
+                transform: 'translateY(-50%)',
+                color: '#6b7280',
+                fontSize: '14px',
+                fontWeight: '500'
+              }}>
+                mm
+              </span>
+            </div>
+          </div>
 
+          <div>
+            <label style={{ display: 'block', marginBottom: '6px', fontSize: '15px', fontWeight: '500', color: '#4b5563' }}>炸药类型</label>
+            <input
+              type="text"
+              value={formData.perimeter_explosive_type}
+              onChange={(e) => handleInputChange('perimeter_explosive_type', e.target.value)}
+              style={{
+                width: '100%',
+                padding: '10px 12px',
+                border: '1px solid #d1d5db',
+                borderRadius: '6px',
+                fontSize: '14px',
+                boxShadow: '0 1px 2px rgba(0, 0, 0, 0.05)',
+                transition: 'border-color 0.2s, box-shadow 0.2s',
+                outline: 'none'
+              }}
+            />
+          </div>
+
+          <div>
+            <label style={{ display: 'block', marginBottom: '6px', fontSize: '15px', fontWeight: '500', color: '#4b5563' }}>炸药密度</label>
+            <div style={{ position: 'relative', width: '100%' }}>
+              <input
+                type="number"
+                step="0.1"
+                value={formData.perimeter_explosive_density}
+                onChange={(e) => handleInputChange('perimeter_explosive_density', e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '8px',
+                  paddingRight: '40px',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '4px',
+                  fontSize: '14px'
+                }}
+              />
+              <span style={{
+                position: 'absolute',
+                right: '12px',
+                top: '50%',
+                transform: 'translateY(-50%)',
+                color: '#6b7280',
+                fontSize: '14px',
+                fontWeight: '500'
+              }}>
+                g/cm³
+              </span>
+            </div>
+          </div>
+
+          <div>
+            <label style={{ display: 'block', marginBottom: '6px', fontSize: '15px', fontWeight: '500', color: '#4b5563' }}>炸药爆速</label>
+            <div style={{ position: 'relative', width: '100%' }}>
+              <input
+                type="number"
+                value={formData.perimeter_explosive_velocity}
+                onChange={(e) => handleInputChange('perimeter_explosive_velocity', e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '8px',
+                  paddingRight: '40px',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '4px',
+                  fontSize: '14px'
+                }}
+              />
+              <span style={{
+                position: 'absolute',
+                right: '12px',
+                top: '50%',
+                transform: 'translateY(-50%)',
+                color: '#6b7280',
+                fontSize: '14px',
+                fontWeight: '500'
+              }}>
+                m/s
+              </span>
+            </div>
+          </div>
         </div>
 
         <button
           onClick={handleSubmit}
+          className="submit-button"
           style={{
             width: '100%',
-            padding: '10px',
-            backgroundColor: '#3b82f6',
+            padding: '12px',
+            backgroundColor: '#2563eb',
             color: 'white',
             border: 'none',
-            borderRadius: '4px',
-            fontSize: '14px',
-            fontWeight: '500',
+            borderRadius: '8px',
+            fontSize: '16px',
+            fontWeight: '600',
             cursor: 'pointer',
-            marginTop: '20px'
+            marginTop: '28px',
+            boxShadow: '0 2px 4px rgba(37, 99, 235, 0.3)',
+            transition: 'all 0.2s ease',
+            transform: 'translateY(0)'
           }}
         >
-          保存数据
+          提交爆破参数
         </button>
       </div>
       {showModal && (
@@ -389,42 +458,52 @@ const SettingBP: React.FC = () => {
           left: 0,
           right: 0,
           bottom: 0,
-          backgroundColor: 'rgba(0, 0, 0, 0.5)',
+          backgroundColor: 'rgba(0, 0, 0, 0.6)',
           display: 'flex',
           justifyContent: 'center',
           alignItems: 'center',
-          zIndex: 1000
+          zIndex: 1000,
+          backdropFilter: 'blur(4px)'
         }}>
           <div style={{
             backgroundColor: 'white',
-            padding: '20px',
-            borderRadius: '8px',
-            maxWidth: '500px',
+            padding: '28px',
+            borderRadius: '12px',
+            maxWidth: '550px',
             width: '90%',
             maxHeight: '80vh',
-            overflow: 'auto'
+            overflow: 'auto',
+            boxShadow: '0 10px 25px rgba(0, 0, 0, 0.15)',
+            animation: 'fadeIn 0.3s ease-out'
           }}>
-            <h3 style={{ marginBottom: '16px' }}>生成的炮孔数据</h3>
+            <h3 style={{ marginBottom: '20px', fontSize: '18px', fontWeight: '600', color: '#1e40af' }}>生成的炮孔数据</h3>
             <pre style={{
               whiteSpace: 'pre-wrap',
               wordBreak: 'break-word',
-              backgroundColor: '#f5f5f5',
-              padding: '12px',
-              borderRadius: '4px',
-              fontSize: '14px'
+              backgroundColor: '#f8fafc',
+              padding: '16px',
+              borderRadius: '8px',
+              fontSize: '14px',
+              border: '1px solid #e2e8f0',
+              boxShadow: 'inset 0 1px 2px rgba(0, 0, 0, 0.05)',
+              maxHeight: '400px',
+              overflowY: 'auto'
             }}>
               {JSON.stringify(responseData, null, 2)}
             </pre>
             <button
               onClick={() => setShowModal(false)}
               style={{
-                marginTop: '16px',
-                padding: '8px 16px',
-                backgroundColor: '#4b5563',
+                marginTop: '20px',
+                padding: '10px 20px',
+                backgroundColor: '#3b82f6',
                 color: 'white',
                 border: 'none',
-                borderRadius: '4px',
-                cursor: 'pointer'
+                borderRadius: '6px',
+                cursor: 'pointer',
+                fontWeight: '500',
+                boxShadow: '0 2px 4px rgba(59, 130, 246, 0.3)',
+                transition: 'all 0.2s ease'
               }}
             >
               关闭
