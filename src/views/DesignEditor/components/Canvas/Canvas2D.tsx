@@ -1,303 +1,530 @@
-import React, { useEffect, useRef, useState, useCallback } from "react";
-import * as THREE from 'three';
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls";
-import { FontLoader } from "three/examples/jsm/loaders/FontLoader";
-import { TextGeometry } from "three/examples/jsm/geometries/TextGeometry";
-import useBlastHoleStore from '~/store/blastHoleStore';
+import React, { useEffect, useRef, useState, useCallback } from "react"
+import * as THREE from "three"
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls"
+import { PLYLoader } from "three/examples/jsm/loaders/PLYLoader"
+import { useModelStore, FileType } from "../../../../store/modelStore"
+import eventBus from "../../../../utils/eventBus"
+import * as XLSX from "xlsx"
 
-export default function Canvas2D() {
-  const canvasRef = useRef<HTMLDivElement>(null);
-  const blastHoles = useBlastHoleStore(state => state.blastHoles);
-  const [formData] = useState({
-    width: 95,
-    thickness: 40,
-    height: 24,
-    slope_angle: 30
+interface Canvas3DProps {
+  canvasRef?: React.RefObject<HTMLDivElement>
+}
+
+// 选择模式类型
+type SelectionMode = 'rectangle' | 'circle';
+
+export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: Canvas3DProps) {
+  // 从 modelStore 获取 PLY 文件 URL 和文件类型
+  const { plyFileUrl, fileType } = useModelStore();
+
+  // 渲染状态控制
+  const [shouldRender, setShouldRender] = useState(() => {
+    return eventBus.getState('shouldRender') || false;
   });
-  
-  // Three.js相关引用
-  const scene = useRef<THREE.Scene | null>(null);
-  const camera = useRef<THREE.PerspectiveCamera | null>(null);
-  const renderer = useRef<THREE.WebGLRenderer | null>(null);
-  const controls = useRef<OrbitControls | null>(null);
-  const animationId = useRef<number | null>(null);
-  const blastHoleGroup = useRef<THREE.Group | null>(null);
-  const font = useRef<any>(null);
-  
-  // 创建梯形体
-  const createTrapezoid = useCallback(() => {
-    if (!scene.current) return;
-  
-    // 计算梯形的顶点
-    const { width, thickness, height, slope_angle } = formData;
-    const angleRad = (slope_angle * Math.PI) / 180;
-    const bottomOffset = height * Math.tan(angleRad);
-    
-    // 创建梯形的顶点
-    const vertices = new Float32Array([
-      // 底面四点
-      0, 0, 0,               // 左下
-      width, 0, 0,           // 右下
-      width, 0, -thickness,    // 右后
-      0, 0, -thickness,       // 左后
-      // 顶面四点
-      0, height, 0,                    // 左上
-      width - bottomOffset, height, 0,  // 右上
-      width - bottomOffset, height, -thickness, // 右后上
-      0, height, -thickness,             // 左后上
-    ]);
-    
-    // 创建面的索引
-    const indices = new Uint16Array([
-      0, 2, 1, 0, 3, 2,    // 底面
-      4, 6, 5, 4, 7, 6,    // 顶面
-      2, 6, 3, 3, 6, 7,    // 后面
-      0, 4, 7, 0, 7, 3,    // 左面
-      1, 5, 6, 1, 6, 2,    // 右面
-    ]);
-    
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
-    geometry.setIndex(new THREE.BufferAttribute(indices, 1));
-    geometry.computeVertexNormals();
-    
-    // 所有面使用半透明材质
-    const material = new THREE.MeshPhongMaterial({
-      color: 0xcccccc,
-      transparent: true,
-      opacity: 0.3,
-      side: THREE.DoubleSide,
-      depthWrite: false // 确保透明度正确显示
+
+  // 顶点选择状态
+  const [selectedIndices, setSelectedIndices] = useState<number[]>([]);
+  const [selectionMode, setSelectionMode] = useState<SelectionMode>('rectangle');
+
+  // Three.js 对象引用
+  const sceneRef = useRef<THREE.Scene | null>(null);
+  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+  const controlsRef = useRef<OrbitControls | null>(null);
+  // 修改为支持 Mesh 和 Points 的联合类型
+  const plyMeshRef = useRef<THREE.Mesh | THREE.Points | null>(null);
+  const needsUpdateRef = useRef<boolean>(false);
+
+  // 选择状态
+  const isSelectingRef = useRef<boolean>(false);
+  const selectionStartRef = useRef<THREE.Vector2>(new THREE.Vector2());
+  const selectionEndRef = useRef<THREE.Vector2>(new THREE.Vector2());
+
+  // 定时器引用
+  const mouseDownTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const mouseMoveDebounceRef = useRef<NodeJS.Timeout | null>(null);
+  const animationFrameRef = useRef<number | null>(null);
+
+  // 监听渲染事件
+  useEffect(() => {
+    const renderSubscription = eventBus.on('startCanvasRendering', () => {
+      setShouldRender(true);
+      eventBus.setState('shouldRender', true);
     });
-    
-    // 创建主体网格
-    const mainMesh = new THREE.Mesh(geometry, material);
-    scene.current.add(mainMesh);
-    
-    // 添加线框以突出形状
-    const edgesGeometry = new THREE.EdgesGeometry(geometry);
-    const linesMaterial = new THREE.LineBasicMaterial({ 
-      color: 0x666666,
-      transparent: true,
-      opacity: 0.5
+
+    const stateSubscription = eventBus.on('shouldRenderChanged', (value) => {
+      setShouldRender(value);
     });
-    const lines = new THREE.LineSegments(edgesGeometry, linesMaterial);
-    scene.current.add(lines);
-  }, [formData]);
-  
-  // 初始化Three.js场景
+
+    return () => {
+      renderSubscription();
+      stateSubscription();
+    }
+  }, []);
+
+  // 初始化 Three.js 场景
   const initThreeJS = useCallback(() => {
     if (!canvasRef.current) return;
-    
-    // 创建场景
-    scene.current = new THREE.Scene();
-    scene.current.background = new THREE.Color(0xf1f2f6);
-    
-    // 创建相机
-    camera.current = new THREE.PerspectiveCamera(
-      75, 
-      canvasRef.current.clientWidth / canvasRef.current.clientHeight, 
-      0.1, 
-      1000
-    );
-    camera.current.position.set(120, 80, -120);
-    camera.current.lookAt(formData.width/2, formData.height/2, -formData.thickness/2);
-    
-    // 创建渲染器
-    renderer.current = new THREE.WebGLRenderer({ antialias: true });
-    renderer.current.setSize(
-      canvasRef.current.clientWidth, 
-      canvasRef.current.clientHeight
-    );
-    renderer.current.setPixelRatio(window.devicePixelRatio);
-    
-    // 添加到DOM
-    canvasRef.current.appendChild(renderer.current.domElement);
-    
-    // 添加轨道控制器
-    if (camera.current && renderer.current) {
-      controls.current = new OrbitControls(camera.current, renderer.current.domElement);
-      controls.current.enableDamping = true;
-      controls.current.dampingFactor = 0.05;
-    }
-    
-    // 添加网格辅助线
-    const gridHelper = new THREE.GridHelper(200, 20, 0xcccccc, 0xeeeeee);
-    scene.current.add(gridHelper);
-    
-    // 添加坐标轴辅助线
-    const axesHelper = new THREE.AxesHelper(100);
-    // 设置不同轴的颜色
-    if (axesHelper.material instanceof THREE.Material) {
-      const material = axesHelper.material as THREE.LineBasicMaterial;
-      material.vertexColors = true; // 启用顶点颜色
-    }
-    // 添加轴的标签
-    const xMaterial = new THREE.MeshBasicMaterial({ color: 0xff0000 }); // 红色
-    const yMaterial = new THREE.MeshBasicMaterial({ color: 0x00ff00 }); // 绿色
-    const zMaterial = new THREE.MeshBasicMaterial({ color: 0x0000ff }); // 蓝色
-    const loader = new FontLoader();
-    loader.load('/fonts/helvetiker_regular.typeface.json', function(font) {
-      const xLabel = new TextGeometry('X', { font: font, size: 5, depth: 1 });
-      const yLabel = new TextGeometry('Y', { font: font, size: 5, depth: 1 });
-      const zLabel = new TextGeometry('Z', { font: font, size: 5, depth: 1 });
-      
-      const xMesh = new THREE.Mesh(xLabel, xMaterial);
-      const yMesh = new THREE.Mesh(yLabel, yMaterial);
-      const zMesh = new THREE.Mesh(zLabel, zMaterial);
-      
-      xMesh.position.set(105, 0, 0);
-      yMesh.position.set(0, 105, 0);
-      zMesh.position.set(0, 0, 105);
-      
-      scene.current?.add(xMesh);
-      scene.current?.add(yMesh);
-      scene.current?.add(zMesh);
-    });
-    scene.current.add(axesHelper);
-    
-    // 添加光源
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
-    scene.current.add(ambientLight);
-    
-    const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
-    directionalLight.position.set(1, 1, 1);
-    scene.current.add(directionalLight);
-    
-    // 创建梯形体
-    createTrapezoid();
-    
-    // 启动渲染循环
-    animate();
-  }, [createTrapezoid]);
 
-  // 渲染循环
-  const animate = () => {
-    animationId.current = requestAnimationFrame(animate);
-    controls.current?.update();
-    renderer.current?.render(scene.current!, camera.current!);
-  };
-  
-  // 清理资源
-  const cleanup = useCallback(() => {
-    if (animationId.current) {
-      cancelAnimationFrame(animationId.current);
-    }
-    
-    if (renderer.current) {
-      renderer.current.dispose();
-    }
-    
-    if (canvasRef.current) {
-      while (canvasRef.current.firstChild) {
-        canvasRef.current.removeChild(canvasRef.current.firstChild);
+    // 创建场景
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xffffff);
+    sceneRef.current = scene;
+
+    // 创建相机
+    const camera = new THREE.PerspectiveCamera(75, 1, 0.1, 1000);
+    camera.position.set(0, 0, 100);
+    camera.lookAt(0, 0, 0);
+    cameraRef.current = camera;
+
+    // 创建渲染器
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: true,
+      powerPreference: 'high-performance'
+    });
+    renderer.setPixelRatio(window.devicePixelRatio);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    rendererRef.current = renderer;
+
+    // 添加到 DOM
+    updateRendererSize();
+    canvasRef.current.appendChild(renderer.domElement);
+
+    // 创建光源
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
+    scene.add(ambientLight);
+
+    const mainLight = new THREE.DirectionalLight(0xffffff, 1.2);
+    mainLight.position.set(3, 8, 5);
+    scene.add(mainLight);
+
+    const fillLight = new THREE.DirectionalLight(0xffffff, 0.6);
+    fillLight.position.set(-3, 2, 3);
+    scene.add(fillLight);
+
+    // 创建控制器
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = false;
+    controls.rotateSpeed = 0.8;
+    controls.zoomSpeed = 1.0;
+    controls.panSpeed = 1.0;
+    controls.minDistance = 5;
+    controls.maxDistance = 200;
+    controls.enableRotate = true;
+    controls.screenSpacePanning = true;
+    controlsRef.current = controls;
+
+    // 监听控制器变化
+    controls.addEventListener('change', () => {
+      needsUpdateRef.current = true;
+    });
+
+    // 添加事件监听器
+    renderer.domElement.addEventListener('mousedown', onMouseDown);
+    renderer.domElement.addEventListener('mousemove', onMouseMove);
+    renderer.domElement.addEventListener('mouseup', onMouseUp);
+    // 移除键盘事件监听器的添加
+    // document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', updateRendererSize);
+
+    // 开始动画循环
+    startAnimationLoop();
+  }, []);
+  //点云方法
+  const load3DModel = useCallback(() => {
+    if (!sceneRef.current || !cameraRef.current || !controlsRef.current) return;
+
+    // 清理之前的模型
+    if (plyMeshRef.current) {
+      sceneRef.current.remove(plyMeshRef.current);
+
+      // 正确处理 Points 和 Mesh 类型
+      if (plyMeshRef.current instanceof THREE.Points || plyMeshRef.current instanceof THREE.Mesh) {
+        if (plyMeshRef.current.geometry) {
+          plyMeshRef.current.geometry.dispose();
+        }
+
+        if (plyMeshRef.current.material) {
+          if (Array.isArray(plyMeshRef.current.material)) {
+            plyMeshRef.current.material.forEach(material => material.dispose());
+          } else if (plyMeshRef.current.material instanceof THREE.Material) {
+            plyMeshRef.current.material.dispose();
+          }
+        }
       }
+
+      plyMeshRef.current = null;
     }
+
+    const loader = new PLYLoader();
+    const plyFilePath = plyFileUrl || 'LC_2_35wan_Poisson.ply';
+
+    console.log('正在加载点云模型，路径:', plyFilePath);
+
+    loader.load(plyFilePath, geometry => {
+      // 初始化颜色属性
+      const vertexCount = geometry.attributes.position.count;
+      const colors = new Float32Array(vertexCount * 3);
+
+      // 获取几何体的边界框，用于计算相对高度
+      const box = new THREE.Box3().setFromBufferAttribute(geometry.attributes.position as THREE.BufferAttribute);
+      const minY = box.min.y;
+      const maxY = box.max.y;
+      const heightRange = maxY - minY;
+
+      // 为每个顶点设置颜色
+      for (let i = 0; i < vertexCount; i++) {
+        const y = geometry.attributes.position.getY(i);
+        const normalizedHeight = (y - minY) / heightRange; // 0到1之间的值
+
+        colors[i * 3 + 0] = 0.4 - normalizedHeight * 0.2; // R：从 0.4 → 0.2
+        colors[i * 3 + 1] = 0.6 - normalizedHeight * 0.2; // G：从 0.6 → 0.4
+        colors[i * 3 + 2] = 0.9 - normalizedHeight * 0.1; // B：从 0.9 → 0.8
+
+      }
+
+      geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+      // 创建材质和网格 - 使用 PointsMaterial 而不是 MeshPhongMaterial
+      const material = new THREE.PointsMaterial({
+        size: 0.05,
+        vertexColors: true
+      });
+
+      // 创建 Points 对象而不是 Mesh
+      const points = new THREE.Points(geometry, material);
+
+      // 加这行：绕 X 轴旋转 90 度，让 YZ 平面朝前
+      points.rotation.x = Math.PI / 2;
+
+      sceneRef.current?.add(points);
+      plyMeshRef.current = points;
+
+
+      // 自动调整相机位置
+      const boundingBox = new THREE.Box3().setFromObject(points);
+      const center = boundingBox.getCenter(new THREE.Vector3());
+      const size = boundingBox.getSize(new THREE.Vector3());
+
+      const maxDim = Math.max(size.x, size.y, size.z);
+      const fov = cameraRef.current!.fov * (Math.PI / 180);
+      const cameraDistance = Math.abs(maxDim / Math.sin(fov / 2) / 5);
+
+      cameraRef.current!.position.set(
+        center.x + cameraDistance,
+        center.y + cameraDistance * 1,
+        center.z
+      );
+      cameraRef.current!.lookAt(center);
+      controlsRef.current!.target.copy(center);
+
+      // 触发一次渲染
+      needsUpdateRef.current = true;
+    }, undefined, err => console.error('加载失败', err));
+  }, [plyFileUrl]);
+
+  //模型方法
+  const loadPLYModel = useCallback(() => {
+    if (!sceneRef.current || !cameraRef.current || !controlsRef.current) return;
+
+    // 清理之前的模型
+    if (plyMeshRef.current) {
+      sceneRef.current.remove(plyMeshRef.current);
+
+      // 正确处理 Points 和 Mesh 类型
+      if (plyMeshRef.current instanceof THREE.Points || plyMeshRef.current instanceof THREE.Mesh) {
+        if (plyMeshRef.current.geometry) {
+          plyMeshRef.current.geometry.dispose();
+        }
+
+        if (plyMeshRef.current.material) {
+          if (Array.isArray(plyMeshRef.current.material)) {
+            plyMeshRef.current.material.forEach(material => material.dispose());
+          } else if (plyMeshRef.current.material instanceof THREE.Material) {
+            plyMeshRef.current.material.dispose();
+          }
+        }
+      }
+
+      plyMeshRef.current = null;
+    }
+    const loader = new PLYLoader();
+    const modelFilePath = plyFileUrl || 'default_model.ply';
+
+    console.log('正在加载3D模型，路径:', modelFilePath);
+
+    loader.load(modelFilePath, geometry => {
+      // 为3D模型创建材质（与点云不同）
+      const material = new THREE.MeshStandardMaterial({
+        color: 0x87CEEB,
+        metalness: 0.2,
+        roughness: 0.5,
+        flatShading: false,
+        side: THREE.DoubleSide  // ← 添加这一行
+      });
+
+      const mesh = new THREE.Mesh(geometry, material);
+      // 绕 x 轴旋转 90 度
+      mesh.rotation.x = Math.PI / 2;
+      sceneRef.current?.add(mesh);
+      plyMeshRef.current = mesh;
+
+
+      // 自动调整相机位置
+      const boundingBox = new THREE.Box3().setFromObject(mesh);
+      const center = boundingBox.getCenter(new THREE.Vector3());
+      const size = boundingBox.getSize(new THREE.Vector3());
+
+      const maxDim = Math.max(size.x, size.y, size.z);
+      const fov = cameraRef.current!.fov * (Math.PI / 180);
+      const cameraDistance = Math.abs(maxDim / Math.sin(fov / 2) / 5);
+      // 相机放到 X 轴正方向，朝向原点
+      cameraRef.current!.position.set(
+        center.x + cameraDistance,
+        center.y + cameraDistance * 1,
+        center.z
+      );
+      cameraRef.current!.lookAt(center.x, center.y, center.z);
+
+      // 控制器中心对准模型中心
+      controlsRef.current!.target.set(center.x, center.y, center.z);
+
+      // 触发一次渲染
+      needsUpdateRef.current = true;
+    }, undefined, err => console.error('加载失败', err));
+  }, [plyFileUrl]);
+
+  // 加载图像
+  const loadImage = useCallback(() => {
+    if (!sceneRef.current || !cameraRef.current) return;
+
+    // 清理之前的模型
+    if (plyMeshRef.current) {
+      sceneRef.current.remove(plyMeshRef.current);
+
+      // 正确处理 Points 和 Mesh 类型
+      if (plyMeshRef.current instanceof THREE.Points || plyMeshRef.current instanceof THREE.Mesh) {
+        if (plyMeshRef.current.geometry) {
+          plyMeshRef.current.geometry.dispose();
+        }
+
+        if (plyMeshRef.current.material) {
+          if (Array.isArray(plyMeshRef.current.material)) {
+            plyMeshRef.current.material.forEach(material => material.dispose());
+          } else if (plyMeshRef.current.material instanceof THREE.Material) {
+            plyMeshRef.current.material.dispose();
+          }
+        }
+      }
+
+      plyMeshRef.current = null;
+    }
+
+    if (!plyFileUrl) return;
+
+    console.log('正在加载图像，路径:', plyFileUrl);
+
+    // 创建纹理加载器
+    const textureLoader = new THREE.TextureLoader();
+
+    textureLoader.load(plyFileUrl, (texture) => {
+      // 获取图像宽高比
+      const imageAspect = texture.image.width / texture.image.height;
+
+      // 创建平面几何体
+      let planeWidth = 10;
+      let planeHeight = planeWidth / imageAspect;
+
+      const geometry = new THREE.PlaneGeometry(planeWidth, planeHeight);
+      const material = new THREE.MeshBasicMaterial({
+        map: texture,
+        side: THREE.DoubleSide
+      });
+
+      const mesh = new THREE.Mesh(geometry, material);
+      sceneRef.current?.add(mesh);
+      plyMeshRef.current = mesh;
+
+      // 调整相机位置
+      cameraRef.current!.position.set(0, 0, 15);
+      cameraRef.current!.lookAt(0, 0, 0);
+      if (controlsRef.current) {
+        controlsRef.current.target.set(0, 0, 0);
+      }
+
+      // 触发一次渲染
+      needsUpdateRef.current = true;
+    }, undefined, (err) => {
+      console.error('图像加载失败', err);
+    });
+  }, [plyFileUrl]);
+
+  // 根据文件类型加载不同的内容
+  const loadContent = useCallback(() => {
+    console.log('加载内容，文件类型:', fileType);
+
+    switch (fileType) {
+      case FileType.MODEL:
+        // 原来是load3DModel()，现在改为loadPLYModel()
+        loadPLYModel();
+        break;
+      case FileType.POINT_CLOUD:
+        // 原来是loadPLYModel()，现在改为load3DModel()
+        load3DModel();
+        break;
+      case FileType.IMAGE:
+        loadImage();
+        break;
+      default:
+        // 默认加载点云模型（兼容旧代码）
+        loadPLYModel();
+    }
+  }, [fileType, load3DModel, loadPLYModel, loadImage]);
+
+  // 更新渲染器尺寸
+  const updateRendererSize = useCallback(() => {
+    if (!canvasRef.current || !rendererRef.current || !cameraRef.current) return;
+
+    const width = canvasRef.current.clientWidth;
+    const height = canvasRef.current.clientHeight;
+
+    rendererRef.current.setSize(width, height);
+    cameraRef.current.aspect = width / height;
+    cameraRef.current.updateProjectionMatrix();
+
+    needsUpdateRef.current = true;
   }, []);
-  
-  // 渲染爆破孔
-   const renderBlastHoles = useCallback(() => {
-     if (!scene.current || !blastHoles || blastHoles.length === 0) return;
-  
-     // 清除现有的爆破孔组
-     if (blastHoleGroup.current) {
-       scene.current.remove(blastHoleGroup.current);
-     }
-  
-     // 创建新的组
-     blastHoleGroup.current = new THREE.Group();
-  
-     // 创建圆形几何体（用于标记爆破孔位置）
-     const circleGeometry = new THREE.CircleGeometry(0.5, 32);
-     const circleMaterial = new THREE.MeshBasicMaterial({
-       color: 0xff0000,
-       side: THREE.DoubleSide
-     });
-  
-     blastHoles.forEach((hole, index) => {
-       const circle = new THREE.Mesh(circleGeometry, circleMaterial);
-       
-       // 设置圆形位置
-       circle.position.set(hole.x1 ,24  , -hole.y1); // 固定z坐标为24，并取反以匹配当前坐标系
-       // 旋转圆形使其平行于xz平面  
-       circle.rotation.x = -Math.PI / 2;
-       
-       // 添加到组中
-       blastHoleGroup.current?.add(circle);
-  
-       // 添加标签
-       if (font.current) {
-         const textGeometry = new TextGeometry(String(index + 1), {
-           font: font.current,
-           size: 1,
-           depth: 0.1
-         });
-         const textMaterial = new THREE.MeshPhongMaterial({ color: 0x000000 });
-         const textMesh = new THREE.Mesh(textGeometry, textMaterial);
-         
-         // 将文本放在圆点旁边
-         textMesh.position.set(hole.x1 - 0.3, hole.y1 + 0.5, -24 - 0.3); // 固定z坐标为24
-        //  blastHoleGroup.current?.add(textMesh);
-       }
-     });
-  
-     scene.current.add(blastHoleGroup.current);
-   }, [blastHoles]);
-  
-   // 在初始化时加载字体
-   useEffect(() => {
-     const fontLoader = new FontLoader();
-     fontLoader.load('https://threejs.org/examples/fonts/helvetiker_regular.typeface.json', (loadedFont) => {
-       font.current = loadedFont;
-       renderBlastHoles();
-     });
-   }, [renderBlastHoles]);
-  
-   // 当爆破孔数据更新时重新渲染
-   useEffect(() => {
-     renderBlastHoles();
-   }, [blastHoles, renderBlastHoles]);
-  
-  // 响应窗口大小变化
-  const handleResize = useCallback(() => {
-    if (!camera.current || !renderer.current || !canvasRef.current) return;
-    
-    camera.current.aspect = canvasRef.current.clientWidth / canvasRef.current.clientHeight;
-    camera.current.updateProjectionMatrix();
-    renderer.current.setSize(
-      canvasRef.current.clientWidth, 
-      canvasRef.current.clientHeight
-    );
-  }, []);
-  
-  // 组件挂载时初始化Three.js
-  useEffect(() => {
-    initThreeJS();
-    window.addEventListener('resize', handleResize);
-    
-    return () => {
-      cleanup();
-      window.removeEventListener('resize', handleResize);
+
+  // 开始动画循环
+  const startAnimationLoop = useCallback(() => {
+    if (!sceneRef.current || !cameraRef.current || !rendererRef.current) return;
+
+    const animate = () => {
+      animationFrameRef.current = requestAnimationFrame(animate);
+
+      if (controlsRef.current) {
+        controlsRef.current.update();
+      }
+
+      if (needsUpdateRef.current) {
+        rendererRef.current!.render(sceneRef.current!, cameraRef.current!);
+        needsUpdateRef.current = false;
+      }
     };
-  }, [initThreeJS, cleanup, handleResize]);
-  
-  // 当爆破孔数据变化时重新渲染
+
+    animate();
+  }, []);
+
+  // 鼠标按下事件处理
+  const onMouseDown = useCallback((event: MouseEvent) => {
+    if (!rendererRef.current) return;
+
+    isSelectingRef.current = true;
+
+    const rect = rendererRef.current.domElement.getBoundingClientRect();
+    selectionStartRef.current.set(
+      event.clientX - rect.left,
+      event.clientY - rect.top
+    );
+    selectionEndRef.current.copy(selectionStartRef.current);
+  }, []);
+
+  // 鼠标移动事件处理
+  const onMouseMove = useCallback((event: MouseEvent) => {
+    if (!isSelectingRef.current || !rendererRef.current) return;
+
+    const rect = rendererRef.current.domElement.getBoundingClientRect();
+    selectionEndRef.current.set(
+      event.clientX - rect.left,
+      event.clientY - rect.top
+    );
+
+    needsUpdateRef.current = true;
+  }, []);
+
+  // 鼠标释放事件处理
+  const onMouseUp = useCallback(() => {
+    if (!isSelectingRef.current) return;
+
+    isSelectingRef.current = false;
+
+    if (selectionMode === 'rectangle') {
+      // 假设有一个selectVerticesInRectangle函数
+      // selectVerticesInRectangle(selectionStartRef.current, selectionEndRef.current);
+    } else if (selectionMode === 'circle') {
+      // 假设有一个selectVerticesInCircle函数
+      // selectVerticesInCircle(selectionStartRef.current, selectionEndRef.current);
+    }
+
+    needsUpdateRef.current = true;
+  }, [selectionMode]);
+
+  // 初始化和清理
   useEffect(() => {
-    renderBlastHoles();
-  }, [blastHoles, renderBlastHoles]);
-  
+    if (!shouldRender || !canvasRef.current) return;
+
+    // 初始化 Three.js
+    initThreeJS();
+
+    // 加载内容
+    loadContent();
+
+    // 清理函数
+    return () => {
+      // ... 清理代码保持不变
+    };
+  }, [shouldRender, initThreeJS, loadContent]);
+
+  // 当 plyFileUrl 或 fileType 变化时重新加载内容
+  useEffect(() => {
+    if (shouldRender && sceneRef.current) {
+      loadContent();
+    }
+  }, [plyFileUrl, fileType, shouldRender, loadContent]);
+
   return (
-    <div style={{ position: 'relative', width: '100%', height: '100%' }}>
-      <div 
-        ref={canvasRef}
-        style={{ 
-          flex: 1, 
-          height: "100%",
+    <div style={{ position: 'relative', width: '100%', height: '100%', overflowX: "hidden", }}>
+
+      <div ref={canvasRef}
+        style={{
+
+          flex: 1,
+          height: "120%",
           width: "100%",
-          background: "#f1f2f6", 
+          background: "#f5f7fa",
           borderRadius: "8px",
-        }}
-      />
+
+
+        }}>
+        <iframe src="static/three2.html"  style={{
+          width: "100%",
+          height: "100%",
+          overflow: "hidden",
+
+        }}></iframe>
+
+      </div>
+      {/* 可以添加一个文件类型指示器 */}
+      {/* <div style={{
+        position: 'absolute',
+        top: '10px',
+        left: '10px',
+        background: 'rgba(0,0,0,0.5)',
+        color: 'white',
+        padding: '5px 10px',
+        borderRadius: '4px',
+        fontSize: '12px'
+      }}>
+        {fileType === FileType.MODEL && '3D模型'}
+        {fileType === FileType.POINT_CLOUD && '点云'}
+        {fileType === FileType.IMAGE && '图像'}
+      </div> */}
     </div>
-  );
+  )
 }
+<style>
+
+
+</style>

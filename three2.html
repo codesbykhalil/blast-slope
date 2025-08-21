@@ -1,0 +1,1739 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PLY文件查看器</title>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.132.2/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.132.2/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.132.2/examples/js/loaders/PLYLoader.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { 
+      font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+      background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+      user-select: none;
+    }
+    .header {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      padding: 18px 30px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+      backdrop-filter: blur(10px);
+      position: relative;
+      overflow: hidden;
+    }
+    .header::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><pattern id="grain" width="100" height="100" patternUnits="userSpaceOnUse"><circle cx="50" cy="50" r="1" fill="%23ffffff" opacity="0.1"/></pattern></defs><rect width="100" height="100" fill="url(%23grain)"/></svg>') repeat;
+      pointer-events: none;
+    }
+    .header h1 {
+      position: relative;
+      z-index: 1;
+      font-size: 28px;
+      font-weight: 500;
+      letter-spacing: 0.5px;
+      text-shadow: 0 2px 4px rgba(0,0,0,0.2);
+    }
+    .container {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      padding: 20px;
+    }
+    .panel {
+      background-color: white;
+      border-radius: 8px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+      overflow: hidden;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+    .panel-header {
+      padding: 15px 20px;
+      background-color: #f0f5ff;
+      border-bottom: 1px solid #e0e8f0;
+    }
+    .panel-header h2 {
+      font-size: 1.2rem;
+      font-weight: 600;
+      color: #1a73e8;
+    }
+    .panel-body {
+      padding: 20px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+    .three-container {
+      width: 100%;
+      height: 600px;
+      flex: 1;
+      position: relative;
+    }
+    .controls {
+      margin-top: 20px;
+      display: flex;
+      gap: 20px;
+      flex-wrap: wrap;
+      align-items: flex-start;
+    }
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-width: 220px;
+      background: rgba(255,255,255,0.8);
+      padding: 15px;
+      border-radius: 12px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255,255,255,0.2);
+    }
+    label {
+      margin-bottom: 8px;
+      font-size: 0.95rem;
+      color: #2c3e50;
+      font-weight: 500;
+      letter-spacing: 0.3px;
+    }
+    input[type="range"] {
+      width: 100%;
+      height: 6px;
+      border-radius: 3px;
+      background: linear-gradient(to right, #667eea, #764ba2);
+      outline: none;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+      cursor: pointer;
+      border: 2px solid #667eea;
+    }
+    .file-input {
+      display: none;
+    }
+    .file-label {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px 20px;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.95rem;
+      font-weight: 500;
+      transition: all 0.3s ease;
+      box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+      border: none;
+      text-decoration: none;
+    }
+    .file-label:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4);
+    }
+    .file-label:active {
+      transform: translateY(0);
+    }
+    .status-info {
+      margin-top: 15px;
+      padding: 15px;
+      background: linear-gradient(135deg, rgba(102, 126, 234, 0.1) 0%, rgba(118, 75, 162, 0.1) 100%);
+      border-radius: 10px;
+      font-size: 0.95rem;
+      color: #2c3e50;
+      border: 1px solid rgba(102, 126, 234, 0.2);
+      backdrop-filter: blur(5px);
+      font-weight: 500;
+    }
+    .button-group {
+      display: flex;
+      gap: 12px;
+      margin-top: 20px;
+      flex-wrap: wrap;
+    }
+    .button {
+      padding: 12px 20px;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.95rem;
+      font-weight: 500;
+      transition: all 0.3s ease;
+      box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+      position: relative;
+      overflow: hidden;
+      min-width: 120px;
+    }
+    .button::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: -100%;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+      transition: left 0.5s;
+    }
+    .button:hover::before {
+      left: 100%;
+    }
+    .button:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4);
+    }
+    .button:active {
+      transform: translateY(0);
+    }
+    .button.active {
+      background: linear-gradient(135deg, #ff4081 0%, #ff6ec7 100%);
+      box-shadow: 0 4px 12px rgba(255, 64, 129, 0.3);
+    }
+    .button.active:hover {
+      box-shadow: 0 6px 20px rgba(255, 64, 129, 0.4);
+    }
+    .button:disabled {
+      background: linear-gradient(135deg, #bdc3c7 0%, #95a5a6 100%);
+      cursor: not-allowed;
+      transform: none;
+      box-shadow: none;
+    }
+    .button:disabled::before {
+      display: none;
+    }
+    .drawing-mode-info {
+      position: absolute;
+      top: 15px;
+      left: 15px;
+      background: linear-gradient(135deg, rgba(102, 126, 234, 0.9) 0%, rgba(118, 75, 162, 0.9) 100%);
+      color: white;
+      padding: 10px 15px;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      z-index: 100;
+      display: none;
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    }
+    /* 添加加载动画样式 */
+    .loading-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(135deg, rgba(102, 126, 234, 0.8) 0%, rgba(118, 75, 162, 0.8) 100%);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 1000;
+      display: none;
+      backdrop-filter: blur(10px);
+    }
+    .loading-spinner {
+      border: 6px solid rgba(255, 255, 255, 0.3);
+      border-top: 6px solid #ffffff;
+      border-radius: 50%;
+      width: 60px;
+      height: 60px;
+      animation: spin 1.5s linear infinite;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    }
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    /* 添加坐标显示面板样式 */
+    .coordinate-panel {
+      position: absolute;
+      top: 15px;
+      right: 15px;
+      background: linear-gradient(135deg, rgba(44, 62, 80, 0.9) 0%, rgba(52, 73, 94, 0.9) 100%);
+      color: white;
+      padding: 15px;
+      border-radius: 12px;
+      font-size: 0.95rem;
+      font-weight: 500;
+      z-index: 100;
+      min-width: 220px;
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    }
+    .coordinate-input {
+      margin-top: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .coordinate-input input {
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      background: rgba(255, 255, 255, 0.1);
+      color: white;
+      font-size: 0.9rem;
+      backdrop-filter: blur(5px);
+    }
+    .coordinate-input input::placeholder {
+      color: rgba(255, 255, 255, 0.7);
+    }
+    .coordinate-input button {
+      padding: 10px 15px;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      font-weight: 500;
+      transition: all 0.3s ease;
+      box-shadow: 0 2px 8px rgba(102, 126, 234, 0.3);
+    }
+    .coordinate-input button:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>PLY文件查看器</h1>
+  </div>
+
+  <div class="container">
+    <div class="panel">
+      <div class="panel-header">
+        <h2>3D模型查看器</h2>
+      </div>
+      <div class="panel-body">
+        <div class="three-container" id="threeContainer">
+          <div id="drawingModeInfo" class="drawing-mode-info">绘制模式：点击模型表面绘制线条</div>
+          <!-- 修改坐标显示面板 -->
+          <div id="coordinatePanel" class="coordinate-panel">
+            <div>当前坐标：</div>
+            <div id="currentCoordinates">X: 0.000, Y: 0.000, Z: 0.000</div>
+            <div class="coordinate-input">
+              <input type="text" id="coordInput" placeholder="X,Y,Z (如: 1.2,3.4,5.6)">
+              <button id="markByCoordBtn">标记该坐标</button>
+              <button id="clearCoordMarkersBtn">清除所有标记</button>
+            </div>
+          </div>
+        </div>
+        <div class="controls">
+          <div class="control-group">
+            <label for="opacity">模型透明度</label>
+            <input type="range" id="opacity" min="0" max="100" value="100">
+          </div>
+          <div class="control-group">
+            <label>选择模式</label>
+            <div class="button-group">
+              <button id="freeDrawBtn" class="button">自由绘制模式</button>
+              <button id="pointMarkBtn" class="button">点标记模式</button>
+              <button id="coordModeBtn" class="button">坐标模式</button>
+              <button id="resetSelectionBtn" class="button">重置选择</button>
+              <button id="exportBtn" class="button" disabled>导出选中区域</button>
+              <button id="generateBoundaryBtn" class="button" disabled>生成边界线</button>
+              <!-- <button id="generateContourBtn" class="button" disabled>生成等高线</button> -->
+              <button id="generateMeshBoundaryBtn" class="button" disabled>生成网格边界线</button>
+              <button id="hideNonSelectedBtn" class="button" disabled>隐藏非选中区域</button>
+              <button id="calculateProjectionBtn" class="button" disabled>计算点投影</button>
+
+            </div>
+          </div>
+          <div class="control-group" id="pointMarkControls" style="display: none;">
+            <label>点标记控制</label>
+            <div class="button-group">
+              <button id="completePolygonBtn" class="button" disabled>完成封闭线</button>
+              <button id="clearPointsBtn" class="button" disabled>清除所有点</button>
+            </div>
+          </div>
+        </div>
+        <div style="margin-top: 15px;">
+          <label for="importPlyModel" class="file-label">导入PLY文件</label>
+          <input type="file" id="importPlyModel" class="file-input" accept=".ply">
+        </div>
+        <div id="statusInfo" class="status-info">请导入PLY模型文件</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 添加加载动画 -->
+  <div id="loadingOverlay" class="loading-overlay">
+    <div class="loading-spinner"></div>
+  </div>
+
+  <script>
+    // 初始化Three.js场景
+    let scene, camera, renderer, controls, plyModel, modelMaterial;
+    let raycaster, mouse, selectedPoint, selectedPointMarker;
+    let lineGroup;
+    
+    // 绘制模式变量
+    let drawingMode = 'none'; // 'none', 'free', 'point', 'coord'
+    let isDrawing = false;
+    let drawingPoints = [];
+    let drawingLine = null;
+    let drawingPointMarkers = [];
+    let lastSelectedIndices = []; // 用于存储上次选中的顶点索引
+    let boundaryLines = []; // 存储边界线对象
+    // let contourLines = []; // 存储等高线对象
+    let meshBoundaryLines = []; // 存储网格边界线对象
+    let coordMarker = null; // 存储坐标标记
+    let coordMarkers = []; // 存储所有坐标标记
+    let originalModel = null; // 存储原始模型
+    let hiddenModel = null;   // 存储隐藏后的模型
+    let blueMarkers = []; // 存储蓝色标记点
+    let isQPressed = false; // 记录Q键是否被按下
+
+    
+    function initThreeDVisualization() {
+        const container = document.getElementById("threeContainer");
+        const width = container.clientWidth;
+        const height = container.clientHeight;
+    
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0xf5f7fa);
+    
+        // 修改相机初始位置，使Z轴垂直向上
+        camera = new THREE.PerspectiveCamera(60, width / height, 0.05, 2000);
+        camera.position.set(5, 5, 2); // 调整相机位置，使Z轴垂直向上
+        camera.up.set(0, 0, 1); // 设置Z轴为上方向
+        camera.lookAt(0, 0, 0);
+    
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setPixelRatio(window.devicePixelRatio);
+        renderer.setSize(width, height);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+    
+        // 修改OrbitControls设置
+        controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.enableRotate = true;
+        controls.rotateSpeed = 1.0;
+        controls.minPolarAngle = 0;
+        controls.maxPolarAngle = Math.PI; // 允许完全旋转
+        controls.minAzimuthAngle = -Infinity; // 允许水平方向任意旋转
+        controls.maxAzimuthAngle = Infinity;
+        controls.screenSpacePanning = true; // 启用屏幕空间平移
+    
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+        
+        const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        directionalLight.position.set(1, 2, 1);
+        directionalLight.castShadow = true;
+        scene.add(directionalLight);
+        
+        const directionalLight2 = new THREE.DirectionalLight(0xffffff, 0.5);
+        directionalLight2.position.set(-1, 1, -1);
+        scene.add(directionalLight2);
+        
+        const axesHelper = new THREE.AxesHelper(2);
+        scene.add(axesHelper);
+        
+        // 创建一个组来存放所有的线
+        lineGroup = new THREE.Group();
+        scene.add(lineGroup);
+        
+        raycaster = new THREE.Raycaster();
+        mouse = new THREE.Vector2();
+        
+        const domElement = renderer.domElement;
+        domElement.addEventListener('click', onMouseClick);
+        domElement.addEventListener('mousedown', onMouseDown);
+        domElement.addEventListener('mousemove', onMouseMove);
+        domElement.addEventListener('mouseup', onMouseUp);
+        
+        // 添加键盘事件监听
+        document.addEventListener('keydown', onKeyDown);
+        document.addEventListener('keyup', onKeyUp);
+        
+        // 初始隐藏坐标面板
+        document.getElementById('coordinatePanel').style.display = 'none';
+        
+        // 添加坐标标记按钮事件
+        document.getElementById('markByCoordBtn').addEventListener('click', markByCoordinates);
+        
+        document.getElementById('importPlyModel').addEventListener('change', function(e) {
+          if (!e.target.files || e.target.files.length === 0) return;
+          
+          const file = e.target.files[0];
+          const reader = new FileReader();
+          
+          reader.onload = function(e) {
+            const contents = e.target.result;
+            loadPLYFromArrayBuffer(contents);
+          };
+          
+          reader.readAsArrayBuffer(file);
+        });
+        
+        function loadPLYFromArrayBuffer(buffer) {
+          const loader = new THREE.PLYLoader();
+          
+          if (plyModel) {
+            scene.remove(plyModel);
+          }
+          
+          resetSelection();
+          
+          try {
+            const geometry = loader.parse(buffer);
+            geometry.computeVertexNormals();
+            
+            modelMaterial = new THREE.MeshStandardMaterial({
+              vertexColors: true,
+              side: THREE.DoubleSide,
+              transparent: true,
+              opacity: document.getElementById("opacity").value / 100,
+              roughness: 0.7,
+              metalness: 0.2,
+              flatShading: false,
+              transparent: geometry.attributes.color ? true : false,
+              color: 0xffffff
+            });
+            
+            plyModel = new THREE.Mesh(geometry, modelMaterial);
+            
+            geometry.computeBoundingBox();
+            const center = geometry.boundingBox.getCenter(new THREE.Vector3());
+            plyModel.position.set(-center.x, -center.y, -center.z);
+            
+            scene.add(plyModel);
+            
+            const boundingBox = new THREE.Box3().setFromObject(plyModel);
+            const size = boundingBox.getSize(new THREE.Vector3());
+            const maxDim = Math.max(size.x, size.y, size.z);
+            // 修改相机位置，使Z轴垂直向上，视角垂直于Z坐标
+            camera.position.set(maxDim * 2, maxDim * 2, maxDim); // 调整相机位置
+            camera.up.set(0, 0, 1); // 确保Z轴为上方向
+            camera.lookAt(0, 0, 0);
+            controls.update();
+            
+            alert("PLY模型加载成功！");
+            document.getElementById('statusInfo').textContent = "模型已加载，请选择操作模式";
+          } catch (error) {
+            console.error("加载PLY模型时出错:", error);
+            alert("加载PLY模型失败，请检查文件格式是否正确。" + error.message);
+          }
+        }
+        
+        document.getElementById("opacity").addEventListener("input", function() {
+          if (modelMaterial) {
+            modelMaterial.opacity = this.value / 100;
+          }
+        });
+        
+        function animate() {
+          requestAnimationFrame(animate);
+          controls.update();
+          renderer.render(scene, camera);
+        }
+        
+        window.addEventListener('resize', function() {
+          const width = container.clientWidth;
+          const height = container.clientHeight;
+          
+          camera.aspect = width / height;
+          camera.updateProjectionMatrix();
+          
+          renderer.setSize(width, height);
+        });
+        
+        animate();
+    }
+    
+    function onMouseClick(event) {
+      // 检查是否是左键+Q的组合
+      if (event.button === 0 && isQPressed && plyModel) {
+        const rect = renderer.domElement.getBoundingClientRect();
+        mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+        mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+        
+        raycaster.setFromCamera(mouse, camera);
+        
+        // 首先尝试与模型表面相交
+        const modelIntersects = raycaster.intersectObject(plyModel);
+        let point;
+        
+        if (modelIntersects.length > 0) {
+          // 如果与模型相交，使用交点
+          point = modelIntersects[0].point.clone();
+        } else {
+          // 如果没有与模型相交，计算与虚拟平面的交点
+          // 创建一个通过模型中心的水平平面
+          const bbox = new THREE.Box3().setFromObject(plyModel);
+          const center = bbox.getCenter(new THREE.Vector3());
+          const planeNormal = new THREE.Vector3(0, 0, 1); // Z轴向上的平面
+          const plane = new THREE.Plane(planeNormal, -center.z);
+          
+          // 计算射线与平面的交点
+          const intersectionPoint = new THREE.Vector3();
+          const intersected = raycaster.ray.intersectPlane(plane, intersectionPoint);
+          
+          if (intersected) {
+            point = intersectionPoint;
+          } else {
+            // 如果都没有交点，使用射线上距离相机一定距离的点
+            const distance = camera.position.distanceTo(center);
+            point = raycaster.ray.at(distance * 0.5, new THREE.Vector3());
+          }
+        }
+        
+        // 创建蓝色标记点
+        const markerGeometry = new THREE.SphereGeometry(0.08, 16, 16);
+        const markerMaterial = new THREE.MeshBasicMaterial({ color: 0x0000ff });
+        const marker = new THREE.Mesh(markerGeometry, markerMaterial);
+        marker.position.copy(point);
+        marker.userData = { originalPoint: point.clone() };
+        scene.add(marker);
+        blueMarkers.push(marker);
+        
+        document.getElementById('statusInfo').textContent = 
+          `已添加蓝色标记点 ${blueMarkers.length} 个，坐标: (${point.x.toFixed(3)}, ${point.y.toFixed(3)}, ${point.z.toFixed(3)})`;
+        
+        // 启用点投影计算按钮
+        document.getElementById('calculateProjectionBtn').disabled = false;
+        
+        return;
+      }
+      
+      if (drawingMode !== 'point' || !plyModel) return;
+      
+      const rect = renderer.domElement.getBoundingClientRect();
+      mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+      
+      raycaster.setFromCamera(mouse, camera);
+      
+      const intersects = raycaster.intersectObject(plyModel);
+      
+      if (intersects.length > 0) {
+        const intersection = intersects[0];
+        const point = intersection.point.clone();
+        
+        drawingPoints.push(point);
+        
+        const markerGeometry = new THREE.SphereGeometry(0.05, 16, 16);
+        const markerMaterial = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+        const marker = new THREE.Mesh(markerGeometry, markerMaterial);
+        marker.position.copy(point);
+        scene.add(marker);
+        drawingPointMarkers.push(marker);
+        
+        updateDrawingLine();
+        
+        document.getElementById('statusInfo').textContent = 
+          `已添加点 ${drawingPoints.length}，点击"完成封闭线"按钮完成绘制`;
+        
+        document.getElementById('completePolygonBtn').disabled = drawingPoints.length < 3;
+        document.getElementById('clearPointsBtn').disabled = false;
+      }
+    }
+    
+    function onMouseDown(event) {
+      if (drawingMode !== 'free' || !plyModel) return;
+      
+      const rect = renderer.domElement.getBoundingClientRect();
+      mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+      
+      raycaster.setFromCamera(mouse, camera);
+      
+      const intersects = raycaster.intersectObject(plyModel);
+      
+      if (intersects.length > 0) {
+        isDrawing = true;
+        
+        resetDrawing();
+        
+        const intersection = intersects[0];
+        const point = intersection.point.clone();
+        
+        drawingPoints.push(point);
+        
+        controls.enabled = false;
+        
+        document.getElementById('statusInfo').textContent = "正在绘制，请在模型表面移动鼠标";
+      }
+    }
+    
+    function onMouseMove(event) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+      
+      // 更新坐标显示
+      if (plyModel && drawingMode === 'coord') {
+        raycaster.setFromCamera(mouse, camera);
+        const intersects = raycaster.intersectObject(plyModel);
+        
+        if (intersects.length > 0) {
+          const point = intersects[0].point;
+          updateCoordinateDisplay(point);
+        }
+      }
+      
+      // 原有的自由绘制模式处理
+      if (!isDrawing || drawingMode !== 'free' || !plyModel) return;
+      
+      raycaster.setFromCamera(mouse, camera);
+      const intersects = raycaster.intersectObject(plyModel);
+      
+      if (intersects.length > 0) {
+        const intersection = intersects[0];
+        const point = intersection.point.clone();
+        
+        const lastPoint = drawingPoints[drawingPoints.length - 1];
+        if (lastPoint.distanceTo(point) > 0.05) {
+          drawingPoints.push(point);
+          updateDrawingLine();
+        }
+      }
+    }
+    
+    // 添加坐标显示更新函数
+    function updateCoordinateDisplay(point) {
+      const coordDisplay = document.getElementById('currentCoordinates');
+      coordDisplay.textContent = `X: ${point.x.toFixed(3)}, Y: ${point.y.toFixed(3)}, Z: ${point.z.toFixed(3)}`;
+    }
+    
+    // 键盘事件处理函数
+    function onKeyDown(event) {
+      if (event.code === 'KeyQ') {
+        isQPressed = true;
+        document.getElementById('statusInfo').textContent = '按住Q键并点击鼠标左键可在3D空间任意位置标记蓝色点';
+      }
+    }
+    
+    function onKeyUp(event) {
+      if (event.code === 'KeyQ') {
+        isQPressed = false;
+        if (blueMarkers.length > 0) {
+          document.getElementById('statusInfo').textContent = `已标记 ${blueMarkers.length} 个蓝色点`;
+        } else {
+          document.getElementById('statusInfo').textContent = '模型已加载，请选择操作模式';
+        }
+      }
+    }
+    
+    // 清除所有蓝色标记点
+    function clearBlueMarkers() {
+      for (const marker of blueMarkers) {
+        scene.remove(marker);
+      }
+      blueMarkers = [];
+
+      document.getElementById('statusInfo').textContent = '已清除所有蓝色标记点';
+    }
+    
+
+    
+    function onMouseUp(event) {
+      if (!isDrawing || drawingMode !== 'free') return;
+      
+      isDrawing = false;
+      controls.enabled = true;
+      
+      if (drawingPoints.length >= 3) {
+        drawingPoints.push(drawingPoints[0].clone());
+        updateDrawingLine();
+        extractRegionInsidePolygon();
+      } else {
+        resetDrawing();
+        document.getElementById('statusInfo').textContent = "绘制点数不足，请重新绘制";
+      }
+    }
+    
+    function updateDrawingLine() {
+      if (drawingLine) {
+        scene.remove(drawingLine);
+      }
+      
+      if (drawingPoints.length < 2) return;
+      
+      const geometry = new THREE.BufferGeometry();
+      const positions = new Float32Array(drawingPoints.length * 3);
+      
+      for (let i = 0; i < drawingPoints.length; i++) {
+        positions[i * 3] = drawingPoints[i].x;
+        positions[i * 3 + 1] = drawingPoints[i].y;
+        positions[i * 3 + 2] = drawingPoints[i].z;
+      }
+      
+      geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      
+      const material = new THREE.LineBasicMaterial({ color: 0xff0000, linewidth: 2 });
+      
+      drawingLine = new THREE.Line(geometry, material);
+      scene.add(drawingLine);
+    }
+    
+    function resetDrawing() {
+      drawingPoints = [];
+      
+      if (drawingLine) {
+        scene.remove(drawingLine);
+        drawingLine = null;
+      }
+      
+      for (const marker of drawingPointMarkers) {
+        scene.remove(marker);
+      }
+      drawingPointMarkers = [];
+      
+      if (coordMarker) {
+        scene.remove(coordMarker);
+        coordMarker = null;
+      }
+      
+      // 清除蓝色标记点
+      clearBlueMarkers();
+      
+
+      
+      if (drawingMode === 'point') {
+        document.getElementById('completePolygonBtn').disabled = true;
+        document.getElementById('clearPointsBtn').disabled = true;
+      }
+    }
+    
+    function extractRegionInsidePolygon() {
+      if (!plyModel || drawingPoints.length < 4) return;
+      
+      plyModel.updateMatrixWorld();
+      const originalGeometry = plyModel.geometry;
+      const positions = originalGeometry.getAttribute('position');
+      let colors = originalGeometry.getAttribute('color');
+      
+      if (!colors) {
+        const colorArray = new Float32Array(positions.count * 3);
+        colorArray.fill(0.8);
+        colors = new THREE.BufferAttribute(colorArray, 3);
+        originalGeometry.setAttribute('color', colors);
+        originalGeometry.userData.originalColors = colors.clone();
+        plyModel.material.vertexColors = true;
+      } else if (!originalGeometry.userData.originalColors) {
+        originalGeometry.userData.originalColors = colors.clone();
+      }
+      
+      const p0 = drawingPoints[0];
+      const p1 = drawingPoints[1];
+      const p2 = drawingPoints[2];
+      
+      const v1 = new THREE.Vector3().subVectors(p1, p0);
+      const v2 = new THREE.Vector3().subVectors(p2, p0);
+      const normal = new THREE.Vector3().crossVectors(v1, v2).normalize();
+      
+      const xAxis = v1.normalize();
+      const yAxis = new THREE.Vector3().crossVectors(normal, xAxis).normalize();
+      
+      const polygon2D = [];
+      for (let i = 0; i < drawingPoints.length - 1; i++) {
+        const p = drawingPoints[i];
+        const v = new THREE.Vector3().subVectors(p, p0);
+        polygon2D.push({ x: v.dot(xAxis), y: v.dot(yAxis) });
+      }
+      
+      let selectedCount = 0;
+      for (let i = 0; i < positions.count; i++) {
+        const vertex = new THREE.Vector3().fromBufferAttribute(positions, i);
+        vertex.applyMatrix4(plyModel.matrixWorld);
+        const v = new THREE.Vector3().subVectors(vertex, p0);
+        
+        if (isPointInPolygon({ x: v.dot(xAxis), y: v.dot(yAxis) }, polygon2D)) {
+          colors.setXYZ(i, 1.0, 0.0, 0.0);
+          lastSelectedIndices.push(i);
+          selectedCount++;
+        }
+      }
+      
+      if (selectedCount > 0) {
+        colors.needsUpdate = true;
+        document.getElementById('exportBtn').disabled = false;
+        document.getElementById('generateBoundaryBtn').disabled = false;
+        // document.getElementById('generateContourBtn').disabled = false; // 添加新按钮的启用
+        document.getElementById('generateMeshBoundaryBtn').disabled = false; // 启用生成网格边界线按钮
+        document.getElementById('hideNonSelectedBtn').disabled = false;
+
+        document.getElementById('statusInfo').textContent = `已将 ${selectedCount} 个顶点标记为红色，可以导出或生成边界线。`;
+      } else {
+        document.getElementById('statusInfo').textContent = "未选中任何点，请重新绘制";
+      }
+      
+      resetDrawing();
+    }
+    
+    function isPointInPolygon(point, polygon) {
+      let inside = false;
+      for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+        const xi = polygon[i].x, yi = polygon[i].y;
+        const xj = polygon[j].x, yj = polygon[j].y;
+        
+        const intersect = ((yi > point.y) !== (yj > point.y)) &&
+          (point.x < (xj - xi) * (point.y - yi) / (yj - yi) + xi);
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    }
+    
+    function exportSelectedToPLY() {
+        if (!plyModel || lastSelectedIndices.length === 0) {
+            alert("没有选中的区域可供导出。");
+            return;
+        }
+        
+        const originalGeometry = plyModel.geometry;
+        const positions = originalGeometry.getAttribute('position');
+        const colors = originalGeometry.getAttribute('color');
+        const normals = originalGeometry.getAttribute('normal');
+        const indices = originalGeometry.index;
+        const vertexIndexMap = new Map();
+        lastSelectedIndices.forEach((originalIndex, newIndex) => {
+            vertexIndexMap.set(originalIndex, newIndex);
+        });
+        
+        let plyHeader = `ply\nformat ascii 1.0\ncomment Generated by Three.js PLYExporter\n`;
+        plyHeader += `element vertex ${lastSelectedIndices.length}\n`;
+        plyHeader += `property float x\nproperty float y\nproperty float z\n`;
+        if (normals) plyHeader += `property float nx\nproperty float ny\nproperty float nz\n`;
+        if (colors) plyHeader += `property uchar red\nproperty uchar green\nproperty uchar blue\n`;
+        
+        const selectedFaces = [];
+        if (indices) {
+            for (let i = 0; i < indices.count; i += 3) {
+                const a = indices.getX(i);
+                const b = indices.getX(i + 1);
+                const c = indices.getX(i + 2);
+                if (vertexIndexMap.has(a) && vertexIndexMap.has(b) && vertexIndexMap.has(c)) {
+                    selectedFaces.push([vertexIndexMap.get(a), vertexIndexMap.get(b), vertexIndexMap.get(c)]);
+                }
+            }
+        }
+        
+        plyHeader += `element face ${selectedFaces.length}\n`;
+        plyHeader += `property list uchar int vertex_indices\nend_header\n`;
+        
+        let plyBody = '';
+        for (const index of lastSelectedIndices) {
+            plyBody += `${positions.getX(index)} ${positions.getY(index)} ${positions.getZ(index)}`;
+            if (normals) {
+                plyBody += ` ${normals.getX(index)} ${normals.getY(index)} ${normals.getZ(index)}`;
+            }
+            if (colors) {
+                plyBody += ` ${Math.floor(colors.getX(index) * 255)} ${Math.floor(colors.getY(index) * 255)} ${Math.floor(colors.getZ(index) * 255)}`;
+            }
+            plyBody += '\n';
+        }
+        
+        for (const face of selectedFaces) {
+            plyBody += `3 ${face[0]} ${face[1]} ${face[2]}\n`;
+        }
+        
+        const plyContent = plyHeader + plyBody;
+        const blob = new Blob([plyContent], { type: 'text/plain' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = 'extracted_region.ply';
+        link.click();
+        URL.revokeObjectURL(link.href);
+    }
+    
+    function generateBoundaryLines() {
+        if (!plyModel || lastSelectedIndices.length === 0) {
+            alert("没有选中的区域可供生成边界线。");
+            return;
+        }
+        
+        document.getElementById('loadingOverlay').style.display = 'flex';
+        document.getElementById('statusInfo').textContent = "正在生成边坡上下边界线，请稍候...";
+        
+        const plyContent = generatePLYContent(plyModel.geometry.getAttribute('position'), plyModel.geometry.getAttribute('color'), plyModel.geometry.getAttribute('normal'), plyModel.geometry.index, lastSelectedIndices, plyModel.matrixWorld);
+        const blob = new Blob([plyContent], { type: 'text/plain' });
+        
+        const formData = new FormData();
+        formData.append('ply_file', blob, 'selected_region.ply');
+        formData.append('generate_type', 'boundary'); // 添加参数指定只生成边界线
+        
+        fetch('http://localhost:5000/process_slope_ply', {
+            method: 'POST',
+            body: formData
+        })
+        .then(response => {
+            if (!response.ok) {
+                throw new Error(`HTTP error! status: ${response.status}`);
+            }
+            return response.json();
+        })
+        .then(data => {
+            document.getElementById('loadingOverlay').style.display = 'none';
+            if (data.success) {
+                let message = '边坡检测处理成功！';
+                if (data.result_info) {
+                    message += `\n检测结果：\n- 总点数: ${data.result_info.total_points}\n- 边坡点数: ${data.result_info.slope_points}\n- 边坡簇数: ${data.result_info.slope_clusters}\n- 边界线数: ${data.result_info.boundary_lines_count}`;
+                }
+                
+                // 清除旧的线
+                removeBoundaryLines();
+                
+                /*
+                // 处理网格边界线数据
+                if (data.mesh_boundary_lines && data.mesh_boundary_lines.length > 0) {
+                    displayMeshBoundaryLines(data.mesh_boundary_lines);
+                    message += `\n已在场景中显示 ${data.mesh_boundary_lines.length} 条网格边界线。`;
+                }
+                */
+                
+                // 只处理上下边坡线数据
+                if (data.slope_boundary_lines && data.slope_boundary_lines.length > 0) {
+                    displaySlopeBoundaryLines(data.slope_boundary_lines);
+                    message += `\n已在场景中显示 ${data.slope_boundary_lines.length} 条上下边坡线。`;
+                }
+                
+                alert(message);
+                console.log('边坡检测结果:', data);
+            } else {
+                alert('边坡检测处理失败: ' + data.error);
+            }
+        })
+        .catch(error => {
+            document.getElementById('loadingOverlay').style.display = 'none';
+            console.error('生成边界线时出错:', error);
+            
+            let errorMessage = "生成边界线时出错: ";
+            if (error.name === 'TypeError' && error.message.includes('fetch')) {
+                errorMessage += "无法连接到服务器，请检查服务器是否正在运行。";
+            } else {
+                errorMessage += error.message;
+            }
+            
+            alert(errorMessage);
+            document.getElementById('statusInfo').textContent = "生成边界线失败，请重试。";
+        });
+    }
+    
+    function displaySlopeBoundaryLines(boundaryData) {
+        removeBoundaryLines();
+        
+        for (const boundary of boundaryData) {
+            const { type, points, color } = boundary;
+            
+            if (points && points.length >= 2) {
+                const geometry = new THREE.BufferGeometry();
+                const positions = new Float32Array(points.length * 3);
+                
+                for (let i = 0; i < points.length; i++) {
+                    const point = new THREE.Vector3(points[i][0], points[i][1], points[i][2]);
+                    positions[i * 3] = point.x;
+                    positions[i * 3 + 1] = point.y;
+                    positions[i * 3 + 2] = point.z;
+                }
+                
+                geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+                
+                const material = new THREE.LineBasicMaterial({ 
+                    color: new THREE.Color(color[0] * 0.7, color[1] * 0.7, color[2] * 0.7),
+                    linewidth: 15,
+                    transparent: true,
+                    opacity: 1.0
+                });
+                
+                const line = new THREE.Line(geometry, material);
+                scene.add(line);
+                boundaryLines.push(line);
+            }
+        }
+    }
+    
+  
+    
+    function removeBoundaryLines() {
+        for (const obj of boundaryLines) {
+            scene.remove(obj);
+        }
+        boundaryLines = [];
+    }
+    
+
+    
+    // 显示网格边界线
+    function displayMeshBoundaryLines(meshBoundaryData) {
+        // 先移除之前的网格边界线
+        removeMeshBoundaryLines();
+        
+        for (const boundary of meshBoundaryData) {
+            const { points, lines, color } = boundary;
+            
+            if (points && points.length > 0 && lines && lines.length > 0) {
+                // 创建几何体
+                const geometry = new THREE.BufferGeometry();
+                const positions = new Float32Array(points.length * 3);
+                
+                // 设置顶点位置
+                for (let i = 0; i < points.length; i++) {
+                    positions[i * 3] = points[i][0];
+                    positions[i * 3 + 1] = points[i][1];
+                    positions[i * 3 + 2] = points[i][2];
+                }
+                
+                geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+                
+                // 设置线段索引
+                const indices = [];
+                for (let i = 0; i < lines.length; i++) {
+                    indices.push(lines[i][0], lines[i][1]);
+                }
+                
+                geometry.setIndex(indices);
+                
+                // 创建线条材质
+                const material = new THREE.LineBasicMaterial({ 
+                    color: new THREE.Color(color[0], color[1], color[2]),
+                    linewidth: 2,
+                    transparent: true,
+                    opacity: 0.8
+                });
+                
+                // 创建线条对象并添加到场景
+                const line = new THREE.LineSegments(geometry, material);
+                scene.add(line);
+                meshBoundaryLines.push(line);
+            }
+        }
+        
+        // 更新状态信息
+        updateStatusInfo();
+    }
+
+    // 移除网格边界线
+    function removeMeshBoundaryLines() {
+        for (const obj of meshBoundaryLines) {
+            scene.remove(obj);
+        }
+        meshBoundaryLines = [];
+        updateStatusInfo();
+    }
+    
+    // 新增：移除所有线条
+    function removeAllLines() {
+        removeBoundaryLines();
+        // removeContourLines();
+        removeMeshBoundaryLines();
+        
+        // 清除lineGroup中的所有线
+        while(lineGroup.children.length > 0) {
+            lineGroup.remove(lineGroup.children[0]);
+        }
+    }
+    
+
+    
+    function setDrawingMode(mode) {
+      resetDrawing();
+      drawingMode = mode;
+      
+      const freeDrawBtn = document.getElementById('freeDrawBtn');
+      const pointMarkBtn = document.getElementById('pointMarkBtn');
+      const coordModeBtn = document.getElementById('coordModeBtn');
+      const pointMarkControls = document.getElementById('pointMarkControls');
+      const drawingModeInfo = document.getElementById('drawingModeInfo');
+      const coordinatePanel = document.getElementById('coordinatePanel');
+      
+      freeDrawBtn.classList.remove('active');
+      pointMarkBtn.classList.remove('active');
+      coordModeBtn.classList.remove('active');
+      pointMarkControls.style.display = 'none';
+      drawingModeInfo.style.display = 'none';
+      coordinatePanel.style.display = 'none';
+      
+      if (mode === 'free') {
+        freeDrawBtn.classList.add('active');
+        drawingModeInfo.textContent = "自由绘制模式：按住鼠标在模型表面拖动绘制封闭线";
+        drawingModeInfo.style.display = 'block';
+        document.getElementById('statusInfo').textContent = "自由绘制模式：按住鼠标在模型表面拖动绘制封闭线";
+      } else if (mode === 'point') {
+        pointMarkBtn.classList.add('active');
+        pointMarkControls.style.display = 'block';
+        drawingModeInfo.textContent = "点标记模式：点击模型表面添加点，至少需要3个点";
+        drawingModeInfo.style.display = 'block';
+        document.getElementById('statusInfo').textContent = "点标记模式：点击模型表面添加点，至少需要3个点";
+      } else if (mode === 'coord') {
+        coordModeBtn.classList.add('active');
+        coordinatePanel.style.display = 'block';
+        drawingModeInfo.textContent = "坐标模式：鼠标悬停查看坐标，输入坐标标记点";
+        drawingModeInfo.style.display = 'block';
+        document.getElementById('statusInfo').textContent = "坐标模式：鼠标悬停查看坐标，输入坐标标记点";
+      } else {
+        document.getElementById('statusInfo').textContent = "请选择操作模式";
+      }
+    }
+    
+    function generatePLYContent(positions, colors, normals, indices, selectedIndices, worldMatrix) {
+        let header = 'ply\nformat ascii 1.0\n';
+        header += `element vertex ${selectedIndices.length}\n`;
+        header += 'property float x\nproperty float y\nproperty float z\n';
+        if (normals) header += 'property float nx\nproperty float ny\nproperty float nz\n';
+        if (colors) header += 'property uchar red\nproperty uchar green\nproperty uchar blue\n';
+        header += 'end_header\n';
+        
+        let content = '';
+        const worldPos = new THREE.Vector3();
+        
+        selectedIndices.forEach(index => {
+            worldPos.fromBufferAttribute(positions, index);
+            worldPos.applyMatrix4(worldMatrix);
+            content += `${worldPos.x} ${worldPos.y} ${worldPos.z}`;
+            
+            if (normals) {
+                const nx = normals.getX(index);
+                const ny = normals.getY(index);
+                const nz = normals.getZ(index);
+                content += ` ${nx} ${ny} ${nz}`;
+            }
+            
+            if (colors) {
+                const r = Math.floor(colors.getX(index) * 255);
+                const g = Math.floor(colors.getY(index) * 255);
+                const b = Math.floor(colors.getZ(index) * 255);
+                content += ` ${r} ${g} ${b}`;
+            }
+            
+            content += '\n';
+        });
+        
+        return header + content;
+    }
+    
+    function markByCoordinates() {
+      if (!plyModel) {
+        alert("请先导入PLY模型");
+        return;
+      }
+      
+      const coordInput = document.getElementById('coordInput').value;
+      const coords = coordInput.split(',').map(c => parseFloat(c.trim()));
+      
+      if (coords.length !== 3 || coords.some(isNaN)) {
+        alert("请输入有效的坐标格式，例如: 1.2,3.4,5.6");
+        return;
+      }
+      
+      const point = new THREE.Vector3(coords[0], coords[1], coords[2]);
+      markPointAndFindNearest(point);
+    }
+    
+    function markPointAndFindNearest(point) {
+      const markerGeometry = new THREE.SphereGeometry(0.1, 16, 16);
+      const markerMaterial = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+      coordMarker = new THREE.Mesh(markerGeometry, markerMaterial);
+      coordMarker.position.copy(point);
+      scene.add(coordMarker);
+      
+      coordMarkers.push(coordMarker);
+      
+      if (plyModel) {
+        const positions = plyModel.geometry.getAttribute('position');
+        let minDistance = Infinity;
+        let closestIndex = -1;
+        
+        const localPoint = point.clone();
+        localPoint.applyMatrix4(new THREE.Matrix4().getInverse(plyModel.matrixWorld));
+        
+        for (let i = 0; i < positions.count; i++) {
+          const vertex = new THREE.Vector3().fromBufferAttribute(positions, i);
+          const distance = localPoint.distanceTo(vertex);
+          
+          if (distance < minDistance) {
+            minDistance = distance;
+            closestIndex = i;
+          }
+        }
+        
+        if (closestIndex >= 0) {
+          const colors = plyModel.geometry.getAttribute('color');
+          
+          if (!plyModel.geometry.userData.originalColors) {
+            plyModel.geometry.userData.originalColors = colors.clone();
+          }
+          
+          colors.setXYZ(closestIndex, 1.0, 0.0, 0.0);
+          colors.needsUpdate = true;
+          
+          if (!lastSelectedIndices.includes(closestIndex)) {
+            lastSelectedIndices.push(closestIndex);
+          }
+          
+          document.getElementById('statusInfo').textContent = 
+            `已标记坐标 (${point.x.toFixed(3)}, ${point.y.toFixed(3)}, ${point.z.toFixed(3)}) 附近的顶点，共标记 ${coordMarkers.length} 个点`;
+          
+          document.getElementById('exportBtn').disabled = false;
+          document.getElementById('hideNonSelectedBtn').disabled = false;
+        }
+      }
+    }
+    
+    function clearCoordMarkers() {
+      for (const marker of coordMarkers) {
+        scene.remove(marker);
+      }
+      coordMarkers = [];
+      
+      resetVertexColors();
+      
+      lastSelectedIndices = [];
+      
+      document.getElementById('exportBtn').disabled = true;
+      document.getElementById('generateBoundaryBtn').disabled = true;
+      
+      document.getElementById('statusInfo').textContent = "已清除所有坐标标记";
+    }
+    
+    function resetVertexColors() {
+      if (plyModel && plyModel.geometry.attributes.color) {
+        const colors = plyModel.geometry.getAttribute('color');
+        const originalColors = plyModel.geometry.userData.originalColors;
+        
+        if (originalColors) {
+          colors.copy(originalColors);
+          colors.needsUpdate = true;
+        }
+      }
+    }
+
+    // 添加状态信息更新函数
+    function updateStatusInfo() {
+      const statusInfo = document.getElementById('statusInfo');
+      let infoText = "";
+      
+      if (plyModel) {
+        infoText = `模型已加载，包含 ${plyModel.geometry.getAttribute('position').count} 个顶点`;
+        
+        if (boundaryLines.length > 0) {
+          infoText += `，${boundaryLines.length} 条边界线`;
+        }
+        
+        // if (contourLines.length > 0) {
+        //   // 过滤掉标签对象
+        //   const actualContourLines = contourLines.filter(obj => obj.type !== 'label');
+        //   infoText += `，${actualContourLines.length} 条等高线`;
+        // }
+        
+        if (meshBoundaryLines.length > 0) {
+          infoText += `，${meshBoundaryLines.length} 条网格边界线`;
+        }
+      } else {
+        infoText = "请导入PLY模型文件";
+      }
+      
+      statusInfo.textContent = infoText;
+    }
+    
+    function resetSelection() {
+      resetDrawing();
+      lastSelectedIndices = [];
+      document.getElementById('exportBtn').disabled = true;
+      document.getElementById('generateBoundaryBtn').disabled = true;
+      // document.getElementById('generateContourBtn').disabled = true; // 添加新按钮的禁用
+      document.getElementById('generateMeshBoundaryBtn').disabled = true; // 添加禁用生成网格边界线按钮
+      document.getElementById('hideNonSelectedBtn').disabled = true;
+      removeAllLines(); // 使用新函数移除所有线条
+      clearCoordMarkers(); // 添加清除坐标标记
+
+      // 恢复原始模型
+      if (originalModel) {
+        if (hiddenModel) {
+          scene.remove(hiddenModel);
+          hiddenModel = null;
+        }
+        if (plyModel && plyModel !== originalModel) {
+          scene.remove(plyModel);
+        }
+        
+        plyModel = originalModel.clone();
+        scene.add(plyModel);
+        
+        resetVertexColors();
+        plyModel.material.transparent = false;
+        plyModel.material.opacity = 1.0;
+        plyModel.material.side = THREE.DoubleSide;
+        
+        originalModel = null;
+        updateStatusInfo();
+      } else if (plyModel) {
+        resetVertexColors();
+        plyModel.material.transparent = false;
+        plyModel.material.opacity = 1.0;
+        updateStatusInfo();
+      } else {
+        document.getElementById('statusInfo').textContent = "请导入PLY模型文件";
+      }
+    }
+
+    function hideNonSelectedRegion() {
+      if (!plyModel || !lastSelectedIndices.length) {
+        alert("无选中区域");
+        return;
+      }
+
+      // 保存原始模型
+      if (!originalModel) {
+        originalModel = plyModel.clone();
+      }
+
+      const geometry = plyModel.geometry;
+      const positions = geometry.getAttribute('position');
+      const colors = geometry.getAttribute('color');
+      const normals = geometry.getAttribute('normal');
+      const selectedSet = new Set(lastSelectedIndices);
+
+      // 如果有面索引，需要处理面
+      if (geometry.index) {
+        const indices = geometry.index.array;
+        const newIndices = [];
+        const vertexUsed = new Set();
+
+        // 检查每个三角形，只保留所有顶点都被选中的三角形
+        for (let i = 0; i < indices.length; i += 3) {
+          const v1 = indices[i];
+          const v2 = indices[i + 1];
+          const v3 = indices[i + 2];
+          
+          if (selectedSet.has(v1) && selectedSet.has(v2) && selectedSet.has(v3)) {
+            newIndices.push(v1, v2, v3);
+            vertexUsed.add(v1);
+            vertexUsed.add(v2);
+            vertexUsed.add(v3);
+          }
+        }
+
+        // 创建新的索引
+        const newGeometry = geometry.clone();
+        newGeometry.setIndex(newIndices);
+        
+        // 创建新材质，确保双面渲染正常
+        const newMaterial = new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          side: THREE.DoubleSide,
+          transparent: false,
+          opacity: 1.0,
+          roughness: 0.7,
+          metalness: 0.2
+        });
+
+        // 替换模型
+        scene.remove(plyModel);
+        hiddenModel = new THREE.Mesh(newGeometry, newMaterial);
+        hiddenModel.position.copy(originalModel.position);
+        hiddenModel.rotation.copy(originalModel.rotation);
+        hiddenModel.scale.copy(originalModel.scale);
+        scene.add(hiddenModel);
+        plyModel = hiddenModel;
+
+        document.getElementById('statusInfo').textContent = `已隐藏非选中区域，显示 ${newIndices.length/3} 个三角形`;
+      } else {
+        // 如果是点云，创建只包含选中点的新几何体
+        const selectedPositions = [];
+        const selectedColors = [];
+        const selectedNormals = [];
+
+        for (let i = 0; i < positions.count; i++) {
+          if (selectedSet.has(i)) {
+            selectedPositions.push(
+              positions.getX(i),
+              positions.getY(i),
+              positions.getZ(i)
+            );
+            if (colors) {
+              selectedColors.push(
+                colors.getX(i),
+                colors.getY(i),
+                colors.getZ(i)
+              );
+            }
+            if (normals) {
+              selectedNormals.push(
+                normals.getX(i),
+                normals.getY(i),
+                normals.getZ(i)
+              );
+            }
+          }
+        }
+
+        const newGeometry = new THREE.BufferGeometry();
+        newGeometry.setAttribute('position', new THREE.Float32BufferAttribute(selectedPositions, 3));
+        if (selectedColors.length > 0) {
+          newGeometry.setAttribute('color', new THREE.Float32BufferAttribute(selectedColors, 3));
+        }
+        if (selectedNormals.length > 0) {
+          newGeometry.setAttribute('normal', new THREE.Float32BufferAttribute(selectedNormals, 3));
+        } else {
+          newGeometry.computeVertexNormals();
+        }
+
+        const newMaterial = new THREE.MeshStandardMaterial({
+          vertexColors: selectedColors.length > 0,
+          side: THREE.DoubleSide,
+          transparent: false,
+          opacity: 1.0,
+          color: selectedColors.length > 0 ? 0xffffff : 0xff0000
+        });
+
+        scene.remove(plyModel);
+        hiddenModel = new THREE.Mesh(newGeometry, newMaterial);
+        hiddenModel.position.copy(originalModel.position);
+        scene.add(hiddenModel);
+        plyModel = hiddenModel;
+
+        document.getElementById('statusInfo').textContent = `已隐藏非选中区域，显示 ${selectedPositions.length/3} 个顶点`;
+      }
+    }
+    
+    function generateMeshBoundaryLines() {
+        if (!plyModel || lastSelectedIndices.length === 0) {
+            alert("没有选中的区域可供生成网格边界线。");
+            return;
+        }
+        
+        document.getElementById('loadingOverlay').style.display = 'flex';
+        document.getElementById('statusInfo').textContent = "正在生成网格边界线，请稍候...";
+        
+        const plyContent = generatePLYContent(plyModel.geometry.getAttribute('position'), plyModel.geometry.getAttribute('color'), plyModel.geometry.getAttribute('normal'), plyModel.geometry.index, lastSelectedIndices, plyModel.matrixWorld);
+        const blob = new Blob([plyContent], { type: 'text/plain' });
+        
+        const formData = new FormData();
+        formData.append('ply_file', blob, 'selected_region.ply');
+        formData.append('generate_type', 'mesh_boundary'); // 指定只生成网格边界线
+        
+        fetch('http://localhost:5000/process_slope_ply', {
+            method: 'POST',
+            body: formData
+        })
+        .then(response => response.json())
+        .then(data => {
+            document.getElementById('loadingOverlay').style.display = 'none';
+            if (data.success) {
+                let message = '网格边界线生成成功！';
+                
+                // 清除旧的网格边界线
+                removeMeshBoundaryLines();
+                
+                if (data.mesh_boundary_lines && data.mesh_boundary_lines.length > 0) {
+                    // 使用通用函数显示网格边界线
+                    data.mesh_boundary_lines.forEach(lineSet => drawLineSet(lineSet, meshBoundaryLines));
+                    // 同时使用原有函数保持兼容性
+                    displayMeshBoundaryLines(data.mesh_boundary_lines);
+                    message += `\n已在场景中显示 ${data.mesh_boundary_lines.length} 条网格边界线。`;
+                } else {
+                    message += '\n未能生成网格边界线，可能是模型不适合生成边界或边界提取失败。';
+                }
+                
+                alert(message);
+            } else {
+                alert('网格边界线生成失败: ' + data.error);
+            }
+        })
+        .catch(error => {
+            document.getElementById('loadingOverlay').style.display = 'none';
+            console.error('生成网格边界线时出错:', error);
+            alert("生成网格边界线时出错: " + error.message);
+            document.getElementById('statusInfo').textContent = "生成网格边界线失败，请重试。";
+        });
+    }
+    
+
+    
+    // 点投影计算函数
+    async function calculatePointProjection() {
+        if (!plyModel) {
+            alert('请先导入PLY模型');
+            return;
+        }
+        
+        if (blueMarkers.length === 0) {
+            alert('请先标记蓝色点（按住Q键点击模型表面）');
+            return;
+        }
+        
+        try {
+            document.getElementById('loadingOverlay').style.display = 'flex';
+            document.getElementById('statusInfo').textContent = '正在计算点投影...';
+            
+            // 收集蓝色标记点坐标
+            const bluePoints = blueMarkers.map(marker => ({
+                x: marker.userData.originalPoint.x,
+                y: marker.userData.originalPoint.y,
+                z: marker.userData.originalPoint.z
+            }));
+            
+            // 获取PLY模型数据
+            const plyData = {
+                vertices: Array.from(plyModel.geometry.attributes.position.array),
+                faces: plyModel.geometry.index ? Array.from(plyModel.geometry.index.array) : null
+            };
+            
+            // 发送到后端
+            const response = await fetch('http://127.0.0.1:5000/calculate_point_projection', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    blue_points: bluePoints,
+                    ply_data: plyData
+                })
+            });
+            
+            if (!response.ok) {
+                throw new Error(`HTTP error! status: ${response.status}`);
+            }
+            
+            const result = await response.json();
+            
+            if (result.success) {
+                // 显示绿色交点
+                displayGreenPoints(result.green_points);
+                document.getElementById('statusInfo').textContent = 
+                    `点投影计算完成！生成了 ${result.green_points.length} 个绿色交点`;
+            } else {
+                throw new Error(result.error || '计算失败');
+            }
+            
+        } catch (error) {
+            console.error('点投影计算错误:', error);
+            alert('点投影计算失败: ' + error.message);
+            document.getElementById('statusInfo').textContent = '点投影计算失败，请重试';
+        } finally {
+            document.getElementById('loadingOverlay').style.display = 'none';
+        }
+    }
+    
+    // 显示绿色交点
+    function displayGreenPoints(greenPoints) {
+        // 清除之前的绿色点
+        const existingGreenMarkers = scene.children.filter(child => 
+            child.userData && child.userData.type === 'greenMarker'
+        );
+        existingGreenMarkers.forEach(marker => scene.remove(marker));
+        
+        // 添加新的绿色点
+        greenPoints.forEach((point, index) => {
+            const markerGeometry = new THREE.SphereGeometry(0.06, 16, 16);
+            const markerMaterial = new THREE.MeshBasicMaterial({ color: 0x00ff00 });
+            const marker = new THREE.Mesh(markerGeometry, markerMaterial);
+            marker.position.set(point.x, point.y, point.z);
+            marker.userData = { type: 'greenMarker', originalPoint: new THREE.Vector3(point.x, point.y, point.z) };
+            scene.add(marker);
+            
+            // 如果有对应的蓝色点，绘制连接线
+            if (index < blueMarkers.length) {
+                const bluePoint = blueMarkers[index].userData.originalPoint;
+                const lineGeometry = new THREE.BufferGeometry().setFromPoints([
+                    bluePoint,
+                    new THREE.Vector3(point.x, point.y, point.z)
+                ]);
+                const lineMaterial = new THREE.LineBasicMaterial({ color: 0x00ff00, linewidth: 2 });
+                const line = new THREE.Line(lineGeometry, lineMaterial);
+                line.userData = { type: 'projectionLine' };
+                scene.add(line);
+            }
+        });
+    }
+    
+    // 通用的线段绘制函数
+    function drawLineSet(lineSetData, targetArray) {
+        if (!lineSetData || !lineSetData.points || !lineSetData.lines) return;
+        
+        const points = [];
+        lineSetData.points.forEach(p => points.push(new THREE.Vector3(p[0], p[1], p[2])));
+        
+        const geometry = new THREE.BufferGeometry().setFromPoints(points);
+        const indices = [];
+        lineSetData.lines.forEach(line => {
+            indices.push(line[0], line[1]);
+        });
+        
+        geometry.setIndex(indices);
+        
+        const material = new THREE.LineBasicMaterial({
+            color: new THREE.Color(lineSetData.color[0], lineSetData.color[1], lineSetData.color[2]),
+            linewidth: 2,
+            transparent: true,
+            opacity: 0.8
+        });
+        
+        const lines = new THREE.LineSegments(geometry, material);
+        scene.add(lines);
+        lineGroup.add(lines);
+        
+        // 如果提供了目标数组，将线段添加到该数组中
+        if (targetArray) {
+            targetArray.push(lines);
+        }
+        
+        return lines;
+    }
+    
+    document.addEventListener('DOMContentLoaded', function() {
+      initThreeDVisualization();
+      
+      document.getElementById('freeDrawBtn').addEventListener('click', function() {
+        setDrawingMode('free');
+      });
+      
+      document.getElementById('pointMarkBtn').addEventListener('click', function() {
+        setDrawingMode('point');
+      });
+      
+      document.getElementById('coordModeBtn').addEventListener('click', function() {
+        setDrawingMode('coord');
+      });
+      document.getElementById('exportBtn').addEventListener('click', exportSelectedToPLY);
+      document.getElementById('generateBoundaryBtn').addEventListener('click', generateBoundaryLines);
+      // document.getElementById('generateContourBtn').addEventListener('click', generateContourLines); // 添加新按钮的事件监听器
+      document.getElementById('hideNonSelectedBtn').addEventListener('click', hideNonSelectedRegion);
+      document.getElementById('generateMeshBoundaryBtn').addEventListener('click', generateMeshBoundaryLines);
+      
+      document.getElementById('resetSelectionBtn').addEventListener('click', resetSelection);
+      document.getElementById('completePolygonBtn').addEventListener('click', extractRegionInsidePolygon);
+      document.getElementById('clearPointsBtn').addEventListener('click', resetDrawing);
+      document.getElementById('exportBtn').addEventListener('click', exportSelectedToPLY);
+      document.getElementById('generateBoundaryBtn').addEventListener('click', generateBoundaryLines);
+      // document.getElementById('generateContourBtn').addEventListener('click', generateContourLines);
+      document.getElementById('generateMeshBoundaryBtn').addEventListener('click', generateMeshBoundaryLines);
+      document.getElementById('hideNonSelectedBtn').addEventListener('click', hideNonSelectedRegion);
+      
+      document.getElementById('clearCoordMarkersBtn').addEventListener('click', clearCoordMarkers);
+      document.getElementById('calculateProjectionBtn').addEventListener('click', calculatePointProjection);
+      
+
+    });
+  </script>
+</body>
+</html>

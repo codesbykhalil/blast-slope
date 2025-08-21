@@ -68,7 +68,7 @@ export default function () {
             }
           }}
         >
-          模型
+          2D
         </Button>
       </div>
 
