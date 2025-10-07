@@ -95,7 +95,7 @@ const SettingBP: React.FC = () => {
         <div style={{ display: 'grid', gap: '16px' }}>
           {/* 基础参数 */}
           <div>
-            <label style={{ display: 'block', marginBottom: '6px', fontSize: '15px', fontWeight: '500', color: '#4b5563' }}>自由面</label>
+            <label style={{ display: 'block', marginBottom: '6px', fontSize: '15px', fontWeight: '500', color: '#4b5563' }}>自由面 free_surface</label>
             <div style={{ position: 'relative', width: '100%' }}>
               <input
                 type="text"
@@ -122,13 +122,14 @@ const SettingBP: React.FC = () => {
                 fontSize: '14px',
                 fontWeight: '500'
               }}>
-                x,y
+                [0,1]
               </span>
             </div>
+            <span style={{ fontSize: '12px', color: '#6b7280' }}>取值 [0,1] 表示边坡爆破的上方与一侧为自由面</span>
           </div>
 
           <div>
-            <label style={{ display: 'block', marginBottom: '6px', fontSize: '15px', fontWeight: '500', color: '#4b5563' }}>爆破边界</label>
+            <label style={{ display: 'block', marginBottom: '6px', fontSize: '15px', fontWeight: '500', color: '#4b5563' }}>爆破边界条件 explosion_boundary</label>
             <div style={{ position: 'relative', width: '100%' }}>
               <input
                 type="text"
@@ -155,9 +156,306 @@ const SettingBP: React.FC = () => {
                 fontSize: '14px',
                 fontWeight: '500'
               }}>
-                x,y
+                [x,y]
               </span>
             </div>
+            <span style={{ fontSize: '12px', color: '#6b7280' }}>如 [[10, 0]] 表示爆区边界坐标或约束条件</span>
+          </div>
+          
+          <div>
+            <label style={{ display: 'block', marginBottom: '6px', fontSize: '15px', fontWeight: '500', color: '#4b5563' }}>炮孔间距 hole_spacing</label>
+            <div style={{ position: 'relative', width: '100%' }}>
+              <input
+                type="number"
+                value={formData.hole_spacing}
+                onChange={(e) => handleInputChange('hole_spacing', e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '10px 12px',
+                  paddingRight: '45px',
+                  border: '1px solid #d1d5db',
+                  borderRadius: '6px',
+                  fontSize: '14px',
+                  boxShadow: '0 1px 2px rgba(0, 0, 0, 0.05)',
+                  transition: 'border-color 0.2s, box-shadow 0.2s',
+                  outline: 'none'
+                }}
+              />
+              <span style={{
+                position: 'absolute',
+                right: '12px',
+                top: '50%',
+                transform: 'translateY(-50%)',
+                color: '#6b7280',
+                fontSize: '14px',
+                fontWeight: '500'
+              }}>
+                m
+              </span>
+            </div>
+            <span style={{ fontSize: '12px', color: '#6b7280' }}>行内相邻炮孔的水平间距，单位 m</span>
+          </div>
+          
+          <div>
+            <label style={{ display: 'block', marginBottom: '6px', fontSize: '15px', fontWeight: '500', color: '#4b5563' }}>排距 row_spacing</label>
+            <div style={{ position: 'relative', width: '100%' }}>
+              <input
+                type="number"
+                value={formData.row_spacing}
+                onChange={(e) => handleInputChange('row_spacing', e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '10px 12px',
+                  paddingRight: '45px',
+                  border: '1px solid #d1d5db',
+                  borderRadius: '6px',
+                  fontSize: '14px',
+                  boxShadow: '0 1px 2px rgba(0, 0, 0, 0.05)',
+                  transition: 'border-color 0.2s, box-shadow 0.2s',
+                  outline: 'none'
+                }}
+              />
+              <span style={{
+                position: 'absolute',
+                right: '12px',
+                top: '50%',
+                transform: 'translateY(-50%)',
+                color: '#6b7280',
+                fontSize: '14px',
+                fontWeight: '500'
+              }}>
+                m
+              </span>
+            </div>
+            <span style={{ fontSize: '12px', color: '#6b7280' }}>相邻排炮孔的垂直间距，单位 m</span>
+          </div>
+          
+          <div>
+            <label style={{ display: 'block', marginBottom: '6px', fontSize: '15px', fontWeight: '500', color: '#4b5563' }}>抵抗线/最小抵抗线 front_row_burden</label>
+            <div style={{ position: 'relative', width: '100%' }}>
+              <input
+                type="number"
+                value={formData.front_row_burden}
+                onChange={(e) => handleInputChange('front_row_burden', e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '10px 12px',
+                  paddingRight: '45px',
+                  border: '1px solid #d1d5db',
+                  borderRadius: '6px',
+                  fontSize: '14px',
+                  boxShadow: '0 1px 2px rgba(0, 0, 0, 0.05)',
+                  transition: 'border-color 0.2s, box-shadow 0.2s',
+                  outline: 'none'
+                }}
+              />
+              <span style={{
+                position: 'absolute',
+                right: '12px',
+                top: '50%',
+                transform: 'translateY(-50%)',
+                color: '#6b7280',
+                fontSize: '14px',
+                fontWeight: '500'
+              }}>
+                m
+              </span>
+            </div>
+            <span style={{ fontSize: '12px', color: '#6b7280' }}>第一排炮孔至自由面的距离，单位 m</span>
+          </div>
+          
+          <div>
+            <label style={{ display: 'block', marginBottom: '6px', fontSize: '15px', fontWeight: '500', color: '#4b5563' }}>装药半径/孔半径 R</label>
+            <div style={{ position: 'relative', width: '100%' }}>
+              <input
+                type="number"
+                value={formData.R}
+                onChange={(e) => handleInputChange('R', e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '10px 12px',
+                  paddingRight: '45px',
+                  border: '1px solid #d1d5db',
+                  borderRadius: '6px',
+                  fontSize: '14px',
+                  boxShadow: '0 1px 2px rgba(0, 0, 0, 0.05)',
+                  transition: 'border-color 0.2s, box-shadow 0.2s',
+                  outline: 'none'
+                }}
+              />
+              <span style={{
+                position: 'absolute',
+                right: '12px',
+                top: '50%',
+                transform: 'translateY(-50%)',
+                color: '#6b7280',
+                fontSize: '14px',
+                fontWeight: '500'
+              }}>
+                m
+              </span>
+            </div>
+            <span style={{ fontSize: '12px', color: '#6b7280' }}>若为 0，可能表示默认由参数推算或不考虑半径</span>
+          </div>
+          
+          <div>
+            <label style={{ display: 'block', marginBottom: '6px', fontSize: '15px', fontWeight: '500', color: '#4b5563' }}>内缩方向 directions</label>
+            <div style={{ position: 'relative', width: '100%' }}>
+              <input
+                type="text"
+                value={formData.directions.join(',')}
+                onChange={(e) => handleInputChange('directions', e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '10px 12px',
+                  paddingRight: '45px',
+                  border: '1px solid #d1d5db',
+                  borderRadius: '6px',
+                  fontSize: '14px',
+                  boxShadow: '0 1px 2px rgba(0, 0, 0, 0.05)',
+                  transition: 'border-color 0.2s, box-shadow 0.2s',
+                  outline: 'none'
+                }}
+              />
+              <span style={{
+                position: 'absolute',
+                right: '12px',
+                top: '50%',
+                transform: 'translateY(-50%)',
+                color: '#6b7280',
+                fontSize: '14px',
+                fontWeight: '500'
+              }}>
+                [x,y]
+              </span>
+            </div>
+            <span style={{ fontSize: '12px', color: '#6b7280' }}>如 [1,1] 表示炮孔倾向与倾角方向，通常用于二维或三维坐标系中</span>
+          </div>
+          
+          <div>
+            <label style={{ display: 'block', marginBottom: '6px', fontSize: '15px', fontWeight: '500', color: '#4b5563' }}>容差阈值 tau (τ)</label>
+            <div style={{ position: 'relative', width: '100%' }}>
+              <input
+                type="number"
+                step="0.1"
+                value={formData.tau}
+                onChange={(e) => handleInputChange('tau', e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '10px 12px',
+                  paddingRight: '45px',
+                  border: '1px solid #d1d5db',
+                  borderRadius: '6px',
+                  fontSize: '14px',
+                  boxShadow: '0 1px 2px rgba(0, 0, 0, 0.05)',
+                  transition: 'border-color 0.2s, box-shadow 0.2s',
+                  outline: 'none'
+                }}
+              />
+            </div>
+            <span style={{ fontSize: '12px', color: '#6b7280' }}>表示延时起爆参数，常用于控制相邻孔、排之间的起爆时序</span>
+          </div>
+          
+          <div>
+            <label style={{ display: 'block', marginBottom: '6px', fontSize: '15px', fontWeight: '500', color: '#4b5563' }}>炮孔倾角 theta (θ)</label>
+            <div style={{ position: 'relative', width: '100%' }}>
+              <input
+                type="number"
+                value={formData.theta}
+                onChange={(e) => handleInputChange('theta', e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '10px 12px',
+                  paddingRight: '45px',
+                  border: '1px solid #d1d5db',
+                  borderRadius: '6px',
+                  fontSize: '14px',
+                  boxShadow: '0 1px 2px rgba(0, 0, 0, 0.05)',
+                  transition: 'border-color 0.2s, box-shadow 0.2s',
+                  outline: 'none'
+                }}
+              />
+              <span style={{
+                position: 'absolute',
+                right: '12px',
+                top: '50%',
+                transform: 'translateY(-50%)',
+                color: '#6b7280',
+                fontSize: '14px',
+                fontWeight: '500'
+              }}>
+                °
+              </span>
+            </div>
+            <span style={{ fontSize: '12px', color: '#6b7280' }}>相对于水平面的倾斜角度，单位 °</span>
+          </div>
+          
+          <div>
+            <label style={{ display: 'block', marginBottom: '6px', fontSize: '15px', fontWeight: '500', color: '#4b5563' }}>炮孔布置网格规模 grid_size</label>
+            <div style={{ position: 'relative', width: '100%' }}>
+              <input
+                type="text"
+                value={formData.grid_size ? formData.grid_size.join(',') : ''}
+                onChange={(e) => handleInputChange('grid_size', e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '10px 12px',
+                  paddingRight: '45px',
+                  border: '1px solid #d1d5db',
+                  borderRadius: '6px',
+                  fontSize: '14px',
+                  boxShadow: '0 1px 2px rgba(0, 0, 0, 0.05)',
+                  transition: 'border-color 0.2s, box-shadow 0.2s',
+                  outline: 'none'
+                }}
+              />
+              <span style={{
+                position: 'absolute',
+                right: '12px',
+                top: '50%',
+                transform: 'translateY(-50%)',
+                color: '#6b7280',
+                fontSize: '14px',
+                fontWeight: '500'
+              }}>
+                [行,列]
+              </span>
+            </div>
+            {/* <span style={{ fontSize: '12px', color: '#6b7280' }}>如 [8,16] 表示 8 行 × 16 孔的布置</span> */}
+          </div>
+          
+          <div>
+            <label style={{ display: 'block', marginBottom: '6px', fontSize: '15px', fontWeight: '500', color: '#4b5563' }}>孔深 length</label>
+            <div style={{ position: 'relative', width: '100%' }}>
+              <input
+                type="number"
+                value={formData.length}
+                onChange={(e) => handleInputChange('length', e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '10px 12px',
+                  paddingRight: '45px',
+                  border: '1px solid #d1d5db',
+                  borderRadius: '6px',
+                  fontSize: '14px',
+                  boxShadow: '0 1px 2px rgba(0, 0, 0, 0.05)',
+                  transition: 'border-color 0.2s, box-shadow 0.2s',
+                  outline: 'none'
+                }}
+              />
+              <span style={{
+                position: 'absolute',
+                right: '12px',
+                top: '50%',
+                transform: 'translateY(-50%)',
+                color: '#6b7280',
+                fontSize: '14px',
+                fontWeight: '500'
+              }}>
+                m
+              </span>
+            </div>
+            {/* <span style={{ fontSize: '12px', color: '#6b7280' }}>一般指孔深，单位 m</span> */}
           </div>
 
           {/* 台阶参数 */}
