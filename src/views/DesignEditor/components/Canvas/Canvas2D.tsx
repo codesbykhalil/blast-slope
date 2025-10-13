@@ -1,29 +1,26 @@
 import React, { useRef } from "react"
-import { useModelStore } from "../../../../store/modelStore"
 
-interface Canvas3DProps {
+interface Canvas2DProps {
   canvasRef?: React.RefObject<HTMLDivElement>
 }
 
-export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: Canvas3DProps) {
-  // 从 modelStore 获取 PLY 文件 URL 和文件类型（保留这个以便将来可能的扩展）
-  const { plyFileUrl, fileType } = useModelStore();
-
+export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: Canvas2DProps) {
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%', overflowX: "hidden" }}>
       <div ref={canvasRef}
         style={{
           flex: 1,
-          height: "120%",
+          height: "100%",
           width: "100%",
           background: "#f5f7fa",
           borderRadius: "8px",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          fontSize: "18px",
+          color: "#666"
         }}>
-        <iframe src="static/three2.html" style={{
-          width: "100%",
-          height: "100%",
-          overflow: "hidden",
-        }}></iframe>
+        2D视图模式
       </div>
     </div>
   )

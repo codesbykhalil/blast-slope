@@ -71,9 +71,10 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     scene.background = new THREE.Color(0xffffff);
     sceneRef.current = scene;
 
-    // 创建相机
-    const camera = new THREE.PerspectiveCamera(75, 1, 0.1, 1000);
-    camera.position.set(0, 0, 100);
+    // 创建相机 - 参考three2.html的设置
+    const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 2000);
+    camera.position.set(5, 5, 2);
+    camera.up.set(0, 0, 1); // Z轴向上
     camera.lookAt(0, 0, 0);
     cameraRef.current = camera;
 
@@ -104,15 +105,16 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     fillLight.position.set(-3, 2, 3);
     scene.add(fillLight);
 
-    // 创建控制器
+    // 创建控制器 - 参考three2.html的设置
     const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = false;
-    controls.rotateSpeed = 0.8;
-    controls.zoomSpeed = 1.0;
-    controls.panSpeed = 1.0;
-    controls.minDistance = 5;
-    controls.maxDistance = 200;
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.05;
     controls.enableRotate = true;
+    controls.rotateSpeed = 1.0;
+    controls.minPolarAngle = 0;
+    controls.maxPolarAngle = Math.PI;
+    controls.minAzimuthAngle = -Infinity;
+    controls.maxAzimuthAngle = Infinity;
     controls.screenSpacePanning = true;
     controlsRef.current = controls;
 
@@ -196,26 +198,27 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       // 创建 Points 对象而不是 Mesh
       const points = new THREE.Points(geometry, material);
 
-      // 加这行：绕 X 轴旋转 90 度，让 YZ 平面朝前
-      points.rotation.x = Math.PI / 2;
+      // 不进行旋转，保持原始方向
+      // points.rotation.x = Math.PI / 2;
       
       sceneRef.current?.add(points);
       plyMeshRef.current = points;
       
 
-      // 自动调整相机位置
+      // 自动调整相机位置 - 参考three2.html的逻辑
       const boundingBox = new THREE.Box3().setFromObject(points);
       const center = boundingBox.getCenter(new THREE.Vector3());
       const size = boundingBox.getSize(new THREE.Vector3());
 
       const maxDim = Math.max(size.x, size.y, size.z);
       const fov = cameraRef.current!.fov * (Math.PI / 180);
-      const cameraDistance = Math.abs(maxDim / Math.sin(fov / 2) / 5);
+      const cameraDistance = Math.abs(maxDim / Math.sin(fov / 2) / 2);
 
+      // 相机位置调整 - 更合理的视角
       cameraRef.current!.position.set(
         center.x + cameraDistance, 
-        center.y + cameraDistance * 1,
-        center.z
+        center.y + cameraDistance * 0.5,
+        center.z + cameraDistance * 0.3
       );
       cameraRef.current!.lookAt(center);
       controlsRef.current!.target.copy(center);
@@ -266,30 +269,31 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       });
 
       const mesh = new THREE.Mesh(geometry, material);
-      // 绕 x 轴旋转 90 度
-      mesh.rotation.x = Math.PI / 2; 
+      // 不进行旋转，保持原始方向
+      // mesh.rotation.x = Math.PI / 2; 
       sceneRef.current?.add(mesh);
       plyMeshRef.current = mesh;
       
 
-      // 自动调整相机位置
+      // 自动调整相机位置 - 参考three2.html的逻辑
       const boundingBox = new THREE.Box3().setFromObject(mesh);
       const center = boundingBox.getCenter(new THREE.Vector3());
       const size = boundingBox.getSize(new THREE.Vector3());
 
       const maxDim = Math.max(size.x, size.y, size.z);
       const fov = cameraRef.current!.fov * (Math.PI / 180);
-      const cameraDistance = Math.abs(maxDim / Math.sin(fov / 2) / 5);
-      // 相机放到 X 轴正方向，朝向原点
+      const cameraDistance = Math.abs(maxDim / Math.sin(fov / 2) / 2);
+
+      // 相机位置调整 - 更合理的视角
       cameraRef.current!.position.set(
         center.x + cameraDistance, 
-        center.y + cameraDistance * 1,
-        center.z
+        center.y + cameraDistance * 0.5,
+        center.z + cameraDistance * 0.3
       );
-      cameraRef.current!.lookAt(center.x, center.y, center.z);
+      cameraRef.current!.lookAt(center);
 
       // 控制器中心对准模型中心
-      controlsRef.current!.target.set(center.x, center.y, center.z);
+      controlsRef.current!.target.copy(center);
 
       // 触发一次渲染
       needsUpdateRef.current = true;

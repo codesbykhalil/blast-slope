@@ -16,11 +16,13 @@ import Feedback from "./Feedback"
 import BlastHoleArrangement from "./BlastHoleArrangement"
 import Outline from "./Outline"
 import Export from "./Export"
-import Area from "./Area"
-import Model from "./Model"
 import Information from "./Information"
 import Dynamite from "./Dynamite"
+import Import from "./Import"
+import BlastArea from "./BlastArea"
 export default {
+  Import: Import,
+  BlastArea: BlastArea,
   StaticText: TextProperties,
   Text: Text,
   Strength: Strength,
@@ -39,8 +41,6 @@ export default {
   BlastHoleArrangement: BlastHoleArrangement,
   Outline: Outline,
   Export: Export,
-  Area: Area,
-  Model: Model,
   Information: Information,
   Dynamite: Dynamite,
 }

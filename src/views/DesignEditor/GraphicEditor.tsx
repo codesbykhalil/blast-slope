@@ -23,22 +23,22 @@ function GraphicEditor() {
   const { setIsSidebarOpen } = React.useContext(DesignEditorContext)
   const { setActivePanel } = useAppContext()
 
-  // 组件加载时确保侧边栏为打开状态，并设置活动面板为岩石种类
+  // 组件加载时确保侧边栏为打开状态，并设置活动面板为文件导入
   React.useEffect(() => {
     // 设置侧边栏为打开状态
     setIsSidebarOpen(true)
     
-    // 设置活动面板为岩石种类
-    setActivePanel(PanelType.ROCKSPECIES)
+    // 设置活动面板为文件导入
+    setActivePanel(PanelType.IMPORT)
     
-    console.log('GraphicEditor: 侧边栏已设置为打开状态，活动面板设置为岩石种类')
+    console.log('GraphicEditor: 侧边栏已设置为打开状态，活动面板设置为文件导入')
 
     // 监听页面加载完成事件，再次确保侧边栏打开和正确的活动面板
     const ensureSettings = () => {
       setTimeout(() => {
         setIsSidebarOpen(true)
-        setActivePanel(PanelType.ROCKSPECIES)
-        console.log('GraphicEditor: 页面加载完成后再次确保侧边栏打开和岩石种类面板激活')
+        setActivePanel(PanelType.IMPORT)
+        console.log('GraphicEditor: 页面加载完成后再次确保侧边栏打开和文件导入面板激活')
       }, 500)
     }
 

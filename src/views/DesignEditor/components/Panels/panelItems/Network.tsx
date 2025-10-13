@@ -7,8 +7,10 @@ import { Button, SIZE } from "baseui/button";
 import { StatefulTooltip } from "baseui/tooltip";
 import AngleDoubleLeft from "~/components/Icons/AngleDoubleLeft";
 import Scrollable from "~/components/Scrollable";
+import useIsSidebarOpen from "~/hooks/useIsSidebarOpen"
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen";
 import { useNetworkStore } from "~/store/networkStore";
+import { usePanelStore } from "~/store/panelStore"
 
 import cookie from 'js-cookie'
 
@@ -84,19 +86,24 @@ const rows = [
   createData(5, '周边孔', 12, 18, 1, 2000, 5),
 ]
 
-// 侧边栏宽度
-const SIDEBAR_WIDTH = 320; // px，与你实际侧边栏宽度保持一致
+// 弹窗宽度设置
+const SIDEBAR_WIDTH = 560;
+const NAVBAR_HEIGHT = 64;
 
 export default function () {
   const [css, theme] = useStyletron()
+  const isSidebarOpen = useIsSidebarOpen()
   const setIsSidebarOpen = useSetIsSidebarOpen()
   
   const dosage = useNetworkStore(state => state.dosage)
   const setDosage = useNetworkStore(state => state.setDosage)
 
+  // 使用全局状态替换本地状态
+  const showOrderChart = usePanelStore(state => state.networkOrderChart)
+  const setNetworkOrderChart = usePanelStore(state => state.setNetworkOrderChart)
+
   const chartRef = useRef<HTMLDivElement>(null)
   const [chartInstance, setChartInstance] = useState<echarts.ECharts | null>(null)
-  const [showOrderChart, setShowOrderChart] = useState(false)
 
   const handleDosageChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const value = e.target.value
@@ -245,6 +252,18 @@ export default function () {
     }
   }, [chartInstance])
 
+  // 监听侧边栏状态变化
+  useEffect(() => {
+    if (!isSidebarOpen) {
+      setNetworkOrderChart(!showOrderChart)
+    }
+  }, [isSidebarOpen])
+
+  // 修改按钮点击处理函数
+  const handleOrderChartToggle = () => {
+    setNetworkOrderChart(!showOrderChart)
+  }
+
   return (
     <Block $style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
       {/* 侧边栏标题 */}
@@ -255,15 +274,18 @@ export default function () {
           justifyContent: "space-between",
           padding: "1.4rem 1.5rem",
         }}>
-        <Block $style={{
-          fontSize: "18px",
-          color: "#1a1a1a", 
-          paddingBottom: "7px",
-          marginBottom: "0px",
-          display: "flex",
-          alignItems: "center",
-          gap: "8px"
-        }}>
+        <Block
+          $style={{
+            fontSize: "18px",
+            color: "#1a1a1a",
+            // borderBottom: "2px solid rgb(41, 49, 55)", // 移除横线，风格统一
+            paddingBottom: "7px",
+            marginBottom: "0px",
+            display: "flex",
+            alignItems: "center",
+            gap: "8px"
+          }}
+        >
           <span style={{
                 background: "rgb(41, 49, 55)",
                 color: "white",
@@ -274,7 +296,7 @@ export default function () {
                 alignItems: "center",
                 justifyContent: "center",
                 fontSize: "14px",
-          }}>12</span>
+          }}>11</span>
           <span style={{
                 fontSize: "20px",
                 fontWeight: "bold",
@@ -355,7 +377,7 @@ export default function () {
           {/* 起爆顺序图按钮 */}
           <Block marginBottom="1rem">
             <Button
-              onClick={() => setShowOrderChart(v => !v)}
+              onClick={handleOrderChartToggle}
               size={SIZE.compact}
               overrides={{
                 Root: {
@@ -460,23 +482,28 @@ export default function () {
       <div
         style={{
           position: 'fixed',
-          top: 0,
-          left: 560,
-          right: 0,
-          height: '100vh',
+          top: `${NAVBAR_HEIGHT}px`,
+          left: `${SIDEBAR_WIDTH}px`,
+          width: `calc(100% - ${SIDEBAR_WIDTH}px)`,
+          height: `calc(100vh - ${NAVBAR_HEIGHT}px)`,
           background: 'rgba(255,255,255,0.7)',
           zIndex: 2000,
-          boxShadow: '-2px 0 8px rgba(0,0,0,0.08)',
-          borderLeft: '1px solid #eee',
-          transform: showOrderChart ? 'translateX(0)' : 'translateX(100%)',
-          transition: 'transform 0.3s cubic-bezier(.4,0,.2,1)',
+          boxShadow: '2px 0 8px rgba(0,0,0,0.08)',
+          borderRight: '1px solid #eee',
+          transition: 'all 0.3s cubic-bezier(.4,0,.2,1)',
           display: 'flex',
-          flexDirection: 'column'
+          flexDirection: 'column',
+          visibility: showOrderChart ? 'visible' : 'hidden',
+          opacity: showOrderChart ? 1 : 0,
+          clipPath: showOrderChart ? 'inset(0 0 0 0)' : 'inset(0 100% 0 0)'
         }}
       >
         {/* 起爆顺序图内容 */}
-        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <div style={{ fontSize: '16px', color: '#666' }}>起爆顺序图内容</div>
+        <div style={{ padding: "20px" }}>
+          <h2 style={{ marginBottom: "20px" }}>起爆顺序图</h2>
+          <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ fontSize: '16px', color: '#666' }}>起爆顺序图内容</div>
+          </div>
         </div>
       </div>
     </Block>  

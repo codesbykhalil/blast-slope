@@ -28,7 +28,7 @@ export const AppContext = createContext<IAppContext>({
     setUploads: () => {},
     shapes: [],
     setShapes: () => {},
-    activePanel: PanelType.ROCKSPECIES,
+    activePanel: PanelType.IMPORT,
     setActivePanel: () => {},
     activeSubMenu: null,
     setActiveSubMenu: (value: string) => {},
@@ -41,7 +41,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const [templates, setTemplates] = useState<Template[]>([]);
     const [uploads, setUploads] = useState<any[]>([]);
     const [shapes, setShapes] = useState<Template[]>([]);
-    const [activePanel, setActivePanel] = useState<PanelType>(PanelType.ROCKSPECIES);
+    const [activePanel, setActivePanel] = useState<PanelType>(PanelType.IMPORT);
     const [activeSubMenu, setActiveSubMenu] = useState<string | null>(null);
     const [currentTemplate, setCurrentTemplate] = useState(null);
     const context = {

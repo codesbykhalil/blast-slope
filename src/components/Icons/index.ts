@@ -34,8 +34,12 @@ import Area from "./Area"
 import Model from "./Model"
 import Information from "./Information"
 import Dynamite from "./Dynamite"
+import Import from "./Import"
+import BlastArea from "./BlastArea"
 class Icons {
   
+  static Import = Import
+  static BlastArea = BlastArea
   static Background = Background
   static RockStructure = RockStructure
   static Text = Text

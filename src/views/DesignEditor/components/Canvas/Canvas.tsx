@@ -4,6 +4,7 @@ import useDesignEditorContext from "~/hooks/useDesignEditorContext"
 import { Button } from "baseui/button"
 import Canvas2D from "./Canvas2D"
 import Canvas3D from "./Canvas3D"
+import Canvas3DThreejs from "./Canvas3DThreejs"
 
 /**
  * 设计编辑器的主画布组件
@@ -11,13 +12,25 @@ import Canvas3D from "./Canvas3D"
  */
 export default function () {
   const { displayPlayback } = useDesignEditorContext()
-  const [is3D, setIs3D] = useState(false)
+  const [is3D, setIs3D] = useState(true)  // 默认显示3D视图
+  const [isPLY, setIsPLY] = useState(false)
+
+  // 处理视图切换
+  const handleViewChange = (viewType: '3D' | 'PLY') => {
+    if (viewType === '3D') {
+      setIs3D(true)
+      setIsPLY(false)
+    } else if (viewType === 'PLY') {
+      setIs3D(false)
+      setIsPLY(true)
+    }
+  }
 
   return (
     <div style={{ flex: 1, display: "flex", position: "relative" }}>
       {displayPlayback && <Playback />}
       
-      {/* 2D/3D 切换按钮组 */}
+      {/* 3D/PLY 切换按钮组 */}
       <div style={{
         position: "absolute",
         top: "10px",
@@ -31,27 +44,7 @@ export default function () {
         boxShadow: "0 2px 6px rgba(0,0,0,0.1)"
       }}>
         <Button
-          onClick={() => setIs3D(false)}
-          size="compact"
-          overrides={{
-            Root: {
-              style: {
-                backgroundColor: !is3D ? "#4f4f4f" : "#ffffff",
-                color: !is3D ? "#ffffff" : "#4f4f4f",
-                borderRadius: "6px",
-                marginRight: "2px",
-                transition: "all 0.3s ease",
-                ':hover': {
-                  backgroundColor: !is3D ? "#3f3f3f" : "#f5f5f5"
-                }
-              }
-            }
-          }}
-        >
-          3D
-        </Button>
-        <Button
-          onClick={() => setIs3D(true)}
+          onClick={() => handleViewChange('3D')}
           size="compact"
           overrides={{
             Root: {
@@ -68,7 +61,27 @@ export default function () {
             }
           }}
         >
-          2D
+          3D
+        </Button>        
+        <Button
+          onClick={() => handleViewChange('PLY')}
+          size="compact"
+          overrides={{
+            Root: {
+              style: {
+                backgroundColor: isPLY ? "#4f4f4f" : "#ffffff",
+                color: isPLY ? "#ffffff" : "#4f4f4f",
+                borderRadius: "6px",
+                marginRight: "2px",
+                transition: "all 0.3s ease",
+                ':hover': {
+                  backgroundColor: isPLY ? "#3f3f3f" : "#f5f5f5"
+                }
+              }
+            }
+          }}
+        >
+          PLY
         </Button>
       </div>
 
@@ -84,7 +97,7 @@ export default function () {
           width: '100%',
           height: '100%'
         }}>
-          {is3D ? <Canvas3D /> : <Canvas2D />}
+          {is3D ? <Canvas3D /> : isPLY ? <Canvas3DThreejs /> : <Canvas2D />}
         </div>
       </div>
     </div>

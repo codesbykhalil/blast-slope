@@ -1,4 +1,12 @@
 export const BASE_ITEMS = [
+  {//文件导入
+    id: "import",
+    name: "Import",
+  },
+  {//爆区规划
+    id: "blastArea",
+    name: "BlastArea",
+  },
   {//岩石种类
     id: "templates",
     name: "RockSpecies",
@@ -23,10 +31,6 @@ export const BASE_ITEMS = [
   //   id: "videos",
   //   name: "Videos",
   // },
-  {//三维建模
-    id:"model",
-    name:"Model"
-  },
   {//爆区规划
     id:"area",
     name:"Area"
@@ -105,10 +109,6 @@ export const VIDEO_PANEL_ITEMS = [
     name: "Uploads",
   },
   {
-    id:"model",
-    name:"model"
-  },
-  {
     id:"area",
     name:"area"
   },
@@ -135,6 +135,8 @@ export const VIDEO_PANEL_ITEMS = [
 ]
 
 export enum PanelType {
+  IMPORT = "Import",
+  BLASTAREA = "BlastArea",
   TEMPLATES = "Templates",
   BACKGROUND = "Background",
   ROCKSPECIES = "RockSpecies",
@@ -151,7 +153,6 @@ export enum PanelType {
   EXPORT = "Export",
   FEEDBACK = "Feedback",
   AREA = "Area",
-  MODEL = "Model",
   INFORMATION = "Information",
   DYNAMITE = "Dynamite",
 }
