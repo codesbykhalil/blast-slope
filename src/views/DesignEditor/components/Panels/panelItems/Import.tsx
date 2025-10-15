@@ -176,26 +176,6 @@ export default function Import() {
           
           {/* 文件导入区域 */}
           <Block marginBottom="2rem">
-            <Block
-              $style={{
-                fontSize: "16px",
-                fontWeight: 500,
-                marginBottom: "0.5rem",
-                color: "#000",
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px'
-              }}
-            >
-              <span style={{
-                backgroundColor: '#d9e6e8',
-                borderRadius: '4px',
-                padding: '2px 6px'
-              }}>
-                文件导入
-              </span>
-            </Block>
-            
             <div className={css({
               display: "grid",
               gridTemplateColumns: "1fr",

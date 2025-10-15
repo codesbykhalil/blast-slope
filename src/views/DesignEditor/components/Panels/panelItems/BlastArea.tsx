@@ -9,23 +9,19 @@ import eventBus from "~/utils/eventBus"
 import useBlastHoleStore from '~/store/blastHoleStore'
 import { ApiResponseItem } from '../../../../../interfaces/common'
 
-// 选择模式选项 - 重新组织为四个功能组
+// 选择模式选项 - 根据图片重新组织
 const selectionModeOptions = [
-  // 绘制模式（互斥）
-  { id: "freeDraw", name: "自由绘制模式", icon: "✏️", group: "draw" },
-  { id: "pointMark", name: "点标记模式", icon: "📍", group: "draw" },
-  { id: "coordinate", name: "坐标模式", icon: "📐", group: "draw" },
+  // 导入和框选功能
+  { id: "importContour", name: "导入轮廓线", icon: "📥", group: "import" },
+  { id: "frameSelect", name: "框选按钮", icon: "🖱️", group: "select" },
   
-  // 边界线控制
-  { id: "boundary", name: "生成边界线", icon: "📏", group: "boundary" },
-  { id: "meshBoundary", name: "生成网格边界线", icon: "🔲", group: "boundary" },
+  // 生成功能
+  { id: "generateStep", name: "生成台阶面轮廓线", icon: "📐", group: "generate" },
   
-  // 显示模式
-  { id: "hide", name: "隐藏非选中区域", icon: "👁️", group: "display" },
-  { id: "projection", name: "计算点投影", icon: "📊", group: "display" },
-  
-  // 导出选择
-  { id: "export", name: "导出选中区域", icon: "📤", group: "export" }
+  // 参数设置
+  { id: "param1", name: "参数1: 坡底高程", icon: "📊", group: "params" },
+  { id: "param2", name: "参数2: 超深", icon: "📊", group: "params" },
+  { id: "param3", name: "参数3: 坡面倾角", icon: "📊", group: "params" }
 ]
 
 // 绘制模式说明
@@ -47,6 +43,7 @@ export default function BlastArea() {
   
   const [modelOpacity, setModelOpacity] = useState([0.8])
   const [selectedModes, setSelectedModes] = useState<string[]>([])
+  const [showSubInputs, setShowSubInputs] = useState(false) // 控制子级输入框显示
   
   // Area.tsx 的状态
   const [responseData, setResponseData] = useState<ApiResponseItem[]>([]);
@@ -60,41 +57,42 @@ export default function BlastArea() {
     height: 24,
     slope_angle: 30
   });
+  
+  // 新增参数状态
+  const [paramValues, setParamValues] = useState({
+    slopeBottomElevation: 0,
+    superDepth: 0,
+    slopeAngle: 30
+  });
 
   // 处理选择模式切换
   const handleSelectionModeChange = (modeId: string, group: string) => {
-    setSelectedModes(prev => {
-      if (group === "draw") {
-        // 绘制模式组：互斥选择
+    if (modeId === "frameSelect") {
+      // 框选按钮特殊处理
+      setShowSubInputs(!showSubInputs);
+      setSelectedModes(prev => 
+        prev.includes(modeId) 
+          ? prev.filter(id => id !== modeId)
+          : [...prev, modeId]
+      );
+    } else {
+      setSelectedModes(prev => {
         if (prev.includes(modeId)) {
-          // 取消选择时发送 'none' 模式
-          eventBus.emit('selectionModeChanged', 'none')
-          return prev.filter(id => id !== modeId)
+          return prev.filter(id => id !== modeId);
         } else {
-          // 移除同组的其他选项
-          const otherDrawModes = selectionModeOptions.filter(opt => opt.group === "draw" && opt.id !== modeId)
-          const filteredPrev = prev.filter(id => !otherDrawModes.some(opt => opt.id === id))
-          
-          // 发送对应的绘制模式到 Canvas3D
-          const modeMap: { [key: string]: string } = {
-            'freeDraw': 'free',
-            'pointMark': 'point', 
-            'coordinate': 'coord'
-          }
-          eventBus.emit('selectionModeChanged', modeMap[modeId] || 'none')
-          
-          return [...filteredPrev, modeId]
+          return [...prev, modeId];
         }
-      } else {
-        // 其他组：多选
-        if (prev.includes(modeId)) {
-          return prev.filter(id => id !== modeId)
-        } else {
-          return [...prev, modeId]
-        }
-      }
-    })
+      });
+    }
   }
+
+  // 处理参数变化
+  const handleParamChange = (paramName: string, value: number) => {
+    setParamValues(prev => ({
+      ...prev,
+      [paramName]: value
+    }));
+  };
 
   // 处理透明度变化
   const handleOpacityChange = (value: number[]) => {
@@ -208,369 +206,222 @@ export default function BlastArea() {
       <Scrollable>
         <Block padding={"0 1.5rem 0"}>
           
-          {/* 模型透明度控制 */}
+          {/* 主要功能区域 */}
           <Block marginBottom="1rem">
-            <Block
-              $style={{
-                fontSize: "16px",
-                fontWeight: 500,
-                marginBottom: "0.5rem",
-                color: "#000",
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px'
-              }}
-            >
-              <span style={{
-                backgroundColor: '#d9e6e8',
-                borderRadius: '4px',
-                padding: '2px 6px'
-              }}>
-                模型透明度
-              </span>
-            </Block>
-            
             <div className={css({
-              display: "flex",
-              alignItems: "center",
-              padding: "12px",
-              backgroundColor: "#f0f8ff",
-              borderRadius: "8px",
-              border: "1px solid #e0e0e0",
-              gap: "12px"
+              display: "grid",
+              gridTemplateColumns: "repeat(2, 1fr)",
+              gap: "8px",
+              marginBottom: "16px"
             })}>
+              {/* 导入轮廓线 */}
+              <div
+                onClick={() => handleSelectionModeChange("importContour", "import")}
+                className={css({
+                  cursor: "pointer",
+                  padding: "12px",
+                  border: "2px solid",
+                  borderColor: selectedModes.includes("importContour") ? "#a1c6d4" : "transparent",
+                  backgroundColor: selectedModes.includes("importContour") ? "#a1c6d4" : "#f0f8ff",
+                  boxShadow: selectedModes.includes("importContour") ? "none" : "0 0 0 1px #e0e0e0",
+                  borderRadius: "8px",
+                  transition: "all 0.2s",
+                  textAlign: "center",
+                  ":hover": {
+                    borderColor: "#a1c6d4",
+                    backgroundColor: selectedModes.includes("importContour") ? "#a1c6d4" : "#f5f5f5",
+                  },
+                })}
+              >
+                <div style={{ fontSize: "16px", marginBottom: "4px" }}>📥</div>
+                <div style={{ fontSize: "12px", fontWeight: "500", color: selectedModes.includes("importContour") ? "#000" : "#333" }}>
+                  导入轮廓线
+                </div>
+              </div>
+
+              {/* 框选按钮 */}
+              <div
+                onClick={() => handleSelectionModeChange("frameSelect", "select")}
+                className={css({
+                  cursor: "pointer",
+                  padding: "12px",
+                  border: "2px solid",
+                  borderColor: selectedModes.includes("frameSelect") ? "#a1c6d4" : "transparent",
+                  backgroundColor: selectedModes.includes("frameSelect") ? "#a1c6d4" : "#f0f8ff",
+                  boxShadow: selectedModes.includes("frameSelect") ? "none" : "0 0 0 1px #e0e0e0",
+                  borderRadius: "8px",
+                  transition: "all 0.2s",
+                  textAlign: "center",
+                  ":hover": {
+                    borderColor: "#a1c6d4",
+                    backgroundColor: selectedModes.includes("frameSelect") ? "#a1c6d4" : "#f5f5f5",
+                  },
+                })}
+              >
+                <div style={{ fontSize: "16px", marginBottom: "4px" }}>🖱️</div>
+                <div style={{ fontSize: "12px", fontWeight: "500", color: selectedModes.includes("frameSelect") ? "#000" : "#333" }}>
+                  框选按钮
+                </div>
+              </div>
+            </div>
+
+            {/* 生成台阶面轮廓线 */}
+            <div
+              onClick={() => handleSelectionModeChange("generateStep", "generate")}
+              className={css({
+                cursor: "pointer",
+                padding: "12px",
+                border: "2px solid",
+                borderColor: selectedModes.includes("generateStep") ? "#a1c6d4" : "transparent",
+                backgroundColor: selectedModes.includes("generateStep") ? "#a1c6d4" : "#f0f8ff",
+                boxShadow: selectedModes.includes("generateStep") ? "none" : "0 0 0 1px #e0e0e0",
+                borderRadius: "8px",
+                transition: "all 0.2s",
+                textAlign: "center",
+                marginBottom: "16px",
+                ":hover": {
+                  borderColor: "#a1c6d4",
+                  backgroundColor: selectedModes.includes("generateStep") ? "#a1c6d4" : "#f5f5f5",
+                },
+              })}
+            >
+              <div style={{ fontSize: "16px", marginBottom: "4px" }}>📐</div>
+              <div style={{ fontSize: "12px", fontWeight: "500", color: selectedModes.includes("generateStep") ? "#000" : "#333" }}>
+                生成台阶面轮廓线
+              </div>
+            </div>
+
+            {/* 参数设置区域 */}
+            <div className={css({
+              display: "grid",
+              gridTemplateColumns: "1fr",
+              gap: "8px"
+            })}>
+              {/* 参数1: 坡底高程 */}
               <div className={css({
-                flex: 1
+                padding: "12px",
+                backgroundColor: "#f0f8ff",
+                borderRadius: "8px",
+                border: "1px solid #e0e0e0"
               })}>
-                <Slider
-                  value={modelOpacity}
-                  onChange={({ value }) => handleOpacityChange(value)}
-                  min={0}
-                  max={1}
-                  step={0.01}
-                  overrides={{
-                    InnerTrack: {
-                      style: {
-                        background: "linear-gradient(90deg, #a1c6d4, #8bb3c1)",
-                        height: "6px",
-                        borderRadius: "3px"
-                      }
-                    },
-                    Thumb: {
-                      style: {
-                        backgroundColor: "#a1c6d4",
-                        border: "2px solid #fff",
-                        boxShadow: "0 2px 4px rgba(0,0,0,0.2)",
-                        width: "18px",
-                        height: "18px"
-                      }
-                    },
-                    TickBar: {
-                      style: {
-                        display: "none"
-                      }
-                    },
-                    Tick: {
-                      style: {
-                        display: "none"
-                      }
-                    },
-                    ThumbValue: {
-                      style: {
-                        display: "none"
-                      }
-                    }
+                <div style={{ fontSize: "12px", fontWeight: "500", marginBottom: "8px", color: "#333" }}>
+                  参数1: 坡底高程
+                </div>
+                <input
+                  type="number"
+                  value={paramValues.slopeBottomElevation}
+                  onChange={(e) => handleParamChange("slopeBottomElevation", Number(e.target.value))}
+                  style={{
+                    width: "100%",
+                    padding: "8px",
+                    borderRadius: "4px",
+                    border: "1px solid #ddd",
+                    fontSize: "12px"
                   }}
                 />
               </div>
-              <div style={{
-                fontSize: "14px",
-                color: "#333",
-                fontWeight: "500",
-                minWidth: "60px",
-                textAlign: "center"
-              }}>
-                {Math.round(modelOpacity[0] * 100)}%
+
+              {/* 参数2: 超深 */}
+              <div className={css({
+                padding: "12px",
+                backgroundColor: "#f0f8ff",
+                borderRadius: "8px",
+                border: "1px solid #e0e0e0"
+              })}>
+                <div style={{ fontSize: "12px", fontWeight: "500", marginBottom: "8px", color: "#333" }}>
+                  参数2: 超深
+                </div>
+                <input
+                  type="number"
+                  value={paramValues.superDepth}
+                  onChange={(e) => handleParamChange("superDepth", Number(e.target.value))}
+                  style={{
+                    width: "100%",
+                    padding: "8px",
+                    borderRadius: "4px",
+                    border: "1px solid #ddd",
+                    fontSize: "12px"
+                  }}
+                />
+              </div>
+
+              {/* 参数3: 坡面倾角 */}
+              <div className={css({
+                padding: "12px",
+                backgroundColor: "#f0f8ff",
+                borderRadius: "8px",
+                border: "1px solid #e0e0e0"
+              })}>
+                <div style={{ fontSize: "12px", fontWeight: "500", marginBottom: "8px", color: "#333" }}>
+                  参数3: 坡面倾角
+                </div>
+                <input
+                  type="number"
+                  value={paramValues.slopeAngle}
+                  onChange={(e) => handleParamChange("slopeAngle", Number(e.target.value))}
+                  style={{
+                    width: "100%",
+                    padding: "8px",
+                    borderRadius: "4px",
+                    border: "1px solid #ddd",
+                    fontSize: "12px"
+                  }}
+                />
               </div>
             </div>
-          </Block>
 
-          {/* 选择模式控制 */}
-          <Block marginBottom="1rem">
-            
-            {/* 绘制模式组 */}
-            <Block marginBottom="0.5rem">
-              <Block
-                $style={{
-                  fontSize: "16px",
-                  fontWeight: 500,
-                  marginBottom: "0.5rem",
-                  color: "#000",
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px'
-                }}
-              >
-                <span style={{
-                  backgroundColor: '#d9e6e8',
-                  borderRadius: '4px',
-                  padding: '2px 6px'
-                }}>
-                  绘制模式
-                </span>
-              </Block>
+            {/* 框选按钮的子级输入框 */}
+            {showSubInputs && (
               <div className={css({
-                display: "grid",
-                gridTemplateColumns: "repeat(3, 1fr)",
-                gap: "8px",
-                marginBottom: "8px"
+                marginTop: "16px",
+                padding: "12px",
+                backgroundColor: "#f8f9fa",
+                borderRadius: "8px",
+                border: "1px solid #e0e0e0"
               })}>
-                {selectionModeOptions.filter(opt => opt.group === "draw").map((option) => (
-                  <div
-                    key={option.id}
-                    onClick={() => handleSelectionModeChange(option.id, option.group)}
-                    className={css({
-                      cursor: "pointer",
-                      padding: "8px",
-                      border: "2px solid",
-                      borderColor: selectedModes.includes(option.id) ? "#a1c6d4" : "transparent",
-                      backgroundColor: selectedModes.includes(option.id) ? "#a1c6d4" : "#f0f8ff",
-                      boxShadow: selectedModes.includes(option.id) ? "none" : "0 0 0 1px #e0e0e0",
-                      borderRadius: "8px",
-                      transition: "all 0.2s",
-                      textAlign: "center",
-                      ":hover": {
-                        borderColor: "#a1c6d4",
-                        backgroundColor: selectedModes.includes(option.id) ? "#a1c6d4" : "#f5f5f5",
-                      },
-                    })}
-                  >
-                    <div style={{
-                      fontSize: "16px",
-                      marginBottom: "4px"
-                    }}>
-                      {option.icon}
-                    </div>
-                    <div style={{
-                      fontSize: "10px",
-                      color: selectedModes.includes(option.id) ? "#000" : "#333",
-                      fontWeight: "500",
-                      lineHeight: "1.2"
-                    }}>
-                      {option.name}
-                    </div>
-                  </div>
-                ))}
-              </div>
-              {/* 绘制模式说明 */}
-              {selectedModes.some(mode => selectionModeOptions.find(opt => opt.id === mode)?.group === "draw") && (
-                <div style={{
-                  fontSize: "12px",
-                  color: "#666",
-                  padding: "8px 0",
-                  lineHeight: "1.4"
-                }}>
-                  <strong>{selectedModes.find(mode => selectionModeOptions.find(opt => opt.id === mode)?.group === "draw") === "freeDraw" ? "自由绘制模式" : 
-                    selectedModes.find(mode => selectionModeOptions.find(opt => opt.id === mode)?.group === "draw") === "pointMark" ? "点标记模式" : 
-                    "坐标模式"}</strong>：{drawModeDescriptions[selectedModes.find(mode => selectionModeOptions.find(opt => opt.id === mode)?.group === "draw") as keyof typeof drawModeDescriptions]}
+                <div style={{ fontSize: "12px", fontWeight: "500", marginBottom: "12px", color: "#333" }}>
+                  框选按钮子级输入
                 </div>
-              )}
-            </Block>
-
-            {/* 边界线控制组 */}
-            <Block marginBottom="0.5rem">
-              <Block
-                $style={{
-                  fontSize: "16px",
-                  fontWeight: 500,
-                  marginBottom: "0.5rem",
-                  color: "#000",
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px'
-                }}
-              >
-                <span style={{
-                  backgroundColor: '#d9e6e8',
-                  borderRadius: '4px',
-                  padding: '2px 6px'
-                }}>
-                  边界线控制
-                </span>
-              </Block>
-              <div className={css({
-                display: "grid",
-                gridTemplateColumns: "repeat(2, 1fr)",
-                gap: "8px"
-              })}>
-                {selectionModeOptions.filter(opt => opt.group === "boundary").map((option) => (
-                  <div
-                    key={option.id}
-                    onClick={() => handleSelectionModeChange(option.id, option.group)}
-                    className={css({
-                      cursor: "pointer",
-                      padding: "8px",
-                      border: "2px solid",
-                      borderColor: selectedModes.includes(option.id) ? "#a1c6d4" : "transparent",
-                      backgroundColor: selectedModes.includes(option.id) ? "#a1c6d4" : "#f0f8ff",
-                      boxShadow: selectedModes.includes(option.id) ? "none" : "0 0 0 1px #e0e0e0",
-                      borderRadius: "8px",
-                      transition: "all 0.2s",
-                      textAlign: "center",
-                      ":hover": {
-                        borderColor: "#a1c6d4",
-                        backgroundColor: selectedModes.includes(option.id) ? "#a1c6d4" : "#f5f5f5",
-                      },
-                    })}
-                  >
-                    <div style={{
-                      fontSize: "16px",
-                      marginBottom: "4px"
-                    }}>
-                      {option.icon}
-                    </div>
-                    <div style={{
-                      fontSize: "10px",
-                      color: selectedModes.includes(option.id) ? "#000" : "#333",
-                      fontWeight: "500",
-                      lineHeight: "1.2"
-                    }}>
-                      {option.name}
-                    </div>
+                <div className={css({
+                  display: "grid",
+                  gridTemplateColumns: "repeat(2, 1fr)",
+                  gap: "12px"
+                })}>
+                  <div>
+                    <label style={{ fontSize: "11px", color: "#666", marginBottom: "4px", display: "block" }}>
+                      上台阶点输入
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="输入上台阶点"
+                      style={{
+                        width: "100%",
+                        padding: "6px",
+                        borderRadius: "4px",
+                        border: "1px solid #ddd",
+                        fontSize: "11px"
+                      }}
+                    />
                   </div>
-                ))}
-              </div>
-            </Block>
-
-            {/* 显示模式组 */}
-            <Block marginBottom="0.5rem">
-              <Block
-                $style={{
-                  fontSize: "16px",
-                  fontWeight: 500,
-                  marginBottom: "0.5rem",
-                  color: "#000",
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px'
-                }}
-              >
-                <span style={{
-                  backgroundColor: '#d9e6e8',
-                  borderRadius: '4px',
-                  padding: '2px 6px'
-                }}>
-                  显示模式
-                </span>
-              </Block>
-              <div className={css({
-                display: "grid",
-                gridTemplateColumns: "repeat(2, 1fr)",
-                gap: "8px"
-              })}>
-                {selectionModeOptions.filter(opt => opt.group === "display").map((option) => (
-                  <div
-                    key={option.id}
-                    onClick={() => handleSelectionModeChange(option.id, option.group)}
-                    className={css({
-                      cursor: "pointer",
-                      padding: "8px",
-                      border: "2px solid",
-                      borderColor: selectedModes.includes(option.id) ? "#a1c6d4" : "transparent",
-                      backgroundColor: selectedModes.includes(option.id) ? "#a1c6d4" : "#f0f8ff",
-                      boxShadow: selectedModes.includes(option.id) ? "none" : "0 0 0 1px #e0e0e0",
-                      borderRadius: "8px",
-                      transition: "all 0.2s",
-                      textAlign: "center",
-                      ":hover": {
-                        borderColor: "#a1c6d4",
-                        backgroundColor: selectedModes.includes(option.id) ? "#a1c6d4" : "#f5f5f5",
-                      },
-                    })}
-                  >
-                    <div style={{
-                      fontSize: "16px",
-                      marginBottom: "4px"
-                    }}>
-                      {option.icon}
-                    </div>
-                    <div style={{
-                      fontSize: "10px",
-                      color: selectedModes.includes(option.id) ? "#000" : "#333",
-                      fontWeight: "500",
-                      lineHeight: "1.2"
-                    }}>
-                      {option.name}
-                    </div>
+                  <div>
+                    <label style={{ fontSize: "11px", color: "#666", marginBottom: "4px", display: "block" }}>
+                      下台阶点输入
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="输入下台阶点"
+                      style={{
+                        width: "100%",
+                        padding: "6px",
+                        borderRadius: "4px",
+                        border: "1px solid #ddd",
+                        fontSize: "11px"
+                      }}
+                    />
                   </div>
-                ))}
+                </div>
               </div>
-            </Block>
-
-            {/* 导出选择组 */}
-            <Block>
-              <Block
-                $style={{
-                  fontSize: "16px",
-                  fontWeight: 500,
-                  marginBottom: "0.5rem",
-                  color: "#000",
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px'
-                }}
-              >
-                <span style={{
-                  backgroundColor: '#d9e6e8',
-                  borderRadius: '4px',
-                  padding: '2px 6px'
-                }}>
-                  导出选择
-                </span>
-              </Block>
-              <div className={css({
-                display: "grid",
-                gridTemplateColumns: "1fr",
-                gap: "8px"
-              })}>
-                {selectionModeOptions.filter(opt => opt.group === "export").map((option) => (
-                  <div
-                    key={option.id}
-                    onClick={() => handleSelectionModeChange(option.id, option.group)}
-                    className={css({
-                      cursor: "pointer",
-                      padding: "8px",
-                      border: "2px solid",
-                      borderColor: selectedModes.includes(option.id) ? "#a1c6d4" : "transparent",
-                      backgroundColor: selectedModes.includes(option.id) ? "#a1c6d4" : "#f0f8ff",
-                      boxShadow: selectedModes.includes(option.id) ? "none" : "0 0 0 1px #e0e0e0",
-                      borderRadius: "8px",
-                      transition: "all 0.2s",
-                      textAlign: "center",
-                      ":hover": {
-                        borderColor: "#a1c6d4",
-                        backgroundColor: selectedModes.includes(option.id) ? "#a1c6d4" : "#f5f5f5",
-                      },
-                    })}
-                  >
-                    <div style={{
-                      fontSize: "16px",
-                      marginBottom: "4px"
-                    }}>
-                      {option.icon}
-                    </div>
-                    <div style={{
-                      fontSize: "10px",
-                      color: selectedModes.includes(option.id) ? "#000" : "#333",
-                      fontWeight: "500",
-                      lineHeight: "1.2"
-                    }}>
-                      {option.name}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </Block>
+            )}
           </Block>
 
           {/* 爆区参数设置 */}

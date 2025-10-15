@@ -32,7 +32,7 @@ function PanelsList() {
       id="EditorPanelItem"
       $style={{
         background: "#e8f1f2",
-        width: isSidebarOpen ? "480px" : 0,
+        width: isSidebarOpen ? "440px" : 0,
         flex: "none",
         borderRight: "1px solid #d7d8e3",
         display: "flex",

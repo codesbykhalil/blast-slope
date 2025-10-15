@@ -4,7 +4,7 @@ import useDesignEditorContext from "~/hooks/useDesignEditorContext"
 import { Button } from "baseui/button"
 import Canvas2D from "./Canvas2D"
 import Canvas3D from "./Canvas3D"
-import Canvas3DThreejs from "./Canvas3DThreejs"
+import TransparencyControl from "./TransparencyControl"
 
 /**
  * 设计编辑器的主画布组件
@@ -13,16 +13,16 @@ import Canvas3DThreejs from "./Canvas3DThreejs"
 export default function () {
   const { displayPlayback } = useDesignEditorContext()
   const [is3D, setIs3D] = useState(true)  // 默认显示3D视图
-  const [isPLY, setIsPLY] = useState(false)
+  const [is2D, setIs2D] = useState(false)
 
   // 处理视图切换
-  const handleViewChange = (viewType: '3D' | 'PLY') => {
+  const handleViewChange = (viewType: '3D' | '2D') => {
     if (viewType === '3D') {
       setIs3D(true)
-      setIsPLY(false)
-    } else if (viewType === 'PLY') {
+      setIs2D(false)
+    } else if (viewType === '2D') {
       setIs3D(false)
-      setIsPLY(true)
+      setIs2D(true)
     }
   }
 
@@ -30,7 +30,7 @@ export default function () {
     <div style={{ flex: 1, display: "flex", position: "relative" }}>
       {displayPlayback && <Playback />}
       
-      {/* 3D/PLY 切换按钮组 */}
+      {/* 3D/2D 切换按钮组 */}
       <div style={{
         position: "absolute",
         top: "10px",
@@ -64,42 +64,45 @@ export default function () {
           3D
         </Button>        
         <Button
-          onClick={() => handleViewChange('PLY')}
+          onClick={() => handleViewChange('2D')}
           size="compact"
           overrides={{
             Root: {
               style: {
-                backgroundColor: isPLY ? "#4f4f4f" : "#ffffff",
-                color: isPLY ? "#ffffff" : "#4f4f4f",
+                backgroundColor: is2D ? "#4f4f4f" : "#ffffff",
+                color: is2D ? "#ffffff" : "#4f4f4f",
                 borderRadius: "6px",
                 marginRight: "2px",
                 transition: "all 0.3s ease",
                 ':hover': {
-                  backgroundColor: isPLY ? "#3f3f3f" : "#f5f5f5"
+                  backgroundColor: is2D ? "#3f3f3f" : "#f5f5f5"
                 }
               }
             }
           }}
         >
-          PLY
+          2D
         </Button>
       </div>
 
-      {/* 渲染区域 */}
-      <div style={{ 
-        position: 'relative',
-        flex: 1,
-        width: '100%',
-        height: '100%'
-      }}>
-        {/* 画布区域 */}
-        <div style={{ 
-          width: '100%',
-          height: '100%'
-        }}>
-          {is3D ? <Canvas3D /> : isPLY ? <Canvas3DThreejs /> : <Canvas2D />}
-        </div>
-      </div>
+                  {/* 渲染区域 */}
+                  <div style={{ 
+                    position: 'relative',
+                    flex: 1,
+                    width: '100%',
+                    height: '100%'
+                  }}>
+                    {/* 画布区域 */}
+                    <div style={{ 
+                      width: '100%',
+                      height: '100%'
+                    }}>
+                      {is3D ? <Canvas3D /> : is2D ? <Canvas2D /> : <Canvas3D />}
+                    </div>
+                    
+                    {/* 透明度控制弹窗 */}
+                    <TransparencyControl />
+                  </div>
     </div>
   )
 }
