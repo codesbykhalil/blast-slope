@@ -207,15 +207,21 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     // 获取当前相机的距离（保持用户的缩放级别）
     const currentDistance = cameraRef.current.position.distanceTo(center);
     
-    // 始终使用当前距离，不进行任何重置
-    let distance = currentDistance;
+    // 使用更合理的相机距离计算逻辑
+    const fov = cameraRef.current.fov * (Math.PI / 180);
+    const cameraDistance = Math.abs(maxDim / Math.sin(fov / 2) / 2);
     
-    // 只有在距离为0或极小值时才使用默认距离（首次加载）
-    if (distance < 0.1) {
-      distance = maxDim * 2;
-      if (currentView === 'top' || currentView === 'bottom') {
-        distance = maxDim * 1.5;
-      }
+    // 增加一个最小距离限制，避免视图过近
+    const minDistance = maxDim * 1.5; // 至少是模型最大尺寸的1.5倍
+    const maxDistance = maxDim * 10;  // 最大不超过模型最大尺寸的10倍
+    
+    // 默认距离：使用计算出的距离，但确保在合理范围内
+    let distance = Math.max(minDistance, Math.min(maxDistance, cameraDistance));
+    
+    // 如果用户已经调整过相机位置，则保持用户的缩放级别
+    // 但只有在用户明确调整过且距离合理的情况下才保持
+    if (currentDistance > minDistance && currentDistance < maxDistance && currentDistance !== cameraDistance) {
+      distance = currentDistance;
     }
 
     // 设置相机位置
@@ -725,7 +731,7 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
               }}
             >
               →
-            </div>
+      </div>
           </div>
         )}
       </div>

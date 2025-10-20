@@ -1,6 +1,8 @@
 {
     "panels": {
         "panelsList": {
+            "import": "导入地形",
+            "blastArea": "爆区规划",
             "templates": "岩石种类",
             "customize": "岩石强度",
             "elements": "岩体结构",

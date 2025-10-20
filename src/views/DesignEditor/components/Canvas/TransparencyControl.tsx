@@ -19,105 +19,121 @@ export default function TransparencyControl() {
   return (
     <div className={css({
       position: 'fixed',
-      top: '50%',
+      top: 'calc(50% + 90px)', // 下移90px (原来40px + 50px)
       right: '20px',
       transform: 'translateY(-50%)',
-      width: '200px',
+      width: '100px',
       backgroundColor: '#ffffff',
       borderRadius: '12px',
       border: '2px solid #e0e0e0',
       boxShadow: '0 8px 24px rgba(0, 0, 0, 0.15)',
-      padding: '20px',
+      padding: '16px',
       zIndex: 1000,
       display: 'flex',
       flexDirection: 'column',
-      gap: '16px'
+      gap: '12px'
     })}>
       {/* 标题 */}
       <div className={css({
-        fontSize: '16px',
+        fontSize: '14px',
         fontWeight: '600',
         color: '#1a1a1a',
         textAlign: 'center',
-        marginBottom: '8px'
+        marginBottom: '4px'
       })}>
-        透明度控制弹窗
+        图形工具
       </div>
       
-      {/* 滑块控制区域 */}
+      {/* 数值显示 */}
+      <div className={css({
+        fontSize: "14px",
+        color: "#333",
+        fontWeight: "600",
+        textAlign: "center",
+        padding: "4px",
+        borderRadius: "6px"
+      })}>
+        {Math.round(modelOpacity[0] * 100)}%
+      </div>
+      
+      {/* 竖直滑块控制区域 */}
       <div className={css({
         display: "flex",
         flexDirection: "column",
-        gap: "12px"
+        alignItems: "center",
+        gap: "8px",
+        height: "180px"
       })}>
+        {/* 竖直滑块容器 */}
         <div className={css({
-          flex: 1
+          flex: 1,
+          width: "100%",
+          display: "flex",
+          justifyContent: "center",
+          alignItems: "center",
+          position: "relative"
         })}>
-          <Slider
-            value={modelOpacity}
-            onChange={({ value }) => handleOpacityChange(value)}
-            min={0}
-            max={1}
-            step={0.01}
-            overrides={{
-              InnerTrack: {
-                style: {
-                  background: "linear-gradient(90deg, #a1c6d4, #8bb3c1)",
-                  height: "8px",
-                  borderRadius: "4px"
+          {/* 自定义竖直滑块 */}
+          <div className={css({
+            position: "relative",
+            width: "8px",
+            height: "160px",
+            backgroundColor: "#e0e0e0",
+            borderRadius: "4px",
+            cursor: "pointer"
+          })}>
+            {/* 滑块轨道背景 */}
+            <div className={css({
+              position: "absolute",
+              top: 0,
+              left: 0,
+              width: "100%",
+              height: `${(1 - modelOpacity[0]) * 100}%`,
+              backgroundColor: "#a1c6d4",
+              borderRadius: "4px",
+              transition: "height 0.1s ease"
+            })} />
+            
+            {/* 滑块手柄 */}
+            <div 
+              className={css({
+                position: "absolute",
+                left: "-6px",
+                top: `${(1 - modelOpacity[0]) * 100}%`,
+                transform: "translateY(-50%)",
+                width: "20px",
+                height: "20px",
+                backgroundColor: "#a1c6d4",
+                border: "2px solid #fff",
+                borderRadius: "50%",
+                boxShadow: "0 2px 4px rgba(0,0,0,0.2)",
+                cursor: "grab",
+                transition: "top 0.1s ease",
+                ":active": {
+                  cursor: "grabbing"
                 }
-              },
-              Thumb: {
-                style: {
-                  backgroundColor: "#a1c6d4",
-                  border: "2px solid #fff",
-                  boxShadow: "0 2px 4px rgba(0,0,0,0.2)",
-                  width: "20px",
-                  height: "20px"
-                }
-              },
-              TickBar: {
-                style: {
-                  display: "none"
-                }
-              },
-              Tick: {
-                style: {
-                  display: "none"
-                }
-              },
-              ThumbValue: {
-                style: {
-                  display: "none"
-                }
-              }
-            }}
-          />
+              })}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                const rect = e.currentTarget.parentElement!.getBoundingClientRect();
+                const handleMouseMove = (moveEvent: MouseEvent) => {
+                  const y = moveEvent.clientY - rect.top;
+                  const percentage = Math.max(0, Math.min(1, y / rect.height));
+                  const newValue = percentage; // 直接使用百分比，顶部是100%，底部是0%
+                  handleOpacityChange([newValue]);
+                };
+                
+                const handleMouseUp = () => {
+                  document.removeEventListener('mousemove', handleMouseMove);
+                  document.removeEventListener('mouseup', handleMouseUp);
+                };
+                
+                document.addEventListener('mousemove', handleMouseMove);
+                document.addEventListener('mouseup', handleMouseUp);
+              }}
+            />
+          </div>
         </div>
-        
-        {/* 数值显示 */}
-        <div className={css({
-          fontSize: "18px",
-          color: "#333",
-          fontWeight: "600",
-          textAlign: "center",
-          padding: "8px",
-          backgroundColor: "#f8f9fa",
-          borderRadius: "8px",
-          border: "1px solid #e0e0e0"
-        })}>
-          {Math.round(modelOpacity[0] * 100)}%
-        </div>
-      </div>
-      
-      {/* 说明文字 */}
-      <div className={css({
-        fontSize: '12px',
-        color: '#666',
-        textAlign: 'center',
-        lineHeight: '1.4'
-      })}>
-        调整模型透明度，同时作用于3D和2D视图
       </div>
     </div>
   )
