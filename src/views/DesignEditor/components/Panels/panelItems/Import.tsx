@@ -51,6 +51,7 @@ export default function Import() {
   } = useModelStore()
 
   const [isUploading, setIsUploading] = useState(false)
+  const [isDragOver, setIsDragOver] = useState(false)
 
   // 处理文件选择
   const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -126,6 +127,35 @@ export default function Import() {
     eventBus.emit('startCanvasRendering')
   }
 
+  // 处理拖拽事件
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setIsDragOver(true)
+  }
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setIsDragOver(false)
+  }
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setIsDragOver(false)
+    
+    const files = e.dataTransfer.files
+    if (files && files.length > 0) {
+      const file = files[0]
+      // 模拟文件选择事件
+      const event = {
+        target: { files: [file] }
+      } as React.ChangeEvent<HTMLInputElement>
+      handleFileSelect(event)
+    }
+  }
+
   return (
     <Block $style={{ flex: 1, display: "flex", flexDirection: "column" }}>
       {/* 顶部标题区域 */}
@@ -177,50 +207,84 @@ export default function Import() {
           {/* 文件导入区域 */}
           <Block marginBottom="2rem">
             <div className={css({
-              display: "grid",
-              gridTemplateColumns: "1fr",
-              gap: "8px",
+              marginTop: "8px" // 下移，避免顶部遮挡
             })}>
-              {fileTypeOptions.map((option) => (
-                <div
-                  key={option.id}
-                  onClick={() => handleFileTypeChange(option.id)}
-                  className={css({
-                    cursor: "pointer",
-                    padding: "12px",
-                    border: "2px solid",
-                    borderColor: fileType === option.id ? "#a1c6d4" : "transparent",
-                    backgroundColor: fileType === option.id ? "#a1c6d4" : "transparent",
-                    boxShadow: fileType === option.id ? "none" : "0 0 0 1px #e0e0e0",
-                    borderRadius: "8px",
-                    transition: "all 0.2s",
-                    opacity: fileType !== FileType.NONE && fileType !== option.id ? 0.5 : 1,
-                  })}
-                >
-                  <div style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "8px",
-                    marginBottom: "4px"
+              <div
+                onClick={() => {
+                  // 设置文件输入框的accept属性为所有支持的文件类型
+                  if (fileInputRef.current) {
+                    fileInputRef.current.accept = ".ply,.xyz,.pts,.csv,.pcd,.gltf,.json,.bin,.jpg,.jpeg,.png,.gif,.bmp"
+                  }
+                  // 触发文件选择
+                  fileInputRef.current?.click()
+                }}
+                className={css({
+                  cursor: "pointer",
+                  padding: "8px",
+                  border: "none",
+                  backgroundColor: "#3b82f6",
+                  borderRadius: "8px",
+                  transition: "all 0.2s",
+                  textAlign: "center",
+                  ":hover": {
+                    backgroundColor: "#2563eb",
+                  },
+                })}
+              >
+                <div style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center"
+                }}>
+                  <span style={{ 
+                    fontSize: "14px", 
+                    fontWeight: "600",
+                    color: "#ffffff"
                   }}>
-                    <span style={{ fontSize: "16px" }}>{option.icon}</span>
-                    <span style={{ 
-                      fontSize: "14px", 
-                      fontWeight: "500",
-                      color: fileType === option.id ? "#000" : "#333"
-                    }}>
-                      {option.name}
-                    </span>
-                  </div>
-                  <div style={{
-                    fontSize: "12px",
-                    color: "#666",
-                    marginLeft: "24px"
-                  }}>
-                    {option.description}
-                  </div>
+                    导入文件
+                  </span>
                 </div>
-              ))}
+              </div>
+            </div>
+            
+            {/* 拖拽提示文字 */}
+            <div style={{
+              fontSize: "12px",
+              color: "#666",
+              marginTop: "16px",
+              marginBottom: "8px",
+              textAlign: "center"
+            }}>
+              不想上传？可直接将文件拖拽至此处
+            </div>
+            
+            {/* 拖拽区域 */}
+            <div
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+              className={css({
+                marginTop: "8px",
+                padding: "24px",
+                border: isDragOver ? "2px dashed #3b82f6" : "2px dashed #ddd",
+                borderRadius: "8px",
+                backgroundColor: isDragOver ? "rgba(59, 130, 246, 0.05)" : "transparent",
+                textAlign: "center",
+                transition: "all 0.3s ease",
+                cursor: "pointer",
+                ":hover": {
+                  borderColor: "#3b82f6",
+                  backgroundColor: "rgba(59, 130, 246, 0.02)"
+                }
+              })}
+            >
+              <div style={{
+                color: isDragOver ? "#3b82f6" : "#999",
+                fontSize: "14px",
+                fontWeight: "500"
+              }}>
+                将内容拖放到此处...
+              </div>
             </div>
             
             {/* 隐藏的文件输入 */}

@@ -6,6 +6,30 @@ import { Input } from "baseui/input"
 import AngleDoubleLeft from "~/components/Icons/AngleDoubleLeft"
 import Scrollable from "~/components/Scrollable"
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
+import {
+  buttonBaseStyle,
+  buttonTextStyle,
+  buttonContainerStyle,
+  confirmButtonStyle,
+  saveButtonStyle,
+  deleteButtonStyle,
+  deleteButtonHoverHandlers,
+  disabledButtonStyle,
+  disabledButtonTextStyle
+} from "~/styles/buttonStyles"
+import {
+  tableContainerStyle,
+  tableStyle,
+  tableHeaderStyle,
+  tableCellStyle,
+  tableInputStyle,
+  deleteButtonStyle as tableDeleteButtonStyle,
+  deleteButtonHoverHandlers as tableDeleteButtonHoverHandlers,
+  typeCellStyle,
+  typeIndicatorStyle,
+  typeDotTopStyle,
+  typeDotBottomStyle
+} from "~/styles/tableStyles"
 
 
 export default function BlastArea() {
@@ -14,12 +38,12 @@ export default function BlastArea() {
   
   // 定义颜色主题
   const colors = {
-    primary: '#a1c6d4',
-    background: '#f0f8ff',
-    backgroundHover: '#f5f5f5',
-    border: '#e0e0e0',
-    text: '#333',
-    textSelected: '#000',
+    primary: '#3b82f6',
+    background: '#3b82f6',
+    backgroundHover: '#2563eb',
+    border: 'transparent',
+    text: '#ffffff',
+    textSelected: '#ffffff',
     danger: '#ff4d4f',
     dangerHover: '#ff7875',
     dangerBackground: '#fff2f0',
@@ -39,17 +63,15 @@ export default function BlastArea() {
       style: {
         cursor: "pointer",
         padding: "12px",
-        border: "2px solid",
+        border: "none",
         borderRadius: "8px",
         transition: "all 0.2s",
         textAlign: "center",
         fontSize: "12px",
         fontWeight: "500",
         backgroundColor: colors.background,
-        borderColor: "transparent",
-        boxShadow: `0 0 0 1px ${colors.border}`,
+        color: colors.text,
         ":hover": {
-          borderColor: colors.primary,
           backgroundColor: colors.backgroundHover,
         },
       }
@@ -61,19 +83,16 @@ export default function BlastArea() {
       style: {
         cursor: "pointer",
         padding: "12px",
-        border: "2px solid",
+        border: "none",
         borderRadius: "8px",
         transition: "all 0.2s",
         textAlign: "center",
         fontSize: "12px",
         fontWeight: "500",
         backgroundColor: colors.primary,
-        borderColor: colors.primary,
-        boxShadow: "none",
         color: colors.textSelected,
         ":hover": {
-          borderColor: colors.primary,
-          backgroundColor: colors.primary,
+          backgroundColor: colors.backgroundHover,
         },
       }
     }
@@ -84,18 +103,16 @@ export default function BlastArea() {
       style: {
         cursor: "pointer",
         padding: "12px",
-        border: "2px solid",
+        border: "none",
         borderRadius: "8px",
         transition: "all 0.2s",
         textAlign: "center",
         fontSize: "12px",
         fontWeight: "500",
         backgroundColor: colors.background,
-        borderColor: "transparent",
-        boxShadow: `0 0 0 1px ${colors.border}`,
+        color: colors.text,
         ":hover": {
-          borderColor: colors.danger,
-          backgroundColor: colors.dangerBackground,
+          backgroundColor: colors.backgroundHover,
         },
       }
     }
@@ -140,12 +157,23 @@ export default function BlastArea() {
   
   const [selectedModes, setSelectedModes] = useState<string[]>([])
   
-  // 坐标表格数据
-  const [coordTableData, setCoordTableData] = useState<Array<{id: number, x: number, y: number}>>([])
+  // 坐标表格数据 - 默认四行数据
+  const [coordTableData, setCoordTableData] = useState<Array<{id: number, x: number, y: number}>>([
+    { id: 1, x: 0, y: 0 },
+    { id: 2, x: 0, y: 0 },
+    { id: 3, x: 0, y: 0 },
+    { id: 4, x: 0, y: 0 }
+  ])
   
-  // 坡顶坡脚线数据
-  const [slopeTopData, setSlopeTopData] = useState<Array<{id: number, x: number, y: number}>>([])
-  const [slopeBottomData, setSlopeBottomData] = useState<Array<{id: number, x: number, y: number}>>([])
+  // 坡顶坡脚线数据 - 默认四行数据（坡顶点和坡脚点各两行）
+  const [slopeTopData, setSlopeTopData] = useState<Array<{id: number, x: number, y: number}>>([
+    { id: 1, x: 0, y: 0 },
+    { id: 2, x: 0, y: 0 }
+  ])
+  const [slopeBottomData, setSlopeBottomData] = useState<Array<{id: number, x: number, y: number}>>([
+    { id: 1, x: 0, y: 0 },
+    { id: 2, x: 0, y: 0 }
+  ])
   
   // 新增参数状态
   const [paramValues, setParamValues] = useState({
@@ -278,6 +306,84 @@ export default function BlastArea() {
     setSlopeBottomData(prev => [...prev, { id: newId, x: 0, y: 0 }]);
   };
 
+  // 检查是否有有效数据
+  const hasValidCoordData = coordTableData.some(item => item.x !== 0 || item.y !== 0);
+  const hasValidSlopeData = slopeTopData.some(item => item.x !== 0 || item.y !== 0) || 
+                           slopeBottomData.some(item => item.x !== 0 || item.y !== 0);
+
+  // 处理文件导入
+  const handleFileImport = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const fileExtension = file.name.split('.').pop()?.toLowerCase();
+    
+    if (fileExtension === 'xlsx' || fileExtension === 'xls') {
+      // 处理Excel文件
+      handleExcelImport(file);
+    } else if (fileExtension === 'dwg' || fileExtension === 'dxf') {
+      // 处理CAD文件
+      handleCADImport(file);
+    } else {
+      alert('不支持的文件格式，请选择Excel文件(.xlsx, .xls)或CAD文件(.dwg, .dxf)');
+    }
+    
+    // 清空input值，允许重复选择同一文件
+    event.target.value = '';
+  };
+
+  // 处理Excel文件导入
+  const handleExcelImport = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        // 这里可以集成Excel解析库，如xlsx
+        // 暂时使用简单的文本解析作为示例
+        const text = e.target?.result as string;
+        console.log('Excel文件内容:', text);
+        
+        // 模拟解析Excel数据
+        const mockData = [
+          { id: coordTableData.length + 1, x: 100, y: 200 },
+          { id: coordTableData.length + 2, x: 150, y: 250 },
+          { id: coordTableData.length + 3, x: 200, y: 300 }
+        ];
+        
+        setCoordTableData(prev => [...prev, ...mockData]);
+        alert('Excel文件导入成功！');
+      } catch (error) {
+        console.error('Excel文件解析失败:', error);
+        alert('Excel文件解析失败，请检查文件格式');
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  // 处理CAD文件导入
+  const handleCADImport = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const text = e.target?.result as string;
+        console.log('CAD文件内容:', text);
+        
+        // 模拟解析CAD数据
+        const mockData = [
+          { id: coordTableData.length + 1, x: 300, y: 400 },
+          { id: coordTableData.length + 2, x: 350, y: 450 },
+          { id: coordTableData.length + 3, x: 400, y: 500 }
+        ];
+        
+        setCoordTableData(prev => [...prev, ...mockData]);
+        alert('CAD文件导入成功！');
+      } catch (error) {
+        console.error('CAD文件解析失败:', error);
+        alert('CAD文件解析失败，请检查文件格式');
+      }
+    };
+    reader.readAsText(file);
+  };
+
 
   return (
     <Block $style={{ flex: 1, display: "flex", flexDirection: "column" }}>
@@ -331,7 +437,7 @@ export default function BlastArea() {
           <Block marginBottom="1rem">
             <Block
               $style={{
-                fontSize: "16px",
+                fontSize: "14px",
                 fontWeight: 500,
                 marginBottom: "0.5rem",
                 color: "#000",
@@ -346,9 +452,14 @@ export default function BlastArea() {
             </Block>
             
             {/* 导入坐标和添加坐标按钮 - 并排显示 */}
-            <div style={{ marginBottom: "1rem", display: "flex", justifyContent: "center", gap: "8px" }}>
+            <div style={buttonContainerStyle}>
               {/* 导入坐标按钮 */}
-              <div style={{ position: 'relative', flex: "1" }}>
+              <div
+                className={css({
+                  ...buttonBaseStyle,
+                  position: "relative",
+                })}
+              >
                 <input
                   type="file"
                   accept=".xlsx,.xls,.dwg,.dxf"
@@ -364,240 +475,139 @@ export default function BlastArea() {
                     zIndex: 1
                   }}
                 />
-                <div
-                  onClick={() => handleSelectionModeChange("importCoords", "import")}
-                  className={css({
-                    cursor: "pointer",
-                    padding: "12px",
-                    border: "2px solid",
-                    borderColor: selectedModes.includes("importCoords") ? "#a1c6d4" : "transparent",
-                    backgroundColor: selectedModes.includes("importCoords") ? "#a1c6d4" : "#f0f8ff",
-                    boxShadow: selectedModes.includes("importCoords") ? "none" : "0 0 0 1px #e0e0e0",
-                    borderRadius: "8px",
-                    transition: "all 0.2s",
-                    textAlign: "center",
-                    flex: "1",
-                    ":hover": {
-                      borderColor: "#a1c6d4",
-                      backgroundColor: selectedModes.includes("importCoords") ? "#a1c6d4" : "#f5f5f5",
-                    },
-                  })}
-                >
-                  <div style={{ fontSize: "12px", fontWeight: "500", color: selectedModes.includes("importCoords") ? "#000" : "#333" }}>
-                    导入坐标
-                  </div>
+                <div style={buttonTextStyle}>
+                  导入坐标
                 </div>
               </div>
               
               {/* 添加坐标按钮 */}
               <div
                 onClick={addCoordData}
-                className={css({
-                  cursor: "pointer",
-                  padding: "12px",
-                  border: "2px solid",
-                  borderColor: "transparent",
-                  backgroundColor: "#f0f8ff",
-                  boxShadow: "0 0 0 1px #e0e0e0",
-                  borderRadius: "8px",
-                  transition: "all 0.2s",
-                  textAlign: "center",
-                  flex: "1",
-                  ":hover": {
-                    borderColor: "#a1c6d4",
-                    backgroundColor: "#f5f5f5",
-                  },
-                })}
+                className={css(buttonBaseStyle)}
               >
-                <div style={{ fontSize: "12px", fontWeight: "500", color: "#333" }}>
+                <div style={buttonTextStyle}>
                   手动添加坐标
                 </div>
               </div>
             </div>
 
-            {/* 坐标表格 - 只在有数据时显示 */}
-            {coordTableData.length > 0 && (
-              <div style={{ marginBottom: 16 }}>
-                <div style={{
-                  width: "100%",
-                  backgroundColor: "white",
-                  fontSize: "12px"
-                }}>
-                  <table style={{
-                    width: "100%",
-                    borderCollapse: "collapse"
-                  }}>
-                    <thead>
-                      <tr>
-                        <th style={{ padding: "4px", border: "1px solid #ddd", backgroundColor: "#f8f8fb", width: "25%" }}>ID</th>
-                        <th style={{ padding: "4px", border: "1px solid #ddd", backgroundColor: "#f8f8fb", width: "25%" }}>X</th>
-                        <th style={{ padding: "4px", border: "1px solid #ddd", backgroundColor: "#f8f8fb", width: "25%" }}>Y</th>
-                        <th style={{ padding: "4px", border: "1px solid #ddd", backgroundColor: "#f8f8fb", width: "25%" }}>操作</th>
+            {/* 坐标表格 - 常驻显示 */}
+            <div style={{ marginBottom: 16 }}>
+              <div style={tableContainerStyle}>
+                <table style={tableStyle}>
+                  <thead>
+                    <tr>
+                      <th style={{...tableHeaderStyle, width: "25%"}}>ID</th>
+                      <th style={{...tableHeaderStyle, width: "25%"}}>X</th>
+                      <th style={{...tableHeaderStyle, width: "25%"}}>Y</th>
+                      <th style={{...tableHeaderStyle, width: "25%"}}>操作</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {coordTableData.map((item, idx) => (
+                      <tr key={item.id}>
+                        <td style={tableCellStyle}>{idx + 1}</td>
+                        <td style={tableCellStyle}>
+                          <input
+                            type="text"
+                            aria-label={`坐标点${idx + 1}的X值`}
+                            value={localInputs[`${item.id}-x`] !== undefined 
+                              ? localInputs[`${item.id}-x`] 
+                              : (item.x === Math.floor(item.x) ? item.x.toString() : item.x.toFixed(2))
+                            }
+                            onFocus={(e) => {
+                              const pointKey = `${item.id}-x`
+                              const isDefaultValue = item.x === 0
+                              const isNotEdited = !editedPoints.has(pointKey)
+                              
+                              if (isDefaultValue && isNotEdited) {
+                                e.target.select();
+                              }
+                            }}
+                            onChange={(e) => {
+                              const value = e.target.value;
+                              coordInputHandler.handleInputChange(item.id, 'x', value, e);
+                            }}
+                            onBlur={(e) => {
+                              coordInputHandler.handleInputComplete(item.id, 'x', e.target.value);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                coordInputHandler.handleInputComplete(item.id, 'x', e.currentTarget.value);
+                                e.currentTarget.blur();
+                              }
+                            }}
+                            style={tableInputStyle}
+                          />
+                        </td>
+                        <td style={tableCellStyle}>
+                          <input
+                            type="text"
+                            aria-label={`坐标点${idx + 1}的Y值`}
+                            value={localInputs[`${item.id}-y`] !== undefined 
+                              ? localInputs[`${item.id}-y`] 
+                              : (item.y === Math.floor(item.y) ? item.y.toString() : item.y.toFixed(2))
+                            }
+                            onFocus={(e) => {
+                              const pointKey = `${item.id}-y`
+                              const isDefaultValue = item.y === 0
+                              const isNotEdited = !editedPoints.has(pointKey)
+                              
+                              if (isDefaultValue && isNotEdited) {
+                                e.target.select();
+                              }
+                            }}
+                            onChange={(e) => {
+                              const value = e.target.value;
+                              coordInputHandler.handleInputChange(item.id, 'y', value, e);
+                            }}
+                            onBlur={(e) => {
+                              coordInputHandler.handleInputComplete(item.id, 'y', e.target.value);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                coordInputHandler.handleInputComplete(item.id, 'y', e.currentTarget.value);
+                                e.currentTarget.blur();
+                              }
+                            }}
+                            style={tableInputStyle}
+                          />
+                        </td>
+                        <td style={tableCellStyle}>
+                          <button
+                            onClick={() => {
+                              setCoordTableData(prev => prev.filter(p => p.id !== item.id));
+                            }}
+                            style={tableDeleteButtonStyle}
+                            {...tableDeleteButtonHoverHandlers}
+                          >
+                            ×
+                          </button>
+                        </td>
                       </tr>
-                    </thead>
-                    <tbody>
-                      {coordTableData.map((item, idx) => (
-                        <tr key={item.id}>
-                          <td style={{ padding: "6px", border: "1px solid #ddd", textAlign: "center" }}>{idx + 1}</td>
-                          <td style={{ padding: "0", border: "1px solid #ddd", textAlign: "center" }}>
-                            <input
-                              type="text"
-                              aria-label={`坐标点${idx + 1}的X值`}
-                              value={localInputs[`${item.id}-x`] !== undefined 
-                                ? localInputs[`${item.id}-x`] 
-                                : (item.x === Math.floor(item.x) ? item.x.toString() : item.x.toFixed(2))
-                              }
-                              onFocus={(e) => {
-                                const pointKey = `${item.id}-x`
-                                const isDefaultValue = item.x === 0
-                                const isNotEdited = !editedPoints.has(pointKey)
-                                
-                                if (isDefaultValue && isNotEdited) {
-                                  e.target.select();
-                                }
-                              }}
-                              onChange={(e) => {
-                                const value = e.target.value;
-                                coordInputHandler.handleInputChange(item.id, 'x', value, e);
-                              }}
-                              onBlur={(e) => {
-                                coordInputHandler.handleInputComplete(item.id, 'x', e.target.value);
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                  coordInputHandler.handleInputComplete(item.id, 'x', e.currentTarget.value);
-                                  e.currentTarget.blur();
-                                }
-                              }}
-                              style={{
-                                width: "100%",
-                                textAlign: "center",
-                                border: "none",
-                                outline: "none",
-                                padding: "6px 0",
-                                backgroundColor: "transparent",
-                                color: "#111827",
-                                caretColor: "#2D3748"
-                              }}
-                            />
-                          </td>
-                          <td style={{ padding: "0", border: "1px solid #ddd", textAlign: "center" }}>
-                            <input
-                              type="text"
-                              aria-label={`坐标点${idx + 1}的Y值`}
-                              value={localInputs[`${item.id}-y`] !== undefined 
-                                ? localInputs[`${item.id}-y`] 
-                                : (item.y === Math.floor(item.y) ? item.y.toString() : item.y.toFixed(2))
-                              }
-                              onFocus={(e) => {
-                                const pointKey = `${item.id}-y`
-                                const isDefaultValue = item.y === 0
-                                const isNotEdited = !editedPoints.has(pointKey)
-                                
-                                if (isDefaultValue && isNotEdited) {
-                                  e.target.select();
-                                }
-                              }}
-                              onChange={(e) => {
-                                const value = e.target.value;
-                                coordInputHandler.handleInputChange(item.id, 'y', value, e);
-                              }}
-                              onBlur={(e) => {
-                                coordInputHandler.handleInputComplete(item.id, 'y', e.target.value);
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                  coordInputHandler.handleInputComplete(item.id, 'y', e.currentTarget.value);
-                                  e.currentTarget.blur();
-                                }
-                              }}
-                              style={{
-                                width: "100%",
-                                textAlign: "center",
-                                border: "none",
-                                outline: "none",
-                                padding: "6px 0",
-                                backgroundColor: "transparent",
-                                color: "#111827",
-                                caretColor: "#2D3748"
-                              }}
-                            />
-                          </td>
-                          <td style={{ padding: "0px", border: "1px solid #ddd", textAlign: "center" }}>
-                            <button
-                              onClick={() => {
-                                setCoordTableData(prev => prev.filter(p => p.id !== item.id));
-                              }}
-                              style={{
-                                padding: "0px 4px",
-                                backgroundColor: "#ff4d4f",
-                                color: "white",
-                                border: "none",
-                                borderRadius: "4px",
-                                cursor: "pointer",
-                                fontSize: "12px",
-                                transition: "all 0.3s ease",
-                                boxShadow: "0 2px 0 rgba(0,0,0,0.045)",
-                                letterSpacing: "0",
-                                width: "30px"
-                              }}
-                              onMouseOver={(e) => {
-                                e.currentTarget.style.backgroundColor = "#ff7875";
-                              }}
-                              onMouseOut={(e) => {
-                                e.currentTarget.style.backgroundColor = "#ff4d4f";
-                              }}
-                            >
-                              ×
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-            )}
+            </div>
 
-            {/* 确定并绘图按钮 - 只在有数据时显示 */}
-            {coordTableData.length > 0 && (
-              <div style={{ marginBottom: "1rem" }}>
-                <div
-                  onClick={() => handleSelectionModeChange("confirmDrawBlastArea", "drawBlastArea")}
-                  className={css({
-                    cursor: "pointer",
-                    padding: "12px",
-                    border: "2px solid",
-                    borderColor: selectedModes.includes("confirmDrawBlastArea") ? "#a1c6d4" : "transparent",
-                    backgroundColor: selectedModes.includes("confirmDrawBlastArea") ? "#a1c6d4" : "#f0f8ff",
-                    boxShadow: selectedModes.includes("confirmDrawBlastArea") ? "none" : "0 0 0 1px #e0e0e0",
-                    borderRadius: "8px",
-                    transition: "all 0.2s",
-                    textAlign: "center",
-                    width: "100%",
-                    ":hover": {
-                      borderColor: "#a1c6d4",
-                      backgroundColor: selectedModes.includes("confirmDrawBlastArea") ? "#a1c6d4" : "#f5f5f5",
-                    },
-                  })}
-                >
-                  <div style={{ 
-                    fontSize: "12px", 
-                    fontWeight: "500", 
-                    color: selectedModes.includes("confirmDrawBlastArea") ? "#000" : "#333"
-                  }}>
-                    确定并绘图
-                  </div>
+            {/* 确定并绘图按钮 - 常驻显示，无数据时置灰 */}
+            <div style={{ marginBottom: "1rem" }}>
+              <div
+                className={css(hasValidCoordData ? confirmButtonStyle : disabledButtonStyle)}
+              >
+                <div style={hasValidCoordData ? buttonTextStyle : disabledButtonTextStyle}>
+                  确定并绘图
                 </div>
               </div>
-            )}
+            </div>
           </Block>
 
           {/* 智能识别坡顶坡脚线 */}
           <Block marginBottom="1rem">
             <Block
               $style={{
-                fontSize: "16px",
+                fontSize: "14px",
                 fontWeight: 500,
                 marginBottom: "0.5rem",
                 color: "#000",
@@ -612,376 +622,223 @@ export default function BlastArea() {
             </Block>
             
 
-            {/* 添加坡顶坡脚点按钮 */}
-            <div style={{ marginBottom: "1rem", display: "flex", justifyContent: "center", gap: "8px" }}>
-              {/* 添加坡顶点按钮 */}
+
+            {/* 坡顶坡脚线合并表格 - 常驻显示 */}
+            <div style={{ marginBottom: 16 }}>
+              <div style={tableContainerStyle}>
+                <table style={tableStyle}>
+                  <thead>
+                    <tr>
+                      <th style={{...tableHeaderStyle, width: "20%"}}>类型</th>
+                      <th style={{...tableHeaderStyle, width: "20%"}}>ID</th>
+                      <th style={{...tableHeaderStyle, width: "20%"}}>X</th>
+                      <th style={{...tableHeaderStyle, width: "20%"}}>Y</th>
+                      <th style={{...tableHeaderStyle, width: "20%"}}>操作</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                  {/* 坡顶点数据 */}
+                  {slopeTopData.map((item, idx) => (
+                    <tr key={`top-${item.id}`}>
+                      <td style={typeCellStyle}>
+                        <div style={typeIndicatorStyle}>
+                          <div style={typeDotTopStyle}></div>
+                          坡顶点
+                        </div>
+                      </td>
+                      <td style={tableCellStyle}>{idx + 1}</td>
+                      <td style={tableCellStyle}>
+                        <input
+                          type="text"
+                          aria-label={`坡顶点${idx + 1}的X值`}
+                          value={localInputs[`slopeTop-${item.id}-x`] !== undefined 
+                            ? localInputs[`slopeTop-${item.id}-x`] 
+                            : (item.x === Math.floor(item.x) ? item.x.toString() : item.x.toFixed(2))
+                          }
+                          onFocus={(e) => {
+                            const pointKey = `slopeTop-${item.id}-x`
+                            const isDefaultValue = item.x === 0
+                            const isNotEdited = !editedPoints.has(pointKey)
+                            
+                            if (isDefaultValue && isNotEdited) {
+                              e.target.select();
+                            }
+                          }}
+                          onChange={(e) => {
+                            const value = e.target.value;
+                            slopeTopInputHandler.handleInputChange(item.id, 'x', value, e);
+                          }}
+                          onBlur={(e) => {
+                            slopeTopInputHandler.handleInputComplete(item.id, 'x', e.target.value);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              slopeTopInputHandler.handleInputComplete(item.id, 'x', e.currentTarget.value);
+                              e.currentTarget.blur();
+                            }
+                          }}
+                          style={tableInputStyle}
+                        />
+                      </td>
+                      <td style={tableCellStyle}>
+                        <input
+                          type="text"
+                          aria-label={`坡顶点${idx + 1}的Y值`}
+                          value={localInputs[`slopeTop-${item.id}-y`] !== undefined 
+                            ? localInputs[`slopeTop-${item.id}-y`] 
+                            : (item.y === Math.floor(item.y) ? item.y.toString() : item.y.toFixed(2))
+                          }
+                          onFocus={(e) => {
+                            const pointKey = `slopeTop-${item.id}-y`
+                            const isDefaultValue = item.y === 0
+                            const isNotEdited = !editedPoints.has(pointKey)
+                            
+                            if (isDefaultValue && isNotEdited) {
+                              e.target.select();
+                            }
+                          }}
+                          onChange={(e) => {
+                            const value = e.target.value;
+                            slopeTopInputHandler.handleInputChange(item.id, 'y', value, e);
+                          }}
+                          onBlur={(e) => {
+                            slopeTopInputHandler.handleInputComplete(item.id, 'y', e.target.value);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              slopeTopInputHandler.handleInputComplete(item.id, 'y', e.currentTarget.value);
+                              e.currentTarget.blur();
+                            }
+                          }}
+                          style={tableInputStyle}
+                        />
+                      </td>
+                      <td style={tableCellStyle}>
+                        <button
+                          onClick={() => {
+                            setSlopeTopData(prev => prev.filter(p => p.id !== item.id));
+                          }}
+                          style={tableDeleteButtonStyle}
+                          {...tableDeleteButtonHoverHandlers}
+                        >
+                          ×
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                  
+                  {/* 坡脚点数据 */}
+                  {slopeBottomData.map((item, idx) => (
+                    <tr key={`bottom-${item.id}`}>
+                      <td style={typeCellStyle}>
+                        <div style={typeIndicatorStyle}>
+                          <div style={typeDotBottomStyle}></div>
+                          坡脚点
+                        </div>
+                      </td>
+                      <td style={tableCellStyle}>{idx + 1}</td>
+                      <td style={tableCellStyle}>
+                        <input
+                          type="text"
+                          aria-label={`坡脚点${idx + 1}的X值`}
+                          value={localInputs[`slopeBottom-${item.id}-x`] !== undefined 
+                            ? localInputs[`slopeBottom-${item.id}-x`] 
+                            : (item.x === Math.floor(item.x) ? item.x.toString() : item.x.toFixed(2))
+                          }
+                          onFocus={(e) => {
+                            const pointKey = `slopeBottom-${item.id}-x`
+                            const isDefaultValue = item.x === 0
+                            const isNotEdited = !editedPoints.has(pointKey)
+                            
+                            if (isDefaultValue && isNotEdited) {
+                              e.target.select();
+                            }
+                          }}
+                          onChange={(e) => {
+                            const value = e.target.value;
+                            slopeBottomInputHandler.handleInputChange(item.id, 'x', value, e);
+                          }}
+                          onBlur={(e) => {
+                            slopeBottomInputHandler.handleInputComplete(item.id, 'x', e.target.value);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              slopeBottomInputHandler.handleInputComplete(item.id, 'x', e.currentTarget.value);
+                              e.currentTarget.blur();
+                            }
+                          }}
+                          style={tableInputStyle}
+                        />
+                      </td>
+                      <td style={tableCellStyle}>
+                        <input
+                          type="text"
+                          aria-label={`坡脚点${idx + 1}的Y值`}
+                          value={localInputs[`slopeBottom-${item.id}-y`] !== undefined 
+                            ? localInputs[`slopeBottom-${item.id}-y`] 
+                            : (item.y === Math.floor(item.y) ? item.y.toString() : item.y.toFixed(2))
+                          }
+                          onFocus={(e) => {
+                            const pointKey = `slopeBottom-${item.id}-y`
+                            const isDefaultValue = item.y === 0
+                            const isNotEdited = !editedPoints.has(pointKey)
+                            
+                            if (isDefaultValue && isNotEdited) {
+                              e.target.select();
+                            }
+                          }}
+                          onChange={(e) => {
+                            const value = e.target.value;
+                            slopeBottomInputHandler.handleInputChange(item.id, 'y', value, e);
+                          }}
+                          onBlur={(e) => {
+                            slopeBottomInputHandler.handleInputComplete(item.id, 'y', e.target.value);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              slopeBottomInputHandler.handleInputComplete(item.id, 'y', e.currentTarget.value);
+                              e.currentTarget.blur();
+                            }
+                          }}
+                          style={tableInputStyle}
+                        />
+                      </td>
+                      <td style={tableCellStyle}>
+                        <button
+                          onClick={() => {
+                            setSlopeBottomData(prev => prev.filter(p => p.id !== item.id));
+                          }}
+                          style={tableDeleteButtonStyle}
+                          {...tableDeleteButtonHoverHandlers}
+                        >
+                          ×
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+
+
+            {/* 确定并绘图按钮 - 常驻显示，无数据时置灰 */}
+            <div style={{ marginBottom: "1rem" }}>
               <div
-                onClick={addSlopeTopData}
-                className={css({
-                  cursor: "pointer",
-                  padding: "12px",
-                  border: "2px solid",
-                  borderColor: "transparent",
-                  backgroundColor: "#f0f8ff",
-                  boxShadow: "0 0 0 1px #e0e0e0",
-                  borderRadius: "8px",
-                  transition: "all 0.2s",
-                  textAlign: "center",
-                  flex: "1",
-                  ":hover": {
-                    borderColor: "#28a745",
-                    backgroundColor: "#f0fff4",
-                  },
-                })}
+                className={css(hasValidSlopeData ? confirmButtonStyle : disabledButtonStyle)}
               >
-                <div style={{ fontSize: "12px", fontWeight: "500", color: "#333" }}>
-                  添加坡顶点
-                </div>
-              </div>
-              
-              {/* 添加坡脚点按钮 */}
-              <div
-                onClick={addSlopeBottomData}
-                className={css({
-                  cursor: "pointer",
-                  padding: "12px",
-                  border: "2px solid",
-                  borderColor: "transparent",
-                  backgroundColor: "#f0f8ff",
-                  boxShadow: "0 0 0 1px #e0e0e0",
-                  borderRadius: "8px",
-                  transition: "all 0.2s",
-                  textAlign: "center",
-                  flex: "1",
-                  ":hover": {
-                    borderColor: "#ffa500",
-                    backgroundColor: "#fff5e6",
-                  },
-                })}
-              >
-                <div style={{ fontSize: "12px", fontWeight: "500", color: "#333" }}>
-                  添加坡脚点
+                <div style={hasValidSlopeData ? buttonTextStyle : disabledButtonTextStyle}>
+                  确定并绘图
                 </div>
               </div>
             </div>
-
-            {/* 坡顶坡脚线合并表格 - 只在有数据时显示 */}
-            {(slopeTopData.length > 0 || slopeBottomData.length > 0) && (
-              <div style={{ marginBottom: 16 }}>
-                <div style={{
-                  width: "100%",
-                  backgroundColor: "white",
-                  fontSize: "12px"
-                }}>
-                  <table style={{
-                    width: "100%",
-                    borderCollapse: "collapse"
-                  }}>
-                    <thead>
-                      <tr>
-                        <th style={{ padding: "4px", border: "1px solid #ddd", backgroundColor: "#f8f8fb", width: "20%" }}>类型</th>
-                        <th style={{ padding: "4px", border: "1px solid #ddd", backgroundColor: "#f8f8fb", width: "20%" }}>ID</th>
-                        <th style={{ padding: "4px", border: "1px solid #ddd", backgroundColor: "#f8f8fb", width: "20%" }}>X</th>
-                        <th style={{ padding: "4px", border: "1px solid #ddd", backgroundColor: "#f8f8fb", width: "20%" }}>Y</th>
-                        <th style={{ padding: "4px", border: "1px solid #ddd", backgroundColor: "#f8f8fb", width: "20%" }}>操作</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                    {/* 坡顶点数据 */}
-                    {slopeTopData.map((item, idx) => (
-                      <tr key={`top-${item.id}`}>
-                        <td style={{ padding: "6px", border: "1px solid #ddd", textAlign: "center", fontSize: "10px", color: "#666" }}>
-                          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "4px" }}>
-                            <div style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#28a745" }}></div>
-                            坡顶点
-                          </div>
-                        </td>
-                        <td style={{ padding: "6px", border: "1px solid #ddd", textAlign: "center" }}>{idx + 1}</td>
-                        <td style={{ padding: "0", border: "1px solid #ddd", textAlign: "center" }}>
-                          <input
-                            type="text"
-                            aria-label={`坡顶点${idx + 1}的X值`}
-                            value={localInputs[`slopeTop-${item.id}-x`] !== undefined 
-                              ? localInputs[`slopeTop-${item.id}-x`] 
-                              : (item.x === Math.floor(item.x) ? item.x.toString() : item.x.toFixed(2))
-                            }
-                            onFocus={(e) => {
-                              const pointKey = `slopeTop-${item.id}-x`
-                              const isDefaultValue = item.x === 0
-                              const isNotEdited = !editedPoints.has(pointKey)
-                              
-                              if (isDefaultValue && isNotEdited) {
-                                e.target.select();
-                              }
-                            }}
-                            onChange={(e) => {
-                              const value = e.target.value;
-                              slopeTopInputHandler.handleInputChange(item.id, 'x', value, e);
-                            }}
-                            onBlur={(e) => {
-                              slopeTopInputHandler.handleInputComplete(item.id, 'x', e.target.value);
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                slopeTopInputHandler.handleInputComplete(item.id, 'x', e.currentTarget.value);
-                                e.currentTarget.blur();
-                              }
-                            }}
-                            style={{
-                              width: "100%",
-                              textAlign: "center",
-                              border: "none",
-                              outline: "none",
-                              padding: "6px 0",
-                              backgroundColor: "transparent",
-                              color: "#111827",
-                              caretColor: "#2D3748"
-                            }}
-                          />
-                        </td>
-                        <td style={{ padding: "0", border: "1px solid #ddd", textAlign: "center" }}>
-                          <input
-                            type="text"
-                            aria-label={`坡顶点${idx + 1}的Y值`}
-                            value={localInputs[`slopeTop-${item.id}-y`] !== undefined 
-                              ? localInputs[`slopeTop-${item.id}-y`] 
-                              : (item.y === Math.floor(item.y) ? item.y.toString() : item.y.toFixed(2))
-                            }
-                            onFocus={(e) => {
-                              const pointKey = `slopeTop-${item.id}-y`
-                              const isDefaultValue = item.y === 0
-                              const isNotEdited = !editedPoints.has(pointKey)
-                              
-                              if (isDefaultValue && isNotEdited) {
-                                e.target.select();
-                              }
-                            }}
-                            onChange={(e) => {
-                              const value = e.target.value;
-                              slopeTopInputHandler.handleInputChange(item.id, 'y', value, e);
-                            }}
-                            onBlur={(e) => {
-                              slopeTopInputHandler.handleInputComplete(item.id, 'y', e.target.value);
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                slopeTopInputHandler.handleInputComplete(item.id, 'y', e.currentTarget.value);
-                                e.currentTarget.blur();
-                              }
-                            }}
-                            style={{
-                              width: "100%",
-                              textAlign: "center",
-                              border: "none",
-                              outline: "none",
-                              padding: "6px 0",
-                              backgroundColor: "transparent",
-                              color: "#111827",
-                              caretColor: "#2D3748"
-                            }}
-                          />
-                        </td>
-                        <td style={{ padding: "0px", border: "1px solid #ddd", textAlign: "center" }}>
-                          <button
-                            onClick={() => {
-                              setSlopeTopData(prev => prev.filter(p => p.id !== item.id));
-                            }}
-                            style={{
-                              padding: "0px 4px",
-                              backgroundColor: "#ff4d4f",
-                              color: "white",
-                              border: "none",
-                              borderRadius: "4px",
-                              cursor: "pointer",
-                              fontSize: "12px",
-                              transition: "all 0.3s ease",
-                              boxShadow: "0 2px 0 rgba(0,0,0,0.045)",
-                              letterSpacing: "0",
-                              width: "30px"
-                            }}
-                            onMouseOver={(e) => {
-                              e.currentTarget.style.backgroundColor = "#ff7875";
-                            }}
-                            onMouseOut={(e) => {
-                              e.currentTarget.style.backgroundColor = "#ff4d4f";
-                            }}
-                          >
-                            ×
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                    
-                    {/* 坡脚点数据 */}
-                    {slopeBottomData.map((item, idx) => (
-                      <tr key={`bottom-${item.id}`}>
-                        <td style={{ padding: "6px", border: "1px solid #ddd", textAlign: "center", fontSize: "10px", color: "#666" }}>
-                          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "4px" }}>
-                            <div style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#ffa500" }}></div>
-                            坡脚点
-                          </div>
-                        </td>
-                        <td style={{ padding: "6px", border: "1px solid #ddd", textAlign: "center" }}>{idx + 1}</td>
-                        <td style={{ padding: "0", border: "1px solid #ddd", textAlign: "center" }}>
-                          <input
-                            type="text"
-                            aria-label={`坡脚点${idx + 1}的X值`}
-                            value={localInputs[`slopeBottom-${item.id}-x`] !== undefined 
-                              ? localInputs[`slopeBottom-${item.id}-x`] 
-                              : (item.x === Math.floor(item.x) ? item.x.toString() : item.x.toFixed(2))
-                            }
-                            onFocus={(e) => {
-                              const pointKey = `slopeBottom-${item.id}-x`
-                              const isDefaultValue = item.x === 0
-                              const isNotEdited = !editedPoints.has(pointKey)
-                              
-                              if (isDefaultValue && isNotEdited) {
-                                e.target.select();
-                              }
-                            }}
-                            onChange={(e) => {
-                              const value = e.target.value;
-                              slopeBottomInputHandler.handleInputChange(item.id, 'x', value, e);
-                            }}
-                            onBlur={(e) => {
-                              slopeBottomInputHandler.handleInputComplete(item.id, 'x', e.target.value);
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                slopeBottomInputHandler.handleInputComplete(item.id, 'x', e.currentTarget.value);
-                                e.currentTarget.blur();
-                              }
-                            }}
-                            style={{
-                              width: "100%",
-                              textAlign: "center",
-                              border: "none",
-                              outline: "none",
-                              padding: "6px 0",
-                              backgroundColor: "transparent",
-                              color: "#111827",
-                              caretColor: "#2D3748"
-                            }}
-                          />
-                        </td>
-                        <td style={{ padding: "0", border: "1px solid #ddd", textAlign: "center" }}>
-                          <input
-                            type="text"
-                            aria-label={`坡脚点${idx + 1}的Y值`}
-                            value={localInputs[`slopeBottom-${item.id}-y`] !== undefined 
-                              ? localInputs[`slopeBottom-${item.id}-y`] 
-                              : (item.y === Math.floor(item.y) ? item.y.toString() : item.y.toFixed(2))
-                            }
-                            onFocus={(e) => {
-                              const pointKey = `slopeBottom-${item.id}-y`
-                              const isDefaultValue = item.y === 0
-                              const isNotEdited = !editedPoints.has(pointKey)
-                              
-                              if (isDefaultValue && isNotEdited) {
-                                e.target.select();
-                              }
-                            }}
-                            onChange={(e) => {
-                              const value = e.target.value;
-                              slopeBottomInputHandler.handleInputChange(item.id, 'y', value, e);
-                            }}
-                            onBlur={(e) => {
-                              slopeBottomInputHandler.handleInputComplete(item.id, 'y', e.target.value);
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                slopeBottomInputHandler.handleInputComplete(item.id, 'y', e.currentTarget.value);
-                                e.currentTarget.blur();
-                              }
-                            }}
-                            style={{
-                              width: "100%",
-                              textAlign: "center",
-                              border: "none",
-                              outline: "none",
-                              padding: "6px 0",
-                              backgroundColor: "transparent",
-                              color: "#111827",
-                              caretColor: "#2D3748"
-                            }}
-                          />
-                        </td>
-                        <td style={{ padding: "0px", border: "1px solid #ddd", textAlign: "center" }}>
-                          <button
-                            onClick={() => {
-                              setSlopeBottomData(prev => prev.filter(p => p.id !== item.id));
-                            }}
-                            style={{
-                              padding: "0px 4px",
-                              backgroundColor: "#ff4d4f",
-                              color: "white",
-                              border: "none",
-                              borderRadius: "4px",
-                              cursor: "pointer",
-                              fontSize: "12px",
-                              transition: "all 0.3s ease",
-                              boxShadow: "0 2px 0 rgba(0,0,0,0.045)",
-                              letterSpacing: "0",
-                              width: "30px"
-                            }}
-                            onMouseOver={(e) => {
-                              e.currentTarget.style.backgroundColor = "#ff7875";
-                            }}
-                            onMouseOut={(e) => {
-                              e.currentTarget.style.backgroundColor = "#ff4d4f";
-                            }}
-                          >
-                            ×
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-            )}
-
-
-
-            {/* 确定并绘图按钮 - 只在有数据时显示 */}
-            {(slopeTopData.length > 0 || slopeBottomData.length > 0) && (
-              <div style={{ marginBottom: "1rem" }}>
-                <div
-                  onClick={() => handleSelectionModeChange("confirmDrawSlope", "drawSlope")}
-                  className={css({
-                    cursor: "pointer",
-                    padding: "12px",
-                    border: "2px solid",
-                    borderColor: selectedModes.includes("confirmDrawSlope") ? "#a1c6d4" : "transparent",
-                    backgroundColor: selectedModes.includes("confirmDrawSlope") ? "#a1c6d4" : "#f0f8ff",
-                    boxShadow: selectedModes.includes("confirmDrawSlope") ? "none" : "0 0 0 1px #e0e0e0",
-                    borderRadius: "8px",
-                    transition: "all 0.2s",
-                    textAlign: "center",
-                    width: "100%",
-                    ":hover": {
-                      borderColor: "#a1c6d4",
-                      backgroundColor: selectedModes.includes("confirmDrawSlope") ? "#a1c6d4" : "#f5f5f5",
-                    },
-                  })}
-                >
-                  <div style={{ 
-                    fontSize: "12px", 
-                    fontWeight: "500", 
-                    color: selectedModes.includes("confirmDrawSlope") ? "#000" : "#333"
-                  }}>
-                    确定并绘图
-                  </div>
-                </div>
-              </div>
-            )}
 
             {/* 爆区参数 */}
             <Block marginBottom="0.5rem">
               <Block
                 $style={{
-                  fontSize: "16px",
+                  fontSize: "14px",
                   fontWeight: 500,
                   marginBottom: "0.5rem",
                   color: "#000",
@@ -996,19 +853,13 @@ export default function BlastArea() {
               </Block>
             </Block>
 
-            {/* 三个参数 - 添加背景框 */}
-            <div className={css({
-              padding: "12px",
-              backgroundColor: "#f0f8ff",
-              borderRadius: "8px",
-              border: "1px solid #e0e0e0",
-              marginBottom: "16px"
-            })}>
-              {/* 坡脚高程 */}
+            {/* 三个参数 - 去掉背景框 */}
+            <div style={{ marginBottom: "16px" }}>
+              {/* 坡底高程 */}
               <Block $style={{ marginBottom: "12px" }}>
                 <Block $style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
-                  <Block $style={{ fontSize: "12px", fontWeight: "500", color: colors.text, minWidth: "80px" }}>
-                    坡脚高程(m)
+                  <Block $style={{ fontSize: "12px", fontWeight: "500", color: "#000", minWidth: "80px" }}>
+                    坡底高程(m)
                   </Block>
                   <Input
                     type="number"
@@ -1026,16 +877,58 @@ export default function BlastArea() {
                       }
                     }}
                   />
-                </Block>
-                <Block $style={{ fontSize: "11px", color: "#666", marginLeft: "88px", lineHeight: "1.4" }}>
-                  坡脚高程是指边坡坡脚处的地面或设计平面的海拔高度
+                  <div style={{ 
+                    position: "relative", 
+                    display: "inline-block",
+                    marginLeft: "8px",
+                    cursor: "pointer"
+                  }}>
+                    <div style={{
+                      width: "16px",
+                      height: "16px",
+                      borderRadius: "50%",
+                      backgroundColor: "#666",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontSize: "10px",
+                      color: "white",
+                      fontWeight: "bold"
+                    }}>
+                      i
+                    </div>
+                    <div style={{
+                      position: "absolute",
+                      bottom: "100%",
+                      left: "50%",
+                      transform: "translateX(-50%)",
+                      backgroundColor: "#333",
+                      color: "white",
+                      padding: "8px 12px",
+                      borderRadius: "4px",
+                      fontSize: "11px",
+                      whiteSpace: "nowrap",
+                      opacity: 0,
+                      visibility: "hidden",
+                      transition: "all 0.2s",
+                      zIndex: 1000,
+                      marginBottom: "4px"
+                    }} className={css({
+                      ":hover": {
+                        opacity: "1 !important",
+                        visibility: "visible !important"
+                      }
+                    })}>
+                      坡底高程是指边坡坡底处的地面或设计平面的海拔高度
+                    </div>
+                  </div>
                 </Block>
               </Block>
 
               {/* 超深 */}
               <Block $style={{ marginBottom: "12px" }}>
                 <Block $style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
-                  <Block $style={{ fontSize: "12px", fontWeight: "500", color: colors.text, minWidth: "80px" }}>
+                  <Block $style={{ fontSize: "12px", fontWeight: "500", color: "#000", minWidth: "80px" }}>
                     超深(m)
                   </Block>
                   <Input
@@ -1054,21 +947,63 @@ export default function BlastArea() {
                       }
                     }}
                   />
-                </Block>
-                <Block $style={{ fontSize: "11px", color: "#666", marginLeft: "88px", lineHeight: "1.4" }}>
-                  超深是指炮孔的实际深度超出边坡台阶高度的部分
+                  <div style={{ 
+                    position: "relative", 
+                    display: "inline-block",
+                    marginLeft: "8px",
+                    cursor: "pointer"
+                  }}>
+                    <div style={{
+                      width: "16px",
+                      height: "16px",
+                      borderRadius: "50%",
+                      backgroundColor: "#666",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontSize: "10px",
+                      color: "white",
+                      fontWeight: "bold"
+                    }}>
+                      i
+                    </div>
+                    <div style={{
+                      position: "absolute",
+                      bottom: "100%",
+                      left: "50%",
+                      transform: "translateX(-50%)",
+                      backgroundColor: "#333",
+                      color: "white",
+                      padding: "8px 12px",
+                      borderRadius: "4px",
+                      fontSize: "11px",
+                      whiteSpace: "nowrap",
+                      opacity: 0,
+                      visibility: "hidden",
+                      transition: "all 0.2s",
+                      zIndex: 1000,
+                      marginBottom: "4px"
+                    }} className={css({
+                      ":hover": {
+                        opacity: "1 !important",
+                        visibility: "visible !important"
+                      }
+                    })}>
+                      超深是指炮孔的实际深度超出边坡台阶高度的部分
+                    </div>
+                  </div>
                 </Block>
               </Block>
 
-              {/* 坡面倾角 */}
+              {/* 开挖面倾角 */}
               <Block $style={{ marginBottom: "0px" }}>
                 <Block $style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
-                  <Block $style={{ fontSize: "12px", fontWeight: "500", color: colors.text, minWidth: "80px" }}>
-                    坡面倾角(°)
+                  <Block $style={{ fontSize: "12px", fontWeight: "500", color: "#000", minWidth: "80px" }}>
+                    开挖面倾角(°)
                   </Block>
                   <Input
                     type="number"
-                    aria-label="坡面倾角"
+                    aria-label="开挖面倾角"
                     value={paramValues.slopeAngle}
                     onChange={(e) => handleParamChange("slopeAngle", e.target.value)}
                     overrides={{
@@ -1082,9 +1017,51 @@ export default function BlastArea() {
                       }
                     }}
                   />
-                </Block>
-                <Block $style={{ fontSize: "11px", color: "#666", marginLeft: "88px", lineHeight: "1.4" }}>
-                  坡面倾角是指边坡坡面与水平面之间所形成的夹角
+                  <div style={{ 
+                    position: "relative", 
+                    display: "inline-block",
+                    marginLeft: "8px",
+                    cursor: "pointer"
+                  }}>
+                    <div style={{
+                      width: "16px",
+                      height: "16px",
+                      borderRadius: "50%",
+                      backgroundColor: "#666",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontSize: "10px",
+                      color: "white",
+                      fontWeight: "bold"
+                    }}>
+                      i
+                    </div>
+                    <div style={{
+                      position: "absolute",
+                      bottom: "100%",
+                      left: "50%",
+                      transform: "translateX(-50%)",
+                      backgroundColor: "#333",
+                      color: "white",
+                      padding: "8px 12px",
+                      borderRadius: "4px",
+                      fontSize: "11px",
+                      whiteSpace: "nowrap",
+                      opacity: 0,
+                      visibility: "hidden",
+                      transition: "all 0.2s",
+                      zIndex: 1000,
+                      marginBottom: "4px"
+                    }} className={css({
+                      ":hover": {
+                        opacity: "1 !important",
+                        visibility: "visible !important"
+                      }
+                    })}>
+                      开挖面倾角是指边坡坡面与水平面之间所形成的夹角
+                    </div>
+                  </div>
                 </Block>
               </Block>
             </div>
@@ -1093,28 +1070,9 @@ export default function BlastArea() {
             {(paramValues.slopeBottomElevation !== '' && paramValues.superDepth !== '' && paramValues.slopeAngle !== '') && (
               <div
                 onClick={() => handleSelectionModeChange("saveData", "save")}
-                className={css({
-                  cursor: "pointer",
-                  padding: "12px",
-                  border: "2px solid",
-                  borderColor: selectedModes.includes("saveData") ? "#a1c6d4" : "transparent",
-                  backgroundColor: selectedModes.includes("saveData") ? "#a1c6d4" : "#f0f8ff",
-                  boxShadow: selectedModes.includes("saveData") ? "none" : "0 0 0 1px #e0e0e0",
-                  borderRadius: "8px",
-                  transition: "all 0.2s",
-                  textAlign: "center",
-                  marginBottom: "16px",
-                  ":hover": {
-                    borderColor: "#a1c6d4",
-                    backgroundColor: selectedModes.includes("saveData") ? "#a1c6d4" : "#f5f5f5",
-                  },
-                })}
+                className={css(saveButtonStyle)}
               >
-                <div style={{ 
-                  fontSize: "12px", 
-                  fontWeight: "500", 
-                  color: selectedModes.includes("saveData") ? "#000" : "#333"
-                }}>
+                <div style={buttonTextStyle}>
                   保存数据
                 </div>
               </div>

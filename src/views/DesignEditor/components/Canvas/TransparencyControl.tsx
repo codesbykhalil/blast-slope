@@ -20,7 +20,7 @@ export default function TransparencyControl() {
     <div className={css({
       position: 'fixed',
       top: 'calc(50% + 90px)', // 下移90px (原来40px + 50px)
-      right: '20px',
+      right: '10px',
       transform: 'translateY(-50%)',
       width: '100px',
       backgroundColor: '#ffffff',
@@ -53,7 +53,7 @@ export default function TransparencyControl() {
         padding: "4px",
         borderRadius: "6px"
       })}>
-        {Math.round(modelOpacity[0] * 100)}%
+        {Math.round((1 - modelOpacity[0]) * 100)}%
       </div>
       
       {/* 竖直滑块控制区域 */}
@@ -78,19 +78,20 @@ export default function TransparencyControl() {
             position: "relative",
             width: "8px",
             height: "160px",
-            backgroundColor: "#e0e0e0",
+            backgroundColor: "#a1c6d4", // 底轨改为蓝色
             borderRadius: "4px",
             cursor: "pointer"
           })}>
-            {/* 滑块轨道背景 */}
+            {/* 手柄以上部分用灰色覆盖（值越大，灰色越多）*/}
             <div className={css({
               position: "absolute",
               top: 0,
               left: 0,
               width: "100%",
-              height: `${(1 - modelOpacity[0]) * 100}%`,
-              backgroundColor: "#a1c6d4",
-              borderRadius: "4px",
+              height: `${modelOpacity[0] * 100}%`,
+              backgroundColor: "#e0e0e0",
+              borderTopLeftRadius: "4px",
+              borderTopRightRadius: "4px",
               transition: "height 0.1s ease"
             })} />
             
@@ -99,7 +100,7 @@ export default function TransparencyControl() {
               className={css({
                 position: "absolute",
                 left: "-6px",
-                top: `${(1 - modelOpacity[0]) * 100}%`,
+                top: `${modelOpacity[0] * 100}%`,
                 transform: "translateY(-50%)",
                 width: "20px",
                 height: "20px",
@@ -119,7 +120,7 @@ export default function TransparencyControl() {
                 const handleMouseMove = (moveEvent: MouseEvent) => {
                   const y = moveEvent.clientY - rect.top;
                   const percentage = Math.max(0, Math.min(1, y / rect.height));
-                  const newValue = percentage; // 直接使用百分比，顶部是100%，底部是0%
+                  const newValue = percentage; // 顶部为0%，底部为100%
                   handleOpacityChange([newValue]);
                 };
                 
