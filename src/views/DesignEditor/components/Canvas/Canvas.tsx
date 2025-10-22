@@ -92,12 +92,35 @@ export default function () {
                     width: '100%',
                     height: '100%'
                   }}>
-                    {/* 画布区域 */}
+                    {/* 画布区域 - 同时渲染两个组件，但只显示一个 */}
                     <div style={{ 
                       width: '100%',
-                      height: '100%'
+                      height: '100%',
+                      position: 'relative'
                     }}>
-                      {is3D ? <Canvas3D /> : is2D ? <Canvas2D /> : <Canvas3D />}
+                      {/* 3D画布 - 始终渲染但控制显示 */}
+                      <div style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        width: '100%',
+                        height: '100%',
+                        display: is3D ? 'block' : 'none'
+                      }}>
+                        <Canvas3D />
+                      </div>
+                      
+                      {/* 2D画布 - 始终渲染但控制显示 */}
+                      <div style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        width: '100%',
+                        height: '100%',
+                        display: is2D ? 'block' : 'none'
+                      }}>
+                        <Canvas2D />
+                      </div>
                     </div>
                     
                     {/* 透明度控制弹窗 */}

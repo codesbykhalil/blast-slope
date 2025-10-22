@@ -166,7 +166,7 @@ export default function Import() {
             alignItems: "center",
             fontWeight: 500,
             justifyContent: "space-between",
-            padding: "1.4rem 1.5rem",
+            padding: "1.4rem 1.5rem 0.6rem",
           }}
         >
           <Block $style={{
@@ -222,12 +222,12 @@ export default function Import() {
                   cursor: "pointer",
                   padding: "8px",
                   border: "none",
-                  backgroundColor: "#3b82f6",
+                  backgroundColor: "#2855fc",
                   borderRadius: "8px",
                   transition: "all 0.2s",
                   textAlign: "center",
                   ":hover": {
-                    backgroundColor: "#2563eb",
+                    backgroundColor: "#1e3fd1",
                   },
                 })}
               >
@@ -266,20 +266,20 @@ export default function Import() {
               className={css({
                 marginTop: "8px",
                 padding: "24px",
-                border: isDragOver ? "2px dashed #3b82f6" : "2px dashed #ddd",
+                border: isDragOver ? "2px dashed #2855fc" : "2px dashed #ddd",
                 borderRadius: "8px",
-                backgroundColor: isDragOver ? "rgba(59, 130, 246, 0.05)" : "transparent",
+                backgroundColor: isDragOver ? "rgba(40, 85, 252, 0.05)" : "transparent",
                 textAlign: "center",
                 transition: "all 0.3s ease",
                 cursor: "pointer",
                 ":hover": {
-                  borderColor: "#3b82f6",
-                  backgroundColor: "rgba(59, 130, 246, 0.02)"
+                  borderColor: "#2855fc",
+                  backgroundColor: "rgba(40, 85, 252, 0.02)"
                 }
               })}
             >
               <div style={{
-                color: isDragOver ? "#3b82f6" : "#999",
+                color: isDragOver ? "#2855fc" : "#999",
                 fontSize: "14px",
                 fontWeight: "500"
               }}>

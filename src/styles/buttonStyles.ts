@@ -1,8 +1,8 @@
 // 按钮相关样式定义
 export const buttonColors = {
-  primary: '#3b82f6',
-  background: '#3b82f6',
-  backgroundHover: '#2563eb',
+  primary: '#2855fc',
+  background: '#2855fc',
+  backgroundHover: '#1e3fd1',
   text: '#ffffff',
   danger: '#ff4d4f',
   dangerHover: '#ff7875'
@@ -98,17 +98,17 @@ export const disabledButtonStyle = {
   cursor: "not-allowed",
   padding: "8px",
   border: "none",
-  backgroundColor: "#f5f5f5",
+  backgroundColor: "#e5e5e5",
   borderRadius: "8px",
   transition: "all 0.2s",
   textAlign: "center",
   width: "100%",
-  opacity: 0.6
+  opacity: 0.8
 }
 
 // 置灰按钮文字样式
 export const disabledButtonTextStyle = {
   fontSize: "12px",
   fontWeight: "600",
-  color: "#999999",
+  color: "#666666",
 }

@@ -19,7 +19,7 @@ import { useRockStructureFaceStore } from '~/store/rockStructureFaceStore'
 import man from "../../../../assets/images/man.jpg"
 
 const Container = styled<"div", {}, Theme>("div", ({ $theme }) => ({
-  height: "64px",
+  height: "60px",
   background: "linear-gradient(to right, #00c4cc,#7a2de7)",
   width: "100%",
   display: "flex",
