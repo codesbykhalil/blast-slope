@@ -1,4 +1,4 @@
-import React, { useState } from "react"
+import React, { useRef, useState } from "react"
 import { styled } from "baseui"
 import { Button } from "baseui/button"
 import { useEditor } from "@layerhub-io/react"
@@ -13,14 +13,21 @@ import useDesignEditorContext from "~/hooks/useDesignEditorContext"
 import avatarImage from "../../../../assets/images/avatar.jpg"
 import { userApi } from "~/api/user"
 import cookie from 'js-cookie'
-import useImageStore from "~/store/imageStore"
+// 导入 useRockStore，用于操作岩石相关全局状态
+import { useRockStore } from "~/store/imageStore"
 import { useRockStructureStore } from '~/store/rockStructureStore'
 import { useRockStructureFaceStore } from '~/store/rockStructureFaceStore'
-import man from "../../../../assets/images/man.jpg"
+// 导入创建新项目弹窗组件
+import CreateProjectModel from './CreateProjectModel'
+import { usePanelStore } from "~/store/panelStore"
+import CloudFileModal from './CloudFileModal'
+import SaveFileModal from './SaveFileModal'
+import { mockSaveToCloudApi, saveToLocalFile, getCurrentProjectData } from '~/api/saveFile'
+import { toast } from 'react-toastify'
 
 const Container = styled<"div", {}, Theme>("div", ({ $theme }) => ({
   height: "60px",
-  background: "linear-gradient(to right, #00c4cc,#7a2de7)",
+  background: "linear-gradient(to right, #3b82f6, #60a5fa)", // 进一步减淡的蓝色渐变
   width: "100%",
   display: "flex",
   padding: "0 2rem",
@@ -28,7 +35,7 @@ const Container = styled<"div", {}, Theme>("div", ({ $theme }) => ({
   justifyContent: "space-between",
   position: "relative",
   zIndex: 1000,
-  boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
+  boxShadow: "0 4px 16px rgba(59, 130, 246, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.2)", // 调整阴影颜色
 }))
 
 const TitleContainer = styled("div", {
@@ -43,6 +50,8 @@ const IconWrapper = styled("div", {
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
+  borderRadius: "8px", // 与按钮圆角保持一致
+  overflow: "hidden", // 确保圆角生效
   "& img": {
     width: "100%",
     height: "100%",
@@ -51,16 +60,17 @@ const IconWrapper = styled("div", {
 })
 
 const NavButton = styled(Button, {
-  backgroundColor: "rgba(255, 255, 255, 0.03)",
+  backgroundColor: "transparent",
   color: "#ffffff",
   position: "relative",
   zIndex: 1001,
-  height: "38px",
+  height: "36px",
   minWidth: "auto",
-  padding: "0 24px",
-  fontSize: "14px",
-  fontWeight: 500,
-  border: "1px solid rgba(255, 255, 255, 0.08)",
+  padding: "0 20px",
+  fontSize: "13px",
+  fontWeight: 600,
+  border: "none",
+  boxShadow: "0 2px 8px rgba(0,0,0,0.2)",
   borderRadius: "8px",
   display: "flex",
   alignItems: "center",
@@ -71,16 +81,69 @@ const NavButton = styled(Button, {
   textShadow: "0 1px 2px rgba(0,0,0,0.2)",
 
   ":hover": {
-    backgroundColor: "rgba(255, 255, 255, 0.12)",
-    border: "1px solid rgba(255, 255, 255, 0.25)",
     transform: "translateY(-2px)",
     boxShadow: "0 4px 12px rgba(0,0,0,0.3)",
   },
 
   ":active": {
-    backgroundColor: "rgba(255, 255, 255, 0.18)",
     transform: "translateY(0)",
     boxShadow: "0 2px 6px rgba(0,0,0,0.2)",
+  },
+})
+
+const CreateProjectButton = styled(NavButton, {
+  background: "linear-gradient(45deg, #3b82f6, #2563eb)",
+  ":hover": {
+    background: "linear-gradient(45deg, #2563eb, #1d4ed8)",
+    transform: "translateY(-2px)",
+    boxShadow: "0 4px 12px rgba(59, 130, 246, 0.3)",
+  },
+  ":active": {
+    background: "linear-gradient(45deg, #1d4ed8, #1e40af)",
+    transform: "translateY(0)",
+    boxShadow: "0 2px 6px rgba(59, 130, 246, 0.2)",
+  },
+})
+
+const OpenButton = styled(NavButton, {
+  background: "linear-gradient(45deg, #3b82f6, #2563eb)",
+  ":hover": {
+    background: "linear-gradient(45deg, #2563eb, #1d4ed8)",
+    transform: "translateY(-2px)",
+    boxShadow: "0 4px 12px rgba(37, 99, 235, 0.3)",
+  },
+  ":active": {
+    background: "linear-gradient(45deg, #1d4ed8, #1e40af)",
+    transform: "translateY(0)",
+    boxShadow: "0 2px 6px rgba(37, 99, 235, 0.2)",
+  },
+})
+
+const SaveButton = styled(NavButton, {
+  background: "linear-gradient(45deg, #3b82f6, #2563eb)",
+  ":hover": {
+    background: "linear-gradient(45deg, #2563eb, #1d4ed8)",
+    transform: "translateY(-2px)",
+    boxShadow: "0 4px 12px rgba(29, 78, 216, 0.3)",
+  },
+  ":active": {
+    background: "linear-gradient(45deg, #1d4ed8, #1e40af)",
+    transform: "translateY(0)",
+    boxShadow: "0 2px 6px rgba(29, 78, 216, 0.2)",
+  },
+})
+
+const SaveLocalButton = styled(NavButton, {
+  background: "linear-gradient(45deg, #1e40af, #1e3a8a)",
+  ":hover": {
+    background: "linear-gradient(45deg, #1e3a8a, #1e3a8a)",
+    transform: "translateY(-2px)",
+    boxShadow: "0 4px 12px rgba(30, 64, 175, 0.3)",
+  },
+  ":active": {
+    background: "linear-gradient(45deg, #1e3a8a, #1e3a8a)",
+    transform: "translateY(0)",
+    boxShadow: "0 2px 6px rgba(30, 64, 175, 0.2)",
   },
 })
 
@@ -157,14 +220,12 @@ const UserName = styled("div", {
 const UserInfo = styled("div", {
   display: "flex",
   alignItems: "center",
-  padding: "4px",
   cursor: "pointer",
   borderRadius: "50%",
   transition: "all 0.2s ease",
-  border: "2px solid transparent",
   ":hover": {
     background: "rgba(255, 255, 255, 0.1)",
-    border: "2px solid rgba(255, 255, 255, 0.2)",
+    boxShadow: "0 0 0 2px rgba(255, 255, 255, 0.2)",
   },
 })
 
@@ -172,7 +233,8 @@ function UserMenu({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate()
   const { setEditorType } = useDesignEditorContext()
   const { setIsLoggedIn, setUserInfo } = useUserStore()
-  const { setSelectedRockType, setSelectedRockTypeId, setSelectedStrength, setSelectedRangeIndex } = useImageStore()
+  // 这里直接用 useRockStore 获取岩石相关 setter，不会影响原有需求
+  const { setSelectedRockType, setSelectedRockTypeId, setSelectedStrength, setSelectedRangeIndex } = useRockStore()
   const { resetValues } = useRockStructureFaceStore()
   const { resetStructure } = useRockStructureStore()
   
@@ -231,7 +293,7 @@ function UserMenu({ onClose }: { onClose: () => void }) {
               <Avatar
                 name="特别周"
                 size="scale900"
-                src={man}
+                src={avatarImage}
               />
               <UserName>特别周</UserName>
             </Block>
@@ -274,25 +336,96 @@ const Navbar = () => {
   const editor = useEditor()
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false)
   const { editorConfig } = useDesignEditorContext()
+  const [dropdownVisible, setDropdownVisible] = useState(false)
+  const [cloudFileVisible, setCloudFileVisible] = useState(false)
+  const [saveFileModalVisible, setSaveFileModalVisible] = useState(false)
+  const anchorRef = useRef<HTMLDivElement>(null)
+  const fileButtonRef = useRef<HTMLDivElement>(null)
+  const closeAllPanels = usePanelStore(state => state.closeAllPanels)
 
   const handleOpenFile = () => {
-    // 处理打开云端文件
+    closeAllPanels()
+    setCloudFileVisible(true)
   }
 
-  const handleViewLogs = () => {
-    // 处理查看服务日志
+  const handleSave = () => {
+    closeAllPanels()
+    setSaveFileModalVisible(true)
   }
 
-  const handleSaveToCloud = () => {
-    // 处理保存为云端文件
+  const handleSaveConfirm = async (fileName: string, saveType: 'cloud' | 'local' | 'both') => {
+    try {
+      const currentData = getCurrentProjectData()
+      let cloudSuccess = false;
+      let localSuccess = false;
+      
+      if (saveType === 'cloud' || saveType === 'both') {
+        // 保存到云端
+        const response = await mockSaveToCloudApi.saveProject({
+          projectId: currentData.projectId,
+          fileName,
+          projectData: currentData.projectData,
+          outlineData: currentData.outlineData,
+          timestamp: currentData.timestamp
+        })
+        
+        if (response.code === 1) {
+          cloudSuccess = true;
+          console.log('云端保存结果:', response.data)
+          // 只在单独保存云端时显示提示
+          if (saveType === 'cloud') {
+            toast.success(`文件已成功保存到云端: ${fileName}`)
+          }
+        } else {
+          toast.error(`云端保存失败: ${response.msg}`)
+          if (saveType === 'cloud') return // 如果只保存云端且失败，直接返回
+        }
+      }
+      
+      if (saveType === 'local' || saveType === 'both') {
+        // 保存到本地
+        const saveData = {
+          fileName,
+          projectId: currentData.projectId,
+          projectData: currentData.projectData,
+          outlineData: currentData.outlineData,
+          savedAt: currentData.timestamp,
+          version: '1.0.0'
+        }
+        
+        const success = saveToLocalFile(saveData, fileName)
+        
+        if (success) {
+          localSuccess = true;
+          // 只在单独保存本地时显示提示
+          if (saveType === 'local') {
+            toast.success(`文件已成功保存到本地: ${fileName}.json`)
+          }
+        } else {
+          toast.error('本地保存失败，请重试')
+        }
+      }
+      
+      if (saveType === 'both') {
+        if (cloudSuccess && localSuccess) {
+          toast.success(`文件已同时保存到云端和本地: ${fileName}`)
+        } else if (cloudSuccess) {
+          toast.warning(`文件已保存到云端，但本地保存失败: ${fileName}`)
+        } else if (localSuccess) {
+          toast.warning(`文件已保存到本地，但云端保存失败: ${fileName}`)
+        }
+      }
+      
+    } catch (error: any) {
+      console.error('保存失败:', error)
+    }
   }
 
-  const handleSaveLocal = () => {
-    // 处理保存为本地文件
-  }
-
-  const handleCreateProject = () => {
-    // 处理创建新项目
+  const getDefaultFileName = () => {
+    const now = new Date()
+    const dateStr = now.toISOString().slice(0, 19).replace(/[T:]/g, '-')
+    const projectId = sessionStorage.getItem('projectId') || 'project'
+    return `${projectId}_${dateStr}`
   }
 
   return (
@@ -308,61 +441,55 @@ const Navbar = () => {
         </Title>
       </TitleContainer>
 
-      <Block display="flex" alignItems="center" gridGap="20px">
+      <Block display="flex" alignItems="center" gridGap="1rem">
         <Block display="flex" gridGap="12px">
-          <NavButton onClick={handleOpenFile}>
-            打开云端文件
-          </NavButton>
-          <NavButton onClick={handleViewLogs}>
-            打开服务日志
-          </NavButton>
-        </Block>
-
-        <Block display="flex" gridGap="12px">
-          <NavButton onClick={handleSaveToCloud}>
-            保存为云端文件
-          </NavButton>
-          <NavButton onClick={handleSaveLocal}>
-            保存为本地文件
-          </NavButton>
-          <NavButton 
-            onClick={handleCreateProject}
-            overrides={{
-              BaseButton: {
-                style: {
-                  background: "linear-gradient(45deg, #4a90e2, #357abd)",
-                  border: "none",
-                  boxShadow: "0 2px 8px rgba(74,144,226,0.3)",
-                  ":hover": {
-                    background: "linear-gradient(45deg, #5a9ee8, #4289d0)",
-                    transform: "translateY(-2px)",
-                    boxShadow: "0 4px 12px rgba(74,144,226,0.4)",
-                  },
-                  ":active": {
-                    background: "linear-gradient(45deg, #357abd, #2d6aa6)",
-                    transform: "translateY(0)",
-                    boxShadow: "0 2px 6px rgba(74,144,226,0.3)",
-                  }
+          {/* 用 div 包裹按钮和下拉菜单，便于定位 */}
+          <div style={{ position: "relative", display: "inline-block" }} ref={anchorRef}>
+            <CreateProjectButton
+              onClick={() => 
+                {
+                  closeAllPanels()
+                  setDropdownVisible((v) => !v)
                 }
               }
-            }}
-          >
-            创建新项目
-          </NavButton>
+            >
+              创建新项目
+            </CreateProjectButton>
+            {/* 下拉菜单 */}
+            <CreateProjectModel
+              visible={dropdownVisible}
+              onClose={() => setDropdownVisible(false)}
+              onConfirm={(project, tunnel) => {
+                // 这里可以处理选择结果
+                setDropdownVisible(false)
+              }}
+              anchorRef={anchorRef}
+            />
+          </div>
+          <div ref={fileButtonRef}>
+            <OpenButton onClick={handleOpenFile}>
+              打开云端/服务文件
+            </OpenButton>
+          </div>
+          <SaveButton onClick={handleSave}>
+            保存为云端/本地文件
+          </SaveButton>
         </Block>
 
         <Block 
           height="24px" 
-          width="1px" 
-          backgroundColor="rgba(255, 255, 255, 0.12)"
-          margin="0 8px"
+          width="3px" 
+          backgroundColor="rgba(255, 255, 255, 0.8)"
         />
 
-        <UserInfo onClick={() => setIsUserMenuOpen(true)}>
+        <UserInfo onClick={() => {
+          closeAllPanels()
+          setIsUserMenuOpen(true)
+        }}>
           <Avatar
             name="特别周"
             size="scale900"
-            src={man}
+            src={avatarImage}
           />
         </UserInfo>
       </Block>
@@ -370,6 +497,19 @@ const Navbar = () => {
       {isUserMenuOpen && (
         <UserMenu onClose={() => setIsUserMenuOpen(false)} />
       )}
+
+      <CloudFileModal
+        visible={cloudFileVisible}
+        anchorRef={fileButtonRef}
+        onClose={() => setCloudFileVisible(false)}
+      />
+
+      <SaveFileModal
+        visible={saveFileModalVisible}
+        onClose={() => setSaveFileModalVisible(false)}
+        onConfirm={handleSaveConfirm}
+        defaultFileName={getDefaultFileName()}
+      />
     </Container>
   )
 }

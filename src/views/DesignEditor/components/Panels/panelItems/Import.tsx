@@ -237,7 +237,7 @@ export default function Import() {
                   justifyContent: "center"
                 }}>
                   <span style={{ 
-                    fontSize: "14px", 
+                    fontSize: "12px",
                     fontWeight: "600",
                     color: "#ffffff"
                   }}>
@@ -247,24 +247,13 @@ export default function Import() {
               </div>
             </div>
             
-            {/* 拖拽提示文字 */}
-            <div style={{
-              fontSize: "12px",
-              color: "#666",
-              marginTop: "16px",
-              marginBottom: "8px",
-              textAlign: "center"
-            }}>
-              不想上传？可直接将文件拖拽至此处
-            </div>
-            
             {/* 拖拽区域 */}
             <div
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
               onDrop={handleDrop}
               className={css({
-                marginTop: "8px",
+                marginTop: "16px",
                 padding: "24px",
                 border: isDragOver ? "2px dashed #2855fc" : "2px dashed #ddd",
                 borderRadius: "8px",
@@ -279,11 +268,12 @@ export default function Import() {
               })}
             >
               <div style={{
-                color: isDragOver ? "#2855fc" : "#999",
-                fontSize: "14px",
-                fontWeight: "500"
+                color: isDragOver ? "#2855fc" : "#666",
+                fontSize: "12px",
+                fontWeight: "500",
+                lineHeight: "1.4"
               }}>
-                将内容拖放到此处...
+                不想上传？可直接将文件拖拽至此处
               </div>
             </div>
             
@@ -305,7 +295,7 @@ export default function Import() {
                 marginTop: "12px"
               })}>
                 <div style={{
-                  fontSize: "14px",
+                  fontSize: "12px", // 从14px减小到12px
                   fontWeight: "500",
                   marginBottom: "4px",
                   color: "#000"
@@ -313,14 +303,14 @@ export default function Import() {
                   当前文件：
                 </div>
                 <div style={{
-                  fontSize: "12px",
+                  fontSize: "10px", // 从12px减小到10px
                   color: "#666",
                   wordBreak: "break-all"
                 }}>
                   {plyFileName}
                 </div>
                 <div style={{
-                  fontSize: "12px",
+                  fontSize: "10px", // 从12px减小到10px
                   color: "#888",
                   marginTop: "4px"
                 }}>

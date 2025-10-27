@@ -49,13 +49,15 @@ export default function () {
           overrides={{
             Root: {
               style: {
-                backgroundColor: is3D ? "#4f4f4f" : "#ffffff",
-                color: is3D ? "#ffffff" : "#4f4f4f",
+                backgroundColor: is3D ? "#2855fc" : "#ffffff",
+                color: is3D ? "#ffffff" : "#2855fc",
                 borderRadius: "6px",
                 marginLeft: "2px",
                 transition: "all 0.3s ease",
+                fontSize: "12px",
+                fontWeight: "600",
                 ':hover': {
-                  backgroundColor: is3D ? "#3f3f3f" : "#f5f5f5"
+                  backgroundColor: is3D ? "#3b82f6" : "rgba(96, 165, 250, 0.1)"
                 }
               }
             }
@@ -69,13 +71,15 @@ export default function () {
           overrides={{
             Root: {
               style: {
-                backgroundColor: is2D ? "#4f4f4f" : "#ffffff",
-                color: is2D ? "#ffffff" : "#4f4f4f",
+                backgroundColor: is2D ? "#2855fc" : "#ffffff",
+                color: is2D ? "#ffffff" : "#2855fc",
                 borderRadius: "6px",
                 marginRight: "2px",
                 transition: "all 0.3s ease",
+                fontSize: "12px",
+                fontWeight: "600",
                 ':hover': {
-                  backgroundColor: is2D ? "#3f3f3f" : "#f5f5f5"
+                  backgroundColor: is2D ? "#3b82f6" : "rgba(96, 165, 250, 0.1)"
                 }
               }
             }

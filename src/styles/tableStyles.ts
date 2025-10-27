@@ -3,12 +3,12 @@ import { CSSProperties } from "react"
 // 表格容器样式 - 磨砂效果，圆角边框，轻微阴影
 export const tableContainerStyle: CSSProperties = {
   width: "100%",
-  backgroundColor: "rgba(255, 255, 255, 0.75)",
+  backgroundColor: "rgba(248, 252, 255, 0.6)", // 调淡蓝色背景
   backdropFilter: "blur(25px) saturate(200%)",
   WebkitBackdropFilter: "blur(25px) saturate(200%)",
   fontSize: "12px",
   borderRadius: "8px",
-  border: "1px solid rgba(255, 255, 255, 0.4)",
+  border: "1px solid rgba(255, 255, 255, 0.4)", // 恢复原先的白色边框
   overflow: "hidden",
   boxShadow: "0 4px 12px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.4)",
   position: "relative"

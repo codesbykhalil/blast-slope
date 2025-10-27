@@ -178,7 +178,6 @@ export default function BlastArea() {
   
   // 新增参数状态
   const [paramValues, setParamValues] = useState({
-    slopeBottomElevation: '',
     superDepth: '',
     slopeAngle: ''
   });
@@ -194,7 +193,7 @@ export default function BlastArea() {
   // 通用输入处理函数
   const createInputHandler = (prefix: string, updateFunction: (id: number, field: 'x' | 'y', value: number) => void) => {
     const handleInputChange = (pointId: number, field: 'x' | 'y', value: string, event?: React.ChangeEvent<HTMLInputElement>) => {
-      const key = `${prefix}-${pointId}-${field}`
+      const key = prefix ? `${prefix}-${pointId}-${field}` : `${pointId}-${field}`
       
       // 标记该坐标点已被编辑
       setEditedPoints(prev => new Set(prev).add(key))
@@ -237,7 +236,7 @@ export default function BlastArea() {
       const numValue = parseFloat(value) || 0
       updateFunction(pointId, field, numValue)
       // 清除本地状态
-      const key = `${prefix}-${pointId}-${field}`
+      const key = prefix ? `${prefix}-${pointId}-${field}` : `${pointId}-${field}`
       setLocalInputs(prev => {
         const newState = { ...prev }
         delete newState[key]
@@ -329,6 +328,8 @@ export default function BlastArea() {
   const hasValidCoordData = coordTableData.some(item => item.x !== 0 || item.y !== 0);
   const hasValidSlopeData = slopeTopData.some(item => item.x !== 0 || item.y !== 0) || 
                            slopeBottomData.some(item => item.x !== 0 || item.y !== 0);
+  // 检查是否有有效的参数数据
+  const hasValidParamData = paramValues.superDepth !== '' && paramValues.slopeAngle !== '';
 
   // 处理文件导入
   const handleFileImport = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -456,8 +457,8 @@ export default function BlastArea() {
           <Block marginBottom="0.5rem">
             <Block
               $style={{
-                fontSize: "14px",
-                fontWeight: 500,
+                fontSize: "16px", // 从16px减小到14px
+                fontWeight: 500, // Medium-Bold
                 marginBottom: "0.25rem",
                 color: "#000",
                 display: 'flex',
@@ -471,7 +472,7 @@ export default function BlastArea() {
             </Block>
             
             {/* 导入坐标按钮 - 满排显示 */}
-            <div style={{ marginBottom: "4px" }}>
+            <div style={{ marginBottom: "8px" }}>
               <div
                 className={css({
                   ...buttonBaseStyle,
@@ -508,22 +509,22 @@ export default function BlastArea() {
                 className={css({
                   cursor: "pointer",
                   padding: "8px",
-                  border: "1px solid #d1d5db",
+                  border: "1px solid #2855fc",
                   backgroundColor: "transparent",
                   borderRadius: "8px",
                   transition: "all 0.2s",
                   textAlign: "center",
                   width: "100%",
                   ":hover": {
-                    backgroundColor: "rgba(0, 0, 0, 0.05)",
-                    borderColor: "#9ca3af"
+                    backgroundColor: "rgba(40, 85, 252, 0.05)",
+                    borderColor: "#1e3fd1"
                   },
                 })}
               >
                 <div style={{
                   fontSize: "12px",
                   fontWeight: "600",
-                  color: "#000"
+                  color: "#2855fc"
                 }}>
                   手动添加坐标
                 </div>
@@ -646,8 +647,8 @@ export default function BlastArea() {
           <Block marginBottom="0.75rem">
             <Block
               $style={{
-                fontSize: "14px",
-                fontWeight: 500,
+                fontSize: "16px",
+                fontWeight: 500, // Medium-Bold
                 marginBottom: "0.25rem",
                 color: "#000",
                 display: 'flex',
@@ -877,8 +878,8 @@ export default function BlastArea() {
             <Block marginBottom="0.5rem">
               <Block
                 $style={{
-                  fontSize: "14px",
-                  fontWeight: 500,
+                  fontSize: "16px",
+                  fontWeight: 500, // Medium-Bold
                   marginBottom: "0.25rem",
                   color: "#000",
                   display: 'flex',
@@ -894,57 +895,6 @@ export default function BlastArea() {
 
             {/* 三个参数 - 去掉背景框 */}
             <div style={{ marginBottom: "8px" }}>
-              {/* 坡底高程 */}
-              <Block $style={{ marginBottom: "6px" }}>
-                <Block $style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
-                  <Block $style={{ fontSize: "12px", fontWeight: "400", color: "#000", minWidth: "80px" }}>
-                    坡底高程(m)
-                  </Block>
-                  <Input
-                    type="number"
-                    aria-label="坡脚高程"
-                    value={paramValues.slopeBottomElevation}
-                    onChange={(e) => handleParamChange("slopeBottomElevation", e.target.value)}
-                    overrides={{
-                      Input: {
-                        style: {
-                          backgroundColor: "#ffffff",
-                          borderRadius: "1px",
-                          flex: 1,
-                          height: "32px",
-                          fontSize: "11px"
-                        }
-                      }
-                    }}
-                  />
-                  <div 
-                    style={{ 
-                      position: "relative", 
-                      display: "inline-block",
-                      marginLeft: "8px",
-                      cursor: "pointer"
-                    }}
-                    onMouseEnter={(e) => handleTooltipShow('slopeBottomElevation', e)}
-                    onMouseLeave={handleTooltipHide}
-                  >
-                    <div style={{
-                      width: "16px",
-                      height: "16px",
-                      borderRadius: "50%",
-                      backgroundColor: "#666",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      fontSize: "10px",
-                      color: "white",
-                      fontWeight: "bold"
-                    }}>
-                      i
-                    </div>
-                  </div>
-                </Block>
-              </Block>
-
               {/* 超深 */}
               <Block $style={{ marginBottom: "6px" }}>
                 <Block $style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
@@ -1049,16 +999,14 @@ export default function BlastArea() {
             </div>
 
             {/* 保存数据按钮 - 只在有数据时显示 */}
-            {(paramValues.slopeBottomElevation !== '' && paramValues.superDepth !== '' && paramValues.slopeAngle !== '') && (
-              <div
-                onClick={() => handleSelectionModeChange("saveData", "save")}
-                className={css(confirmButtonStyle)}
-              >
-                <div style={buttonTextStyle}>
-                  保存数据
-                </div>
+            <div
+              onClick={() => handleSelectionModeChange("saveData", "save")}
+              className={css(hasValidParamData ? confirmButtonStyle : disabledButtonStyle)}
+            >
+              <div style={hasValidParamData ? buttonTextStyle : disabledButtonTextStyle}>
+                保存数据
               </div>
-            )}
+            </div>
           </Block>
 
         </Block>
@@ -1085,7 +1033,6 @@ export default function BlastArea() {
             boxShadow: "0 4px 12px rgba(0, 0, 0, 0.3)"
           }}
         >
-          {activeTooltip === 'slopeBottomElevation' && '坡底高程是指边坡坡底处的地面或设计平面的海拔高度'}
           {activeTooltip === 'superDepth' && '超深是指炮孔的实际深度超出边坡台阶高度的部分'}
           {activeTooltip === 'slopeAngle' && '开挖面倾角是指边坡坡面与水平面之间所形成的夹角'}
         </div>,

@@ -10,10 +10,10 @@ import Scrollable from "~/components/Scrollable"
 import { Block } from "baseui/block"
 
 const Container = styled("div", (props) => ({
-  width: "80px",
+  width: "60px",
   backgroundColor: "#ffffff",
   display: "flex",
-  padding: "6px 0", // 增加上下内边距
+  padding: "6px 0",
 }))
 
 function PanelsList() {
@@ -54,9 +54,9 @@ function PanelListItem({ label, icon, activePanel, name }: any) {
         setActivePanel(name)
       }}
       $style={{
-        width: "80px",
-        height: "80px", // 增加高度
-        backgroundColor:"#ffffff",
+        width: "60px",
+        height: "60px",
+        backgroundColor: isActive ? "rgba(59, 130, 246, 0.12)" : "transparent",
         display: "flex",
         alignItems: "center",
         flexDirection: "column",
@@ -65,25 +65,14 @@ function PanelListItem({ label, icon, activePanel, name }: any) {
         fontWeight: 500,
         fontSize: "0.7rem",
         userSelect: "none",
-        padding: "20px 0", // 调整内边距
-        transition: "all 0.3s ease",
-        gap: "5px", // 增加图标和文本间距
+        padding: "12px 0",
+        transition: "all 0.2s ease",
+        gap: "5px",
         position: "relative",
-        ':before': {
-          content: '""',
-          position: "absolute",
-          left: 0,
-          top: "50%",
-          transform: "translateY(-50%)",
-          // width: 0,
-          // height: "32px", // 增加指示条高度
-          backgroundColor: theme.colors.primary,
-          transition: "width 0.3s ease"
-        },
+        borderRadius: "12px",
         ":hover": {
           cursor: "pointer",
-          transform: "translateY(-1px)",
-          boxShadow: isActive ? "0 4px 12px rgba(0, 0, 0, 0.1)" : "none",
+          backgroundColor: isActive ? "rgba(59, 130, 246, 0.12)" : "rgba(59, 130, 246, 0.08)",
         },
       }}
     >
@@ -96,14 +85,13 @@ function PanelListItem({ label, icon, activePanel, name }: any) {
           justifyContent: "center"
         }}
       >
-        <Icon size={24} isActive={isActive} />
+        <Icon size={20} isActive={isActive} />
       </Block>
       <Block
         $style={{
           color: isActive ? theme.colors.primary : theme.colors.contentPrimary,
           transition: "color 0.3s ease",
-          // marginTop: "8px", // 调整上边距
-          // marginBottom: "8px", // 调整下边距
+          display: "none"
         }}
       >
         {label}

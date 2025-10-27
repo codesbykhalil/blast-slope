@@ -8,6 +8,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@ant-design/plots": "^2.6.6",
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.0",
     "@layerhub-io/react": "^0.2.0",

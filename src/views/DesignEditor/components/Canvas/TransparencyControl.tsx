@@ -19,39 +19,41 @@ export default function TransparencyControl() {
   return (
     <div className={css({
       position: 'fixed',
-      top: 'calc(50% + 90px)', // 下移90px (原来40px + 50px)
+      top: 'calc(50% + 90px)',
       right: '10px',
       transform: 'translateY(-50%)',
-      width: '100px',
-      backgroundColor: '#ffffff',
+      width: '70px',
+      backgroundColor: 'rgba(255, 255, 255, 0.8)',
+      backdropFilter: 'blur(20px) saturate(150%)',
+      WebkitBackdropFilter: 'blur(20px) saturate(150%)',
       borderRadius: '12px',
-      border: '2px solid #e0e0e0',
-      boxShadow: '0 8px 24px rgba(0, 0, 0, 0.15)',
-      padding: '16px',
+      border: '1px solid rgba(255, 255, 255, 0.3)',
+      boxShadow: '0 4px 12px rgba(0, 0, 0, 0.1)',
+      padding: '12px',
       zIndex: 1000,
       display: 'flex',
       flexDirection: 'column',
-      gap: '12px'
+      gap: '10px'
     })}>
       {/* 标题 */}
       <div className={css({
-        fontSize: '14px',
-        fontWeight: '600',
+        fontSize: '11px',
+        fontWeight: '500',
         color: '#1a1a1a',
         textAlign: 'center',
-        marginBottom: '4px'
+        marginBottom: '2px'
       })}>
-        图形工具
+        透明度
       </div>
       
       {/* 数值显示 */}
       <div className={css({
-        fontSize: "14px",
+        fontSize: "11px",
         color: "#333",
-        fontWeight: "600",
+        fontWeight: "500",
         textAlign: "center",
-        padding: "4px",
-        borderRadius: "6px"
+        padding: "2px",
+        borderRadius: "4px"
       })}>
         {Math.round((1 - modelOpacity[0]) * 100)}%
       </div>
@@ -61,8 +63,8 @@ export default function TransparencyControl() {
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
-        gap: "8px",
-        height: "180px"
+        gap: "6px",
+        height: "150px"
       })}>
         {/* 竖直滑块容器 */}
         <div className={css({
@@ -76,22 +78,22 @@ export default function TransparencyControl() {
           {/* 自定义竖直滑块 */}
           <div className={css({
             position: "relative",
-            width: "8px",
-            height: "160px",
-            backgroundColor: "#a1c6d4", // 底轨改为蓝色
-            borderRadius: "4px",
+            width: "6px",
+            height: "140px",
+            backgroundColor: "#2855fc",
+            borderRadius: "3px",
             cursor: "pointer"
           })}>
-            {/* 手柄以上部分用灰色覆盖（值越大，灰色越多）*/}
+            {/* 手柄以上部分用浅蓝覆盖 */}
             <div className={css({
               position: "absolute",
               top: 0,
               left: 0,
               width: "100%",
               height: `${modelOpacity[0] * 100}%`,
-              backgroundColor: "#e0e0e0",
-              borderTopLeftRadius: "4px",
-              borderTopRightRadius: "4px",
+              backgroundColor: "#d0d8ff",
+              borderTopLeftRadius: "3px",
+              borderTopRightRadius: "3px",
               transition: "height 0.1s ease"
             })} />
             
@@ -99,15 +101,15 @@ export default function TransparencyControl() {
             <div 
               className={css({
                 position: "absolute",
-                left: "-6px",
+                left: "-5px",
                 top: `${modelOpacity[0] * 100}%`,
                 transform: "translateY(-50%)",
-                width: "20px",
-                height: "20px",
-                backgroundColor: "#a1c6d4",
+                width: "16px",
+                height: "16px",
+                backgroundColor: "#2855fc",
                 border: "2px solid #fff",
                 borderRadius: "50%",
-                boxShadow: "0 2px 4px rgba(0,0,0,0.2)",
+                boxShadow: "0 2px 4px rgba(0,0,0,0.15)",
                 cursor: "grab",
                 transition: "top 0.1s ease",
                 ":active": {
@@ -120,7 +122,7 @@ export default function TransparencyControl() {
                 const handleMouseMove = (moveEvent: MouseEvent) => {
                   const y = moveEvent.clientY - rect.top;
                   const percentage = Math.max(0, Math.min(1, y / rect.height));
-                  const newValue = percentage; // 顶部为0%，底部为100%
+                  const newValue = percentage;
                   handleOpacityChange([newValue]);
                 };
                 
