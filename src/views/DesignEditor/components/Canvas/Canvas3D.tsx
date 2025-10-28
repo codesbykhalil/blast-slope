@@ -13,6 +13,34 @@ interface Canvas3DProps {
 // 选择模式类型
 type SelectionMode = 'rectangle' | 'circle';
 
+// 边界线数据类型
+interface BoundaryLineData {
+  type: string;
+  points: number[][];
+  color: number[];
+  point_info?: Array<{
+    id: number;
+    x: number;
+    y: number;
+    z: number;
+    boundary_type: string;
+  }>;
+}
+
+// 后端响应类型
+interface BackendResponse {
+  success: boolean;
+  error?: string;
+  result_info?: {
+    total_points: number;
+    slope_points: number;
+    slope_clusters: number;
+    boundary_lines_count: number;
+  };
+  slope_boundary_lines?: BoundaryLineData[];
+  mesh_boundary_lines?: BoundaryLineData[];
+}
+
 export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: Canvas3DProps) {
   // 从 modelStore 获取 PLY 文件 URL 和文件类型
   const { plyFileUrl, fileType } = useModelStore();
@@ -34,6 +62,11 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
   // 修改为支持 Mesh 和 Points 的联合类型
   const plyMeshRef = useRef<THREE.Mesh | THREE.Points | null>(null);
   const needsUpdateRef = useRef<boolean>(false);
+  
+  // 边界线和标记点存储
+  const boundaryLinesRef = useRef<THREE.Line[]>([]);
+  const coordMarkersRef = useRef<THREE.Mesh[]>([]);
+  const lastSelectedIndicesRef = useRef<number[]>([]);
 
   // 选择状态
   const isSelectingRef = useRef<boolean>(false);
@@ -464,6 +497,217 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
 
     needsUpdateRef.current = true;
   }, [selectionMode]);
+
+  // 根据坐标标记点(参考three3.html的markPointAndFindNearest)
+  const markPointByCoordinates = useCallback((points: Array<{x: number, y: number}>) => {
+    if (!plyMeshRef.current || !sceneRef.current) return;
+
+    // 清除之前的坐标标记
+    coordMarkersRef.current.forEach(marker => {
+      sceneRef.current?.remove(marker);
+      marker.geometry.dispose();
+      if (marker.material instanceof THREE.Material) {
+        marker.material.dispose();
+      }
+    });
+    coordMarkersRef.current = [];
+    lastSelectedIndicesRef.current = [];
+
+    const positions = plyMeshRef.current.geometry.getAttribute('position');
+    if (!positions) return;
+
+    // 为每个输入的坐标找到最近的顶点并标记
+    points.forEach(point => {
+      const inputPoint = new THREE.Vector3(point.x, point.y, 0);
+      
+      // 创建红色标记点
+      const markerGeometry = new THREE.SphereGeometry(0.03, 16, 16);
+      const markerMaterial = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+      const marker = new THREE.Mesh(markerGeometry, markerMaterial);
+      marker.position.copy(inputPoint);
+      sceneRef.current?.add(marker);
+      coordMarkersRef.current.push(marker);
+
+      // 找到最近的顶点索引
+      let minDistance = Infinity;
+      let closestIndex = -1;
+
+      const localPoint = inputPoint.clone();
+      if (plyMeshRef.current) {
+        localPoint.applyMatrix4(new THREE.Matrix4().copy(plyMeshRef.current.matrixWorld).invert());
+      }
+
+      for (let i = 0; i < positions.count; i++) {
+        const vertex = new THREE.Vector3().fromBufferAttribute(positions, i);
+        const distance = localPoint.distanceTo(vertex);
+
+        if (distance < minDistance) {
+          minDistance = distance;
+          closestIndex = i;
+        }
+      }
+
+      if (closestIndex >= 0) {
+        lastSelectedIndicesRef.current.push(closestIndex);
+      }
+    });
+
+    needsUpdateRef.current = true;
+    console.log('标记了', points.length, '个坐标点');
+  }, []);
+
+  // 生成PLY内容(参考three3.html的generatePLYContent)
+  const generatePLYContent = useCallback((selectedIndices: number[]): string => {
+    if (!plyMeshRef.current) return '';
+
+    const geometry = plyMeshRef.current.geometry;
+    const positions = geometry.getAttribute('position');
+    const colors = geometry.getAttribute('color');
+    const normals = geometry.getAttribute('normal');
+    const worldMatrix = plyMeshRef.current.matrixWorld;
+
+    let header = 'ply\nformat ascii 1.0\n';
+    header += `element vertex ${selectedIndices.length}\n`;
+    header += 'property float x\nproperty float y\nproperty float z\n';
+    if (normals) header += 'property float nx\nproperty float ny\nproperty float nz\n';
+    if (colors) header += 'property uchar red\nproperty uchar green\nproperty uchar blue\n';
+    header += 'end_header\n';
+
+    let content = '';
+    const worldPos = new THREE.Vector3();
+
+    selectedIndices.forEach(index => {
+      worldPos.fromBufferAttribute(positions, index);
+      worldPos.applyMatrix4(worldMatrix);
+      content += `${worldPos.x} ${worldPos.y} ${worldPos.z}`;
+
+      if (normals) {
+        const nx = normals.getX(index);
+        const ny = normals.getY(index);
+        const nz = normals.getZ(index);
+        content += ` ${nx} ${ny} ${nz}`;
+      }
+
+      if (colors) {
+        const r = Math.floor(colors.getX(index) * 255);
+        const g = Math.floor(colors.getY(index) * 255);
+        const b = Math.floor(colors.getZ(index) * 255);
+        content += ` ${r} ${g} ${b}`;
+      }
+
+      content += '\n';
+    });
+
+    return header + content;
+  }, []);
+
+  // 调用后端API生成边界线(参考three3.html的generateBoundaryLines)
+  const generateBoundaryLines = useCallback(async () => {
+    if (!plyMeshRef.current || lastSelectedIndicesRef.current.length === 0) {
+      console.warn('没有选中的区域可供生成边界线');
+      return;
+    }
+
+    try {
+      const plyContent = generatePLYContent(lastSelectedIndicesRef.current);
+      const blob = new Blob([plyContent], { type: 'text/plain' });
+
+      const formData = new FormData();
+      formData.append('ply_file', blob, 'selected_region.ply');
+      formData.append('generate_type', 'boundary');
+
+      const response = await fetch('http://127.0.0.1:5000/process_slope_ply', {
+        method: 'POST',
+        body: formData
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const data: BackendResponse = await response.json();
+
+      if (data.success && data.slope_boundary_lines) {
+        displaySlopeBoundaryLines(data.slope_boundary_lines);
+        // 同时通知Canvas2D显示边界线
+        eventBus.emit('displayBoundaryLines', data.slope_boundary_lines);
+        console.log('边界线生成成功:', data);
+      } else {
+        console.error('边界线生成失败:', data.error);
+      }
+    } catch (error) {
+      console.error('生成边界线时出错:', error);
+    }
+  }, [generatePLYContent]);
+
+  // 显示边坡边界线(参考three3.html的displaySlopeBoundaryLines)
+  const displaySlopeBoundaryLines = useCallback((boundaryData: BoundaryLineData[]) => {
+    if (!sceneRef.current) return;
+
+    // 清除旧的边界线
+    boundaryLinesRef.current.forEach(line => {
+      sceneRef.current?.remove(line);
+      line.geometry.dispose();
+      if (line.material instanceof THREE.Material) {
+        line.material.dispose();
+      }
+    });
+    boundaryLinesRef.current = [];
+
+    for (const boundary of boundaryData) {
+      const { points, color } = boundary;
+
+      if (points && points.length >= 2) {
+        const geometry = new THREE.BufferGeometry();
+        const positions = new Float32Array(points.length * 3);
+
+        for (let i = 0; i < points.length; i++) {
+          positions[i * 3] = points[i][0];
+          positions[i * 3 + 1] = points[i][1];
+          positions[i * 3 + 2] = points[i][2];
+        }
+
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+        const material = new THREE.LineBasicMaterial({
+          color: new THREE.Color(color[0] * 0.7, color[1] * 0.7, color[2] * 0.7),
+          linewidth: 3,
+          transparent: true,
+          opacity: 1.0
+        });
+
+        const line = new THREE.Line(geometry, material);
+        // 存储点信息到userData
+        line.userData = { 
+          pointInfo: boundary.point_info, 
+          boundaryType: boundary.type 
+        };
+        
+        sceneRef.current.add(line);
+        boundaryLinesRef.current.push(line);
+      }
+    }
+
+    needsUpdateRef.current = true;
+    console.log('已显示', boundaryData.length, '条边界线');
+  }, []);
+
+  // 暴露给外部调用的方法
+  useEffect(() => {
+    // 监听来自BlastArea组件的事件
+    const markPointsSub = eventBus.on('markCoordinatePoints', (points: Array<{x: number, y: number}>) => {
+      markPointByCoordinates(points);
+    });
+
+    const generateBoundarySub = eventBus.on('generateBoundaryLines', () => {
+      generateBoundaryLines();
+    });
+
+    return () => {
+      markPointsSub();
+      generateBoundarySub();
+    };
+  }, [markPointByCoordinates, generateBoundaryLines]);
 
   // 初始化和清理
   useEffect(() => {

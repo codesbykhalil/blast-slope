@@ -3,6 +3,7 @@ import * as THREE from "three"
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls"
 import { PLYLoader } from "three/examples/jsm/loaders/PLYLoader"
 import { useModelStore, FileType } from "../../../../store/modelStore"
+import eventBus from "../../../../utils/eventBus"
 
 interface Canvas2DProps {
   canvasRef?: React.RefObject<HTMLDivElement>
@@ -10,6 +11,20 @@ interface Canvas2DProps {
 
 // 视图类型定义
 type ViewType = 'front' | 'back' | 'left' | 'right' | 'top' | 'bottom';
+
+// 边界线数据类型
+interface BoundaryLineData {
+  type: string;
+  points: number[][];
+  color: number[];
+  point_info?: Array<{
+    id: number;
+    x: number;
+    y: number;
+    z: number;
+    boundary_type: string;
+  }>;
+}
 
 // 视图配置
 const VIEW_CONFIGS = {
@@ -35,6 +50,10 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
   const plyMeshRef = useRef<THREE.Mesh | THREE.Points | null>(null);
   const needsUpdateRef = useRef<boolean>(false);
   const animationFrameRef = useRef<number | null>(null);
+  
+  // 边界线和标记点存储
+  const boundaryLinesRef = useRef<THREE.Line[]>([]);
+  const coordMarkersRef = useRef<THREE.Mesh[]>([]);
 
   // 计算立方体变换
   const cubeTransform = `rotateX(${cubeRotation.x}deg) rotateY(${cubeRotation.y}deg)`;
@@ -341,6 +360,99 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       adjustCameraToView();
     }
   }, [currentView, adjustCameraToView, shouldRender]);
+
+  // 显示边界线(用于2D视图)
+  const displayBoundaryLines = useCallback((boundaryData: BoundaryLineData[]) => {
+    if (!sceneRef.current) return;
+
+    // 清除旧的边界线
+    boundaryLinesRef.current.forEach(line => {
+      sceneRef.current?.remove(line);
+      line.geometry.dispose();
+      if (line.material instanceof THREE.Material) {
+        line.material.dispose();
+      }
+    });
+    boundaryLinesRef.current = [];
+
+    for (const boundary of boundaryData) {
+      const { points, color } = boundary;
+
+      if (points && points.length >= 2) {
+        const geometry = new THREE.BufferGeometry();
+        const positions = new Float32Array(points.length * 3);
+
+        for (let i = 0; i < points.length; i++) {
+          positions[i * 3] = points[i][0];
+          positions[i * 3 + 1] = points[i][1];
+          positions[i * 3 + 2] = points[i][2];
+        }
+
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+        const material = new THREE.LineBasicMaterial({
+          color: new THREE.Color(color[0], color[1], color[2]),
+          linewidth: 2,
+          transparent: true,
+          opacity: 1.0
+        });
+
+        const line = new THREE.Line(geometry, material);
+        line.userData = { 
+          pointInfo: boundary.point_info, 
+          boundaryType: boundary.type 
+        };
+        
+        sceneRef.current.add(line);
+        boundaryLinesRef.current.push(line);
+      }
+    }
+
+    needsUpdateRef.current = true;
+  }, []);
+
+  // 标记坐标点(用于2D视图)
+  const markCoordinatePoints = useCallback((points: Array<{x: number, y: number}>) => {
+    if (!sceneRef.current) return;
+
+    // 清除之前的标记
+    coordMarkersRef.current.forEach(marker => {
+      sceneRef.current?.remove(marker);
+      marker.geometry.dispose();
+      if (marker.material instanceof THREE.Material) {
+        marker.material.dispose();
+      }
+    });
+    coordMarkersRef.current = [];
+
+    // 为每个坐标创建标记点
+    points.forEach(point => {
+      const markerGeometry = new THREE.SphereGeometry(0.05, 16, 16);
+      const markerMaterial = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+      const marker = new THREE.Mesh(markerGeometry, markerMaterial);
+      marker.position.set(point.x, point.y, 0);
+      sceneRef.current?.add(marker);
+      coordMarkersRef.current.push(marker);
+    });
+
+    needsUpdateRef.current = true;
+  }, []);
+
+  // 监听来自BlastArea的事件(2D视图也需要显示标记点)
+  useEffect(() => {
+    const markPointsSub = eventBus.on('markCoordinatePoints', (points: Array<{x: number, y: number}>) => {
+      markCoordinatePoints(points);
+    });
+
+    const displayBoundarySub = eventBus.on('displayBoundaryLines', (lines: BoundaryLineData[]) => {
+      displayBoundaryLines(lines);
+    });
+
+    return () => {
+      markPointsSub();
+      displayBoundarySub();
+    };
+  }, [markCoordinatePoints, displayBoundaryLines]);
 
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>

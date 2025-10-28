@@ -7,6 +7,7 @@ import { createPortal } from "react-dom"
 import AngleDoubleLeft from "~/components/Icons/AngleDoubleLeft"
 import Scrollable from "~/components/Scrollable"
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
+import eventBus from "~/utils/eventBus"
 import {
   buttonBaseStyle,
   buttonTextStyle,
@@ -331,6 +332,33 @@ export default function BlastArea() {
   // 检查是否有有效的参数数据
   const hasValidParamData = paramValues.superDepth !== '' && paramValues.slopeAngle !== '';
 
+  // 处理确定并绘图 - 框选爆区
+  const handleDrawBlastArea = () => {
+    if (!hasValidCoordData) return;
+    
+    // 发送坐标点到Canvas进行标记
+    eventBus.emit('markCoordinatePoints', coordTableData);
+    console.log('发送爆区坐标点:', coordTableData);
+  };
+
+  // 处理确定并绘图 - 坡顶坡脚线
+  const handleDrawSlopeLine = () => {
+    if (!hasValidSlopeData) return;
+    
+    // 合并坡顶和坡脚数据
+    const allSlopePoints = [...slopeTopData, ...slopeBottomData];
+    
+    // 发送坐标点到Canvas进行标记
+    eventBus.emit('markCoordinatePoints', allSlopePoints);
+    console.log('发送坡顶坡脚坐标点:', allSlopePoints);
+    
+    // 延迟调用边界线生成,确保点已标记
+    setTimeout(() => {
+      eventBus.emit('generateBoundaryLines');
+      console.log('请求生成边界线');
+    }, 500);
+  };
+
   // 处理文件导入
   const handleFileImport = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -420,7 +448,7 @@ export default function BlastArea() {
         >
           <Block $style={{
             fontSize: "18px",
-            color: "#1a1a1a",
+            color: "#1a1a1a", 
             paddingBottom: "7px",
             marginBottom: "0px",
             display: "flex",
@@ -535,109 +563,111 @@ export default function BlastArea() {
             <div style={{ marginBottom: 8 }}>
               <div style={tableContainerStyle}>
                 <table style={tableStyle}>
-                  <thead>
-                    <tr>
+                    <thead>
+                      <tr>
                       <th style={{...tableHeaderStyle, width: "25%"}}>ID</th>
                       <th style={{...tableHeaderStyle, width: "25%"}}>X</th>
                       <th style={{...tableHeaderStyle, width: "25%"}}>Y</th>
                       <th style={{...tableHeaderStyle, width: "25%"}}>操作</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {coordTableData.map((item, idx) => (
-                      <tr key={item.id}>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {coordTableData.map((item, idx) => (
+                        <tr key={item.id}>
                         <td style={tableCellStyle}>{idx + 1}</td>
                         <td style={tableCellStyle}>
                           <input
                             type="text"
-                            aria-label={`坐标点${idx + 1}的X值`}
-                            value={localInputs[`${item.id}-x`] !== undefined 
-                              ? localInputs[`${item.id}-x`] 
-                              : (item.x === Math.floor(item.x) ? item.x.toString() : item.x.toFixed(2))
-                            }
-                            onFocus={(e) => {
-                              const pointKey = `${item.id}-x`
-                              const isDefaultValue = item.x === 0
-                              const isNotEdited = !editedPoints.has(pointKey)
-                              
-                              if (isDefaultValue && isNotEdited) {
-                                e.target.select();
+                              aria-label={`坐标点${idx + 1}的X值`}
+                              value={localInputs[`${item.id}-x`] !== undefined 
+                                ? localInputs[`${item.id}-x`] 
+                                : (item.x === Math.floor(item.x) ? item.x.toString() : item.x.toFixed(2))
                               }
-                            }}
-                            onChange={(e) => {
-                              const value = e.target.value;
+                              onFocus={(e) => {
+                                const pointKey = `${item.id}-x`
+                                const isDefaultValue = item.x === 0
+                                const isNotEdited = !editedPoints.has(pointKey)
+                                
+                                if (isDefaultValue && isNotEdited) {
+                                  e.target.select();
+                                }
+                              }}
+                              onChange={(e) => {
+                                const value = e.target.value;
                               coordInputHandler.handleInputChange(item.id, 'x', value, e);
-                            }}
-                            onBlur={(e) => {
-                              coordInputHandler.handleInputComplete(item.id, 'x', e.target.value);
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                coordInputHandler.handleInputComplete(item.id, 'x', e.currentTarget.value);
-                                e.currentTarget.blur();
-                              }
-                            }}
+                              }}
+                              onBlur={(e) => {
+                                coordInputHandler.handleInputComplete(item.id, 'x', e.target.value);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  coordInputHandler.handleInputComplete(item.id, 'x', e.currentTarget.value);
+                                  e.currentTarget.blur();
+                                }
+                              }}
                             style={tableInputStyle}
-                          />
-                        </td>
+                            />
+                          </td>
                         <td style={tableCellStyle}>
                           <input
                             type="text"
-                            aria-label={`坐标点${idx + 1}的Y值`}
-                            value={localInputs[`${item.id}-y`] !== undefined 
-                              ? localInputs[`${item.id}-y`] 
-                              : (item.y === Math.floor(item.y) ? item.y.toString() : item.y.toFixed(2))
-                            }
-                            onFocus={(e) => {
-                              const pointKey = `${item.id}-y`
-                              const isDefaultValue = item.y === 0
-                              const isNotEdited = !editedPoints.has(pointKey)
-                              
-                              if (isDefaultValue && isNotEdited) {
-                                e.target.select();
+                              aria-label={`坐标点${idx + 1}的Y值`}
+                              value={localInputs[`${item.id}-y`] !== undefined 
+                                ? localInputs[`${item.id}-y`] 
+                                : (item.y === Math.floor(item.y) ? item.y.toString() : item.y.toFixed(2))
                               }
-                            }}
-                            onChange={(e) => {
-                              const value = e.target.value;
+                              onFocus={(e) => {
+                                const pointKey = `${item.id}-y`
+                                const isDefaultValue = item.y === 0
+                                const isNotEdited = !editedPoints.has(pointKey)
+                                
+                                if (isDefaultValue && isNotEdited) {
+                                  e.target.select();
+                                }
+                              }}
+                              onChange={(e) => {
+                                const value = e.target.value;
                               coordInputHandler.handleInputChange(item.id, 'y', value, e);
-                            }}
-                            onBlur={(e) => {
-                              coordInputHandler.handleInputComplete(item.id, 'y', e.target.value);
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                coordInputHandler.handleInputComplete(item.id, 'y', e.currentTarget.value);
-                                e.currentTarget.blur();
-                              }
-                            }}
+                              }}
+                              onBlur={(e) => {
+                                coordInputHandler.handleInputComplete(item.id, 'y', e.target.value);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  coordInputHandler.handleInputComplete(item.id, 'y', e.currentTarget.value);
+                                  e.currentTarget.blur();
+                                }
+                              }}
                             style={tableInputStyle}
-                          />
-                        </td>
+                            />
+                          </td>
                         <td style={tableCellStyle}>
                           <button
-                            onClick={() => {
-                              setCoordTableData(prev => prev.filter(p => p.id !== item.id));
-                            }}
+                              onClick={() => {
+                                setCoordTableData(prev => prev.filter(p => p.id !== item.id));
+                              }}
                             style={tableDeleteButtonStyle}
                             {...tableDeleteButtonHoverHandlers}
                           >
                             ×
                           </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
-            </div>
 
             {/* 确定并绘图按钮 - 常驻显示，无数据时置灰 */}
             <div style={{ marginBottom: "0.5rem" }}>
               <div
+                onClick={handleDrawBlastArea}
                 className={css(hasValidCoordData ? confirmButtonStyle : disabledButtonStyle)}
+                style={{ cursor: hasValidCoordData ? 'pointer' : 'not-allowed' }}
               >
                 <div style={hasValidCoordData ? buttonTextStyle : disabledButtonTextStyle}>
-                  确定并绘图
+              确定并绘图
                 </div>
               </div>
             </div>
@@ -866,14 +896,16 @@ export default function BlastArea() {
             {/* 确定并绘图按钮 - 常驻显示，无数据时置灰 */}
             <div style={{ marginBottom: "0.5rem" }}>
               <div
+                onClick={handleDrawSlopeLine}
                 className={css(hasValidSlopeData ? confirmButtonStyle : disabledButtonStyle)}
+                style={{ cursor: hasValidSlopeData ? 'pointer' : 'not-allowed' }}
               >
                 <div style={hasValidSlopeData ? buttonTextStyle : disabledButtonTextStyle}>
                   确定并绘图
                 </div>
+                </div>
               </div>
-            </div>
-
+              
             {/* 爆区参数 */}
             <Block marginBottom="0.5rem">
               <Block
@@ -890,8 +922,8 @@ export default function BlastArea() {
                 <span>
                   爆区参数  
                 </span>
+                </Block>
               </Block>
-            </Block>
 
             {/* 三个参数 - 去掉背景框 */}
             <div style={{ marginBottom: "8px" }}>
@@ -900,11 +932,11 @@ export default function BlastArea() {
                 <Block $style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
                   <Block $style={{ fontSize: "12px", fontWeight: "400", color: "#000", minWidth: "80px" }}>
                     超深(m)
-                  </Block>
-                  <Input
-                    type="number"
-                    aria-label="超深"
-                    value={paramValues.superDepth}
+                </Block>
+                <Input
+                  type="number"
+                  aria-label="超深"
+                  value={paramValues.superDepth}
                     onChange={(e) => handleParamChange("superDepth", e.target.value)}
                     overrides={{
                       Input: {
@@ -951,11 +983,11 @@ export default function BlastArea() {
                 <Block $style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
                   <Block $style={{ fontSize: "12px", fontWeight: "400", color: "#000", minWidth: "80px" }}>
                     开挖面倾角(°)
-                  </Block>
-                  <Input
-                    type="number"
+                </Block>
+                <Input
+                  type="number"
                     aria-label="开挖面倾角"
-                    value={paramValues.slopeAngle}
+                  value={paramValues.slopeAngle}
                     onChange={(e) => handleParamChange("slopeAngle", e.target.value)}
                     overrides={{
                       Input: {
@@ -1004,7 +1036,7 @@ export default function BlastArea() {
               className={css(hasValidParamData ? confirmButtonStyle : disabledButtonStyle)}
             >
               <div style={hasValidParamData ? buttonTextStyle : disabledButtonTextStyle}>
-                保存数据
+              保存数据
               </div>
             </div>
           </Block>
