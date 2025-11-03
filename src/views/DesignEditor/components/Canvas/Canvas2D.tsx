@@ -50,6 +50,7 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
   const plyMeshRef = useRef<THREE.Mesh | THREE.Points | null>(null);
   const needsUpdateRef = useRef<boolean>(false);
   const animationFrameRef = useRef<number | null>(null);
+  const modelReadyRef = useRef<boolean>(false);
   
   // 边界线和标记点存储
   const boundaryLinesRef = useRef<THREE.Line[]>([]);
@@ -58,27 +59,93 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
   // 计算立方体变换
   const cubeTransform = `rotateX(${cubeRotation.x}deg) rotateY(${cubeRotation.y}deg)`;
 
-  // 视图到旋转角度的映射 - 调整为完全正对用户的角度
+  // 视图到旋转角度的映射 - 立方体容器的旋转角度（用于显示对应面）
   const VIEW_ROTATIONS = {
-    front: { x: 0, y: 0 },      // 前视图 - 完全正对
+    front: { x: 0, y: 0 },      // 前视图 - 不旋转
     back: { x: 0, y: 180 },     // 后视图 - 绕Y轴旋转180度
-    left: { x: 0, y: -90 },     // 左视图 - 绕Y轴旋转-90度
-    right: { x: 0, y: 90 },     // 右视图 - 绕Y轴旋转90度
+    left: { x: 0, y: 90 },      // 左视图 - 绕Y轴旋转90度（修正：应该是正90度）
+    right: { x: 0, y: -90 },    // 右视图 - 绕Y轴旋转-90度（修正：应该是负90度）
     top: { x: -90, y: 0 },      // 俯视图 - 绕X轴旋转-90度
     bottom: { x: 90, y: 0 }     // 底视图 - 绕X轴旋转90度
   };
 
-  // 初始化 Three.js 场景
+  // 视图按钮基础样式
+  const viewButtonBaseStyle: React.CSSProperties = {
+    position: 'absolute',
+    width: '30px',
+    height: '30px',
+    top: '25px',
+    left: '25px',
+    background: '#ffffff',
+    color: '#333',
+    border: '2px solid #ddd',
+    borderRadius: '4px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    fontSize: '10px',
+    fontWeight: 'bold',
+    cursor: 'pointer',
+    transition: 'box-shadow 0.2s ease'
+  };
+
+  // 视图按钮悬停处理函数
+  const handleViewButtonHover = (e: React.MouseEvent<HTMLDivElement>) => {
+    e.currentTarget.style.boxShadow = '0 2px 8px rgba(0,0,0,0.15)';
+  };
+
+  const handleViewButtonLeave = (e: React.MouseEvent<HTMLDivElement>) => {
+    e.currentTarget.style.boxShadow = 'none';
+  };
+
+  // 箭头按钮基础样式
+  const arrowButtonBaseStyle: React.CSSProperties = {
+    position: 'absolute',
+    width: 0,
+    height: 0,
+    cursor: 'pointer',
+    pointerEvents: 'auto' as const,
+    transition: 'all 0.2s ease',
+    borderStyle: 'solid',
+    opacity: 0.8
+  };
+
+  // 箭头悬停处理
+  const handleArrowHover = (e: React.MouseEvent<HTMLDivElement>) => {
+    const currentTransform = e.currentTarget.style.transform;
+    // 保持原有的transform（translateX/translateY），添加scale
+    if (currentTransform && !currentTransform.includes('scale')) {
+      e.currentTarget.style.transform = currentTransform + ' scale(1.15)';
+    } else {
+      e.currentTarget.style.transform = currentTransform.replace(/scale\([^)]*\)/g, 'scale(1.15)');
+    }
+    e.currentTarget.style.opacity = '1';
+  };
+
+  const handleArrowLeave = (e: React.MouseEvent<HTMLDivElement>) => {
+    const currentTransform = e.currentTarget.style.transform;
+    // 移除scale或恢复到scale(1)
+    if (currentTransform) {
+      e.currentTarget.style.transform = currentTransform.replace(/scale\([^)]*\)/g, '');
+    }
+    e.currentTarget.style.opacity = '0.8';
+  };
+
+  // 初始化 Three.js 场景（确保即使隐藏时也能正常工作）
   const initThreeJS = useCallback(() => {
     if (!canvasRef.current) return;
 
+    // 如果容器尺寸为0，设置最小尺寸以确保渲染器可以工作
+    const containerWidth = canvasRef.current.clientWidth || 320;
+    const containerHeight = canvasRef.current.clientHeight || 200;
+    
     // 创建场景
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0xf5f7fa);
     sceneRef.current = scene;
 
     // 创建相机
-    const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 2000);
+    const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
     cameraRef.current = camera;
 
     // 创建渲染器
@@ -90,9 +157,20 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     renderer.setPixelRatio(window.devicePixelRatio);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // 确保渲染器有最小尺寸，即使容器隐藏也能工作
+    renderer.setSize(Math.max(320, containerWidth), Math.max(200, containerHeight));
     rendererRef.current = renderer;
 
     // 添加到 DOM
+    // 让渲染画布绝对填充容器，避免尺寸不同步导致的空白
+    renderer.domElement.style.position = 'absolute';
+    renderer.domElement.style.top = '0';
+    renderer.domElement.style.left = '0';
+    renderer.domElement.style.right = '0';
+    renderer.domElement.style.bottom = '0';
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+
     updateRendererSize();
     canvasRef.current.appendChild(renderer.domElement);
 
@@ -128,9 +206,55 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       needsUpdateRef.current = true;
     });
 
+    // 监听容器尺寸变化
+    const resizeObserver = new ResizeObserver(() => updateRendererSize());
+    resizeObserver.observe(canvasRef.current);
+
     // 开始动画循环
     startAnimationLoop();
+
+    return () => {
+      resizeObserver.disconnect();
+    };
   }, []);
+
+  // 调整相机到指定视图
+  const adjustCameraToView = useCallback(() => {
+    if (!cameraRef.current || !controlsRef.current || !plyMeshRef.current || !sceneRef.current) return;
+
+    // 确保模型在场景中
+    if (!sceneRef.current.children.includes(plyMeshRef.current)) {
+      sceneRef.current.add(plyMeshRef.current);
+    }
+
+    const config = VIEW_CONFIGS[currentView];
+    
+    // 计算模型边界框
+    const boundingBox = new THREE.Box3().setFromObject(plyMeshRef.current);
+    if (boundingBox.isEmpty()) return;
+    
+    const center = boundingBox.getCenter(new THREE.Vector3());
+    const size = boundingBox.getSize(new THREE.Vector3());
+    const maxDim = Math.max(size.x, size.y, size.z);
+    if (maxDim === 0) return;
+
+    // 计算相机距离（调整让模型显示更大，从1.5改为0.8）
+    const fov = cameraRef.current.fov * (Math.PI / 180);
+    const distance = maxDim * 0.8 / Math.tan(fov / 2);
+
+    // 设置相机位置和朝向
+    const direction = new THREE.Vector3(...config.position).normalize();
+    cameraRef.current.position.copy(center).add(direction.multiplyScalar(distance));
+    cameraRef.current.up.set(...config.up);
+    cameraRef.current.lookAt(center);
+    cameraRef.current.updateProjectionMatrix();
+
+    // 设置控制器
+    controlsRef.current.target.copy(center);
+    controlsRef.current.update();
+
+    needsUpdateRef.current = true;
+  }, [currentView]);
 
   // 加载PLY模型
   const loadPLYModel = useCallback(() => {
@@ -185,7 +309,9 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
         geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
         material = new THREE.PointsMaterial({
           size: 0.05,
-          vertexColors: true
+          vertexColors: true,
+          transparent: true,
+          opacity: 1.0
         });
         mesh = new THREE.Points(geometry, material);
       } else {
@@ -195,7 +321,9 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
           metalness: 0.2,
           roughness: 0.5,
           flatShading: false,
-          side: THREE.DoubleSide
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 1.0
         });
         mesh = new THREE.Mesh(geometry, material);
       }
@@ -208,60 +336,18 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
 
       // 触发一次渲染
       needsUpdateRef.current = true;
+
+      // 标记模型就绪
+      modelReadyRef.current = true;
     }, undefined, err => console.error('Canvas2D 加载失败', err));
-  }, [plyFileUrl, fileType]);
-
-  // 调整相机到指定视图
-  const adjustCameraToView = useCallback(() => {
-    if (!cameraRef.current || !controlsRef.current || !plyMeshRef.current) return;
-
-    const config = VIEW_CONFIGS[currentView];
-    
-    // 计算模型边界框
-    const boundingBox = new THREE.Box3().setFromObject(plyMeshRef.current);
-    const center = boundingBox.getCenter(new THREE.Vector3());
-    const size = boundingBox.getSize(new THREE.Vector3());
-    const maxDim = Math.max(size.x, size.y, size.z);
-
-    // 获取当前相机的距离（保持用户的缩放级别）
-    const currentDistance = cameraRef.current.position.distanceTo(center);
-    
-    // 使用更合理的相机距离计算逻辑
-    const fov = cameraRef.current.fov * (Math.PI / 180);
-    const cameraDistance = Math.abs(maxDim / Math.sin(fov / 2) / 2);
-    
-    // 增加一个最小距离限制，避免视图过近
-    const minDistance = maxDim * 1.5; // 至少是模型最大尺寸的1.5倍
-    const maxDistance = maxDim * 10;  // 最大不超过模型最大尺寸的10倍
-    
-    // 默认距离：使用计算出的距离，但确保在合理范围内
-    let distance = Math.max(minDistance, Math.min(maxDistance, cameraDistance));
-    
-    // 如果用户已经调整过相机位置，则保持用户的缩放级别
-    // 但只有在用户明确调整过且距离合理的情况下才保持
-    if (currentDistance > minDistance && currentDistance < maxDistance && currentDistance !== cameraDistance) {
-      distance = currentDistance;
-    }
-
-    // 设置相机位置
-    const position = new THREE.Vector3(...config.position).multiplyScalar(distance / 10);
-    cameraRef.current.position.copy(position);
-    cameraRef.current.up.set(...config.up);
-    cameraRef.current.lookAt(center);
-
-    // 设置控制器目标
-    controlsRef.current.target.copy(center);
-    controlsRef.current.update();
-
-    needsUpdateRef.current = true;
-  }, [currentView]);
+  }, [plyFileUrl, fileType, adjustCameraToView]);
 
   // 更新渲染器尺寸
   const updateRendererSize = useCallback(() => {
     if (!canvasRef.current || !rendererRef.current || !cameraRef.current) return;
 
-    const width = canvasRef.current.clientWidth;
-    const height = canvasRef.current.clientHeight;
+    const width = Math.max(1, canvasRef.current.clientWidth);
+    const height = Math.max(1, canvasRef.current.clientHeight);
 
     rendererRef.current.setSize(width, height);
     cameraRef.current.aspect = width / height;
@@ -281,13 +367,75 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
         controlsRef.current.update();
       }
 
-      if (needsUpdateRef.current) {
-        rendererRef.current!.render(sceneRef.current!, cameraRef.current!);
-        needsUpdateRef.current = false;
+      // 确保场景中有模型时才渲染
+      if (sceneRef.current && cameraRef.current && rendererRef.current) {
+        // 如果标记需要更新，或者场景中有模型，则渲染
+        if (needsUpdateRef.current) {
+          rendererRef.current.render(sceneRef.current, cameraRef.current);
+          needsUpdateRef.current = false;
+        } else if (plyMeshRef.current && sceneRef.current.children.includes(plyMeshRef.current)) {
+          // 即使不需要更新，只要有模型就继续渲染（防止画面消失）
+          rendererRef.current.render(sceneRef.current, cameraRef.current);
+        }
       }
     };
 
     animate();
+  }, []);
+
+  // 应用透明度到当前对象
+  const applyModelOpacity = useCallback((alpha: number) => {
+    if (!plyMeshRef.current) return;
+    const effectiveOpacity = Math.max(0, Math.min(1, 1 - alpha));
+
+    if (plyMeshRef.current instanceof THREE.Points) {
+      const mat = plyMeshRef.current.material as THREE.PointsMaterial;
+      mat.transparent = true;
+      mat.opacity = effectiveOpacity;
+      mat.needsUpdate = true;
+    } else if (plyMeshRef.current instanceof THREE.Mesh) {
+      const mat = plyMeshRef.current.material as THREE.MeshStandardMaterial;
+      mat.transparent = true;
+      mat.opacity = effectiveOpacity;
+      mat.needsUpdate = true;
+    }
+    needsUpdateRef.current = true;
+  }, []);
+
+  // 监听透明度变化
+  useEffect(() => {
+    const unsub = eventBus.on('modelOpacityChanged', (value: number) => {
+      applyModelOpacity(value);
+    });
+    return () => { unsub(); };
+  }, [applyModelOpacity]);
+
+  // 清空模型的事件处理（删除文件或重置时）
+  useEffect(() => {
+    const clear = () => {
+      if (plyMeshRef.current && sceneRef.current) {
+        sceneRef.current.remove(plyMeshRef.current);
+        if (plyMeshRef.current.geometry) plyMeshRef.current.geometry.dispose();
+        if ((plyMeshRef.current as any).material) {
+          const mat = (plyMeshRef.current as any).material as THREE.Material | THREE.Material[];
+          if (Array.isArray(mat)) mat.forEach(m => m.dispose()); else mat.dispose();
+        }
+        plyMeshRef.current = null;
+      }
+      // 清空标记和线
+      boundaryLinesRef.current.forEach(line => { sceneRef.current?.remove(line); line.geometry.dispose(); (line.material as THREE.Material)?.dispose?.(); });
+      boundaryLinesRef.current = [];
+      coordMarkersRef.current.forEach(m => { sceneRef.current?.remove(m); m.geometry.dispose(); (m.material as THREE.Material)?.dispose?.(); });
+      coordMarkersRef.current = [];
+      modelReadyRef.current = false;
+      needsUpdateRef.current = true;
+      if (rendererRef.current && sceneRef.current && cameraRef.current) {
+        rendererRef.current.clear();
+        rendererRef.current.render(sceneRef.current, cameraRef.current);
+      }
+    };
+    const off = eventBus.on('clearModel', clear);
+    return () => { off(); };
   }, []);
 
   // 处理视图切换
@@ -356,8 +504,14 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
 
   // 视图变化时调整相机
   useEffect(() => {
-    if (shouldRender) {
+    if (shouldRender && plyMeshRef.current && sceneRef.current && cameraRef.current && controlsRef.current) {
       adjustCameraToView();
+      requestAnimationFrame(() => {
+        needsUpdateRef.current = true;
+        if (rendererRef.current) {
+          rendererRef.current.render(sceneRef.current!, cameraRef.current!);
+        }
+      });
     }
   }, [currentView, adjustCameraToView, shouldRender]);
 
@@ -458,11 +612,13 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
       {/* 3D渲染区域 */}
       <div ref={canvasRef} style={{ 
-          flex: 1,
-        height: "100%", 
-          width: "100%",
+          position: 'absolute',
+          top: 0,
+          right: 0,
+          bottom: 0,
+          left: 0,
           background: "#f5f7fa",
-        borderRadius: "8px" 
+          borderRadius: "8px" 
       }} />
 
       {/* 立方体视图控制器 */}
@@ -489,34 +645,11 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
           <div
             onClick={() => handleViewChange('front')}
             style={{
-              position: 'absolute',
-              width: '30px',
-              height: '30px',
-              top: '25px', // 居中定位
-              left: '25px', // 居中定位
-              background: currentView === 'front' ? '#4f4f4f' : '#ffffff',
-              color: currentView === 'front' ? '#ffffff' : '#333',
-              border: '2px solid #ddd',
-              borderRadius: '4px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '10px',
-              fontWeight: 'bold',
-              cursor: 'pointer',
-              transform: 'translateZ(15px)',
-              transition: 'all 0.2s ease'
+              ...viewButtonBaseStyle,
+              transform: 'translateZ(15px)'
             }}
-            onMouseEnter={(e) => {
-              if (currentView !== 'front') {
-                e.currentTarget.style.backgroundColor = '#f5f5f5';
-              }
-            }}
-            onMouseLeave={(e) => {
-              if (currentView !== 'front') {
-                e.currentTarget.style.backgroundColor = '#ffffff';
-              }
-            }}
+            onMouseEnter={handleViewButtonHover}
+            onMouseLeave={handleViewButtonLeave}
           >
             前
           </div>
@@ -525,34 +658,11 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
           <div
             onClick={() => handleViewChange('back')}
             style={{
-              position: 'absolute',
-              width: '30px',
-              height: '30px',
-              top: '25px', // 居中定位
-              left: '25px', // 居中定位
-              background: currentView === 'back' ? '#4f4f4f' : '#ffffff',
-              color: currentView === 'back' ? '#ffffff' : '#333',
-              border: '2px solid #ddd',
-              borderRadius: '4px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '10px',
-              fontWeight: 'bold',
-              cursor: 'pointer',
-              transform: 'translateZ(-15px) rotateY(180deg)',
-              transition: 'all 0.2s ease'
+              ...viewButtonBaseStyle,
+              transform: 'translateZ(-15px) rotateY(180deg)'
             }}
-            onMouseEnter={(e) => {
-              if (currentView !== 'back') {
-                e.currentTarget.style.backgroundColor = '#f5f5f5';
-              }
-            }}
-            onMouseLeave={(e) => {
-              if (currentView !== 'back') {
-                e.currentTarget.style.backgroundColor = '#ffffff';
-              }
-            }}
+            onMouseEnter={handleViewButtonHover}
+            onMouseLeave={handleViewButtonLeave}
           >
             后
           </div>
@@ -561,34 +671,12 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
           <div
             onClick={() => handleViewChange('left')}
             style={{
-              position: 'absolute',
-              width: '30px',
-              height: '30px',
-              top: '25px', // 居中定位
-              left: '25px', // 居中定位
-              background: currentView === 'left' ? '#4f4f4f' : '#ffffff',
-              color: currentView === 'left' ? '#ffffff' : '#333',
-              border: '2px solid #ddd',
-              borderRadius: '4px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '10px',
-              fontWeight: 'bold',
-              cursor: 'pointer',
+              ...viewButtonBaseStyle,
               transform: 'rotateY(-90deg) translateZ(15px)',
-              transition: 'all 0.2s ease'
+              transformStyle: 'preserve-3d'
             }}
-            onMouseEnter={(e) => {
-              if (currentView !== 'left') {
-                e.currentTarget.style.backgroundColor = '#f5f5f5';
-              }
-            }}
-            onMouseLeave={(e) => {
-              if (currentView !== 'left') {
-                e.currentTarget.style.backgroundColor = '#ffffff';
-              }
-            }}
+            onMouseEnter={handleViewButtonHover}
+            onMouseLeave={handleViewButtonLeave}
           >
             左
           </div>
@@ -597,34 +685,12 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
           <div
             onClick={() => handleViewChange('right')}
             style={{
-              position: 'absolute',
-              width: '30px',
-              height: '30px',
-              top: '25px', // 居中定位
-              left: '25px', // 居中定位
-              background: currentView === 'right' ? '#4f4f4f' : '#ffffff',
-              color: currentView === 'right' ? '#ffffff' : '#333',
-              border: '2px solid #ddd',
-              borderRadius: '4px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '10px',
-              fontWeight: 'bold',
-              cursor: 'pointer',
+              ...viewButtonBaseStyle,
               transform: 'rotateY(90deg) translateZ(15px)',
-              transition: 'all 0.2s ease'
+              transformStyle: 'preserve-3d'
             }}
-            onMouseEnter={(e) => {
-              if (currentView !== 'right') {
-                e.currentTarget.style.backgroundColor = '#f5f5f5';
-              }
-            }}
-            onMouseLeave={(e) => {
-              if (currentView !== 'right') {
-                e.currentTarget.style.backgroundColor = '#ffffff';
-              }
-            }}
+            onMouseEnter={handleViewButtonHover}
+            onMouseLeave={handleViewButtonLeave}
           >
             右
           </div>
@@ -633,34 +699,11 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
           <div
             onClick={() => handleViewChange('top')}
             style={{
-              position: 'absolute',
-              width: '30px',
-              height: '30px',
-              top: '25px', // 居中定位
-              left: '25px', // 居中定位
-              background: currentView === 'top' ? '#4f4f4f' : '#ffffff',
-              color: currentView === 'top' ? '#ffffff' : '#333',
-              border: '2px solid #ddd',
-              borderRadius: '4px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '10px',
-              fontWeight: 'bold',
-              cursor: 'pointer',
-              transform: 'rotateX(90deg) translateZ(15px)',
-              transition: 'all 0.2s ease'
+              ...viewButtonBaseStyle,
+              transform: 'rotateX(90deg) translateZ(15px)'
             }}
-            onMouseEnter={(e) => {
-              if (currentView !== 'top') {
-                e.currentTarget.style.backgroundColor = '#f5f5f5';
-              }
-            }}
-            onMouseLeave={(e) => {
-              if (currentView !== 'top') {
-                e.currentTarget.style.backgroundColor = '#ffffff';
-              }
-            }}
+            onMouseEnter={handleViewButtonHover}
+            onMouseLeave={handleViewButtonLeave}
           >
             上
           </div>
@@ -669,34 +712,11 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
           <div
             onClick={() => handleViewChange('bottom')}
             style={{
-              position: 'absolute',
-              width: '30px',
-              height: '30px',
-              top: '25px', // 居中定位
-              left: '25px', // 居中定位
-              background: currentView === 'bottom' ? '#4f4f4f' : '#ffffff',
-              color: currentView === 'bottom' ? '#ffffff' : '#333',
-              border: '2px solid #ddd',
-              borderRadius: '4px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '10px',
-              fontWeight: 'bold',
-              cursor: 'pointer',
-              transform: 'rotateX(-90deg) translateZ(15px)',
-              transition: 'all 0.2s ease'
+              ...viewButtonBaseStyle,
+              transform: 'rotateX(-90deg) translateZ(15px)'
             }}
-            onMouseEnter={(e) => {
-              if (currentView !== 'bottom') {
-                e.currentTarget.style.backgroundColor = '#f5f5f5';
-              }
-            }}
-            onMouseLeave={(e) => {
-              if (currentView !== 'bottom') {
-                e.currentTarget.style.backgroundColor = '#ffffff';
-              }
-            }}
+            onMouseEnter={handleViewButtonHover}
+            onMouseLeave={handleViewButtonLeave}
           >
             下
           </div>
@@ -713,137 +733,73 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
             height: '60px',
             pointerEvents: 'none'
           }}>
-            {/* 上箭头 */}
+            {/* 上箭头 - 三角形 */}
             <div
               onClick={() => handleArrowClick('up')}
               style={{
-                position: 'absolute',
-                top: '-12px',
+                ...arrowButtonBaseStyle,
+                top: '-6px',
                 left: '50%',
                 transform: 'translateX(-50%)',
-                width: '18px',
-                height: '18px',
-                background: 'rgba(79, 79, 79, 0.8)',
-                borderRadius: '50%',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-                pointerEvents: 'auto',
-                fontSize: '10px',
-                color: 'white',
-                transition: 'all 0.2s ease'
+                borderLeft: '6px solid transparent',
+                borderRight: '6px solid transparent',
+                borderBottom: '8px solid rgba(79, 79, 79, 0.8)',
+                borderTop: 'none'
               }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.background = 'rgba(79, 79, 79, 1)';
-                e.currentTarget.style.transform = 'translateX(-50%) scale(1.1)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.background = 'rgba(79, 79, 79, 0.8)';
-                e.currentTarget.style.transform = 'translateX(-50%) scale(1)';
-              }}
-            >
-              ↑
-            </div>
+              onMouseEnter={handleArrowHover}
+              onMouseLeave={handleArrowLeave}
+            />
 
-            {/* 下箭头 */}
+            {/* 下箭头 - 三角形 */}
             <div
               onClick={() => handleArrowClick('down')}
               style={{
-                position: 'absolute',
-                bottom: '-12px',
+                ...arrowButtonBaseStyle,
+                bottom: '-6px',
                 left: '50%',
                 transform: 'translateX(-50%)',
-                width: '18px',
-                height: '18px',
-                background: 'rgba(79, 79, 79, 0.8)',
-                borderRadius: '50%',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-                pointerEvents: 'auto',
-                fontSize: '10px',
-                color: 'white',
-                transition: 'all 0.2s ease'
+                borderLeft: '6px solid transparent',
+                borderRight: '6px solid transparent',
+                borderTop: '8px solid rgba(79, 79, 79, 0.8)',
+                borderBottom: 'none'
               }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.background = 'rgba(79, 79, 79, 1)';
-                e.currentTarget.style.transform = 'translateX(-50%) scale(1.1)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.background = 'rgba(79, 79, 79, 0.8)';
-                e.currentTarget.style.transform = 'translateX(-50%) scale(1)';
-              }}
-            >
-              ↓
-            </div>
+              onMouseEnter={handleArrowHover}
+              onMouseLeave={handleArrowLeave}
+            />
 
-            {/* 左箭头 */}
+            {/* 左箭头 - 三角形 */}
             <div
               onClick={() => handleArrowClick('left')}
               style={{
-                position: 'absolute',
-                left: '-12px',
+                ...arrowButtonBaseStyle,
+                left: '-6px',
                 top: '50%',
                 transform: 'translateY(-50%)',
-                width: '18px',
-                height: '18px',
-                background: 'rgba(79, 79, 79, 0.8)',
-                borderRadius: '50%',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-                pointerEvents: 'auto',
-                fontSize: '10px',
-                color: 'white',
-                transition: 'all 0.2s ease'
+                borderTop: '6px solid transparent',
+                borderBottom: '6px solid transparent',
+                borderRight: '8px solid rgba(79, 79, 79, 0.8)',
+                borderLeft: 'none'
               }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.background = 'rgba(79, 79, 79, 1)';
-                e.currentTarget.style.transform = 'translateY(-50%) scale(1.1)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.background = 'rgba(79, 79, 79, 0.8)';
-                e.currentTarget.style.transform = 'translateY(-50%) scale(1)';
-              }}
-            >
-              ←
-            </div>
+              onMouseEnter={handleArrowHover}
+              onMouseLeave={handleArrowLeave}
+            />
 
-            {/* 右箭头 */}
+            {/* 右箭头 - 三角形 */}
             <div
               onClick={() => handleArrowClick('right')}
               style={{
-                position: 'absolute',
-                right: '-12px',
+                ...arrowButtonBaseStyle,
+                right: '-6px',
                 top: '50%',
                 transform: 'translateY(-50%)',
-                width: '18px',
-                height: '18px',
-                background: 'rgba(79, 79, 79, 0.8)',
-                borderRadius: '50%',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-                pointerEvents: 'auto',
-                fontSize: '10px',
-                color: 'white',
-                transition: 'all 0.2s ease'
+                borderTop: '6px solid transparent',
+                borderBottom: '6px solid transparent',
+                borderLeft: '8px solid rgba(79, 79, 79, 0.8)',
+                borderRight: 'none'
               }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.background = 'rgba(79, 79, 79, 1)';
-                e.currentTarget.style.transform = 'translateY(-50%) scale(1.1)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.background = 'rgba(79, 79, 79, 0.8)';
-                e.currentTarget.style.transform = 'translateY(-50%) scale(1)';
-              }}
-            >
-              →
-      </div>
+              onMouseEnter={handleArrowHover}
+              onMouseLeave={handleArrowLeave}
+            />
           </div>
         )}
       </div>

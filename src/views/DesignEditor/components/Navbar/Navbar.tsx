@@ -60,16 +60,16 @@ const IconWrapper = styled("div", {
 })
 
 const NavButton = styled(Button, {
-  backgroundColor: "transparent",
-  color: "#ffffff",
+  backgroundColor: "transparent !important",
+  color: "#ffffff !important",
   position: "relative",
   zIndex: 1001,
-  height: "36px",
+  height: "36px !important",
   minWidth: "auto",
-  padding: "0 20px",
-  fontSize: "13px",
-  fontWeight: 600,
-  border: "none",
+  padding: "0 20px !important",
+  fontSize: "12px !important",
+  fontWeight: "600 !important",
+  border: "none !important",
   boxShadow: "0 2px 8px rgba(0,0,0,0.2)",
   borderRadius: "8px",
   display: "flex",
@@ -452,6 +452,14 @@ const Navbar = () => {
                   setDropdownVisible((v) => !v)
                 }
               }
+              overrides={{
+                BaseButton: {
+                  style: {
+                    fontSize: "12px !important",
+                    fontWeight: "600 !important",
+                  }
+                }
+              }}
             >
               创建新项目
             </CreateProjectButton>
@@ -467,11 +475,31 @@ const Navbar = () => {
             />
           </div>
           <div ref={fileButtonRef}>
-            <OpenButton onClick={handleOpenFile}>
+            <OpenButton 
+              onClick={handleOpenFile}
+              overrides={{
+                BaseButton: {
+                  style: {
+                    fontSize: "12px !important",
+                    fontWeight: "600 !important",
+                  }
+                }
+              }}
+            >
               打开云端/服务文件
             </OpenButton>
           </div>
-          <SaveButton onClick={handleSave}>
+          <SaveButton 
+            onClick={handleSave}
+            overrides={{
+              BaseButton: {
+                style: {
+                  fontSize: "12px !important",
+                  fontWeight: "600 !important",
+                }
+              }
+            }}
+          >
             保存为云端/本地文件
           </SaveButton>
         </Block>

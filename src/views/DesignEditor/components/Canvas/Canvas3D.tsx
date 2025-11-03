@@ -67,6 +67,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
   const boundaryLinesRef = useRef<THREE.Line[]>([]);
   const coordMarkersRef = useRef<THREE.Mesh[]>([]);
   const lastSelectedIndicesRef = useRef<number[]>([]);
+  const modelReadyRef = useRef<boolean>(false);
 
   // 选择状态
   const isSelectingRef = useRef<boolean>(false);
@@ -123,6 +124,15 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     rendererRef.current = renderer;
 
     // 添加到 DOM
+    // 让渲染画布绝对填充容器，避免出现画布尺寸与容器不一致导致的“模型渲染在可视区之外”现象
+    renderer.domElement.style.position = 'absolute';
+    renderer.domElement.style.top = '0';
+    renderer.domElement.style.left = '0';
+    renderer.domElement.style.right = '0';
+    renderer.domElement.style.bottom = '0';
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+
     updateRendererSize();
     canvasRef.current.appendChild(renderer.domElement);
 
@@ -164,8 +174,17 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     // document.addEventListener('keydown', onKeyDown);
     window.addEventListener('resize', updateRendererSize);
 
+    // 监听容器尺寸变化（首次挂载和布局变化时也能正确更新尺寸）
+    const resizeObserver = new ResizeObserver(() => updateRendererSize());
+    resizeObserver.observe(canvasRef.current);
+
     // 开始动画循环
     startAnimationLoop();
+
+    // 清理函数
+    return () => {
+      resizeObserver.disconnect();
+    };
   }, []);
   //点云方法
   const load3DModel = useCallback(() => {
@@ -225,7 +244,9 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       // 创建材质和网格 - 使用 PointsMaterial 而不是 MeshPhongMaterial
       const material = new THREE.PointsMaterial({
         size: 0.05,
-        vertexColors: true
+        vertexColors: true,
+        transparent: true,
+        opacity: 1.0
       });
 
       // 创建 Points 对象而不是 Mesh
@@ -258,6 +279,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
 
       // 触发一次渲染
       needsUpdateRef.current = true;
+      modelReadyRef.current = true;
     }, undefined, err => console.error('加载失败', err));
   }, [plyFileUrl]);
   
@@ -298,7 +320,9 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
         metalness: 0.2,
         roughness: 0.5,
         flatShading: false,
-        side: THREE.DoubleSide  // ← 添加这一行
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 1.0
       });
 
       const mesh = new THREE.Mesh(geometry, material);
@@ -330,6 +354,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
 
       // 触发一次渲染
       needsUpdateRef.current = true;
+      modelReadyRef.current = true;
     }, undefined, err => console.error('加载失败', err));
   }, [plyFileUrl]);
 
@@ -424,14 +449,41 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
   const updateRendererSize = useCallback(() => {
     if (!canvasRef.current || !rendererRef.current || !cameraRef.current) return;
 
-    const width = canvasRef.current.clientWidth;
-    const height = canvasRef.current.clientHeight;
+    const width = Math.max(1, canvasRef.current.clientWidth);
+    const height = Math.max(1, canvasRef.current.clientHeight);
 
     rendererRef.current.setSize(width, height);
     cameraRef.current.aspect = width / height;
     cameraRef.current.updateProjectionMatrix();
 
     needsUpdateRef.current = true;
+  }, []);
+
+  // 清空模型事件（删除文件/重置）
+  useEffect(() => {
+    const clear = () => {
+      if (plyMeshRef.current && sceneRef.current) {
+        sceneRef.current.remove(plyMeshRef.current);
+        if (plyMeshRef.current.geometry) plyMeshRef.current.geometry.dispose();
+        if ((plyMeshRef.current as any).material) {
+          const mat = (plyMeshRef.current as any).material as THREE.Material | THREE.Material[];
+          if (Array.isArray(mat)) mat.forEach(m => m.dispose()); else mat.dispose();
+        }
+        plyMeshRef.current = null;
+      }
+      boundaryLinesRef.current.forEach(line => { sceneRef.current?.remove(line); line.geometry.dispose(); (line.material as THREE.Material)?.dispose?.(); });
+      boundaryLinesRef.current = [];
+      coordMarkersRef.current.forEach(m => { sceneRef.current?.remove(m); m.geometry.dispose(); (m.material as THREE.Material)?.dispose?.(); });
+      coordMarkersRef.current = [];
+      modelReadyRef.current = false;
+      needsUpdateRef.current = true;
+      if (rendererRef.current && sceneRef.current && cameraRef.current) {
+        rendererRef.current.clear();
+        rendererRef.current.render(sceneRef.current, cameraRef.current);
+      }
+    };
+    const off = eventBus.on('clearModel', clear);
+    return () => { off(); };
   }, []);
 
   // 开始动画循环
@@ -445,14 +497,48 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
         controlsRef.current.update();
       }
 
+      // 确保有模型时持续渲染（防止长时间切换后空白）
       if (needsUpdateRef.current) {
         rendererRef.current!.render(sceneRef.current!, cameraRef.current!);
         needsUpdateRef.current = false;
+      } else if (plyMeshRef.current && sceneRef.current.children.includes(plyMeshRef.current)) {
+        // 即使不需要更新，只要有模型就持续渲染
+        rendererRef.current!.render(sceneRef.current!, cameraRef.current!);
       }
     };
 
     animate();
   }, []);
+
+  // 应用透明度到当前模型
+  const applyModelOpacity = useCallback((alpha: number) => {
+    if (!plyMeshRef.current) return;
+
+    const effectiveOpacity = Math.max(0, Math.min(1, 1 - alpha)); // 滑块值越大越透明
+
+    const object = plyMeshRef.current;
+    if (object instanceof THREE.Points) {
+      const mat = object.material as THREE.PointsMaterial;
+      mat.transparent = true;
+      mat.opacity = effectiveOpacity;
+      mat.needsUpdate = true;
+    } else if (object instanceof THREE.Mesh) {
+      const mat = object.material as THREE.MeshStandardMaterial;
+      mat.transparent = true;
+      mat.opacity = effectiveOpacity;
+      mat.needsUpdate = true;
+    }
+
+    needsUpdateRef.current = true;
+  }, []);
+
+  // 监听透明度变化事件
+  useEffect(() => {
+    const unsub = eventBus.on('modelOpacityChanged', (value: number) => {
+      applyModelOpacity(value);
+    });
+    return () => { unsub(); };
+  }, [applyModelOpacity]);
 
   // 鼠标按下事件处理
   const onMouseDown = useCallback((event: MouseEvent) => {
@@ -616,7 +702,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       formData.append('ply_file', blob, 'selected_region.ply');
       formData.append('generate_type', 'boundary');
 
-      const response = await fetch('http://127.0.0.1:5000/process_slope_ply', {
+      const response = await fetch('http://212.64.29.33:5001/process_slope_ply', {
         method: 'POST',
         body: formData
       });
@@ -732,14 +818,58 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     }
   }, [plyFileUrl, fileType, shouldRender, loadContent]);
 
+  // 监听容器显示状态变化，当从隐藏变为显示时强制触发渲染
+  useEffect(() => {
+    if (!canvasRef.current || !rendererRef.current) return;
+
+    const checkVisibility = () => {
+      const rect = canvasRef.current?.getBoundingClientRect();
+      const isVisible = rect && rect.width > 0 && rect.height > 0;
+      
+      if (isVisible && plyMeshRef.current && sceneRef.current && cameraRef.current) {
+        // 容器变为可见且模型存在时，更新渲染器尺寸并强制渲染
+        updateRendererSize();
+        needsUpdateRef.current = true;
+        requestAnimationFrame(() => {
+          if (rendererRef.current && sceneRef.current && cameraRef.current) {
+            rendererRef.current.render(sceneRef.current, cameraRef.current);
+          }
+        });
+      }
+    };
+
+    // 使用MutationObserver监听容器的display变化
+    const observer = new MutationObserver(checkVisibility);
+    if (canvasRef.current.parentElement) {
+      observer.observe(canvasRef.current.parentElement, {
+        attributes: true,
+        attributeFilter: ['style']
+      });
+    }
+
+    // 使用ResizeObserver监听容器尺寸变化
+    const resizeObserver = new ResizeObserver(checkVisibility);
+    resizeObserver.observe(canvasRef.current);
+
+    // 延迟检查一次（处理初始状态）
+    setTimeout(checkVisibility, 100);
+
+    return () => {
+      observer.disconnect();
+      resizeObserver.disconnect();
+    };
+  }, [updateRendererSize]);
+
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
       <div
         ref={canvasRef}
         style={{
-          flex: 1,
-          height: "100%",
-          width: "100%",
+          position: 'absolute',
+          top: 0,
+          right: 0,
+          bottom: 0,
+          left: 0,
           background: "#f1f2f6",
           borderRadius: "8px",
         }}

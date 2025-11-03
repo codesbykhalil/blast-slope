@@ -2,35 +2,17 @@ import React, { useState, useRef } from "react"
 import { useStyletron } from "baseui"
 import { Block } from "baseui/block"
 import { Button } from "baseui/button"
+import { StatefulPopover, PLACEMENT } from "baseui/popover"
 import AngleDoubleLeft from "~/components/Icons/AngleDoubleLeft"
 import Scrollable from "~/components/Scrollable"
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
 import { useModelStore, FileType } from "~/store/modelStore"
 import eventBus from "~/utils/eventBus"
 
-// 文件类型选项
+// 文件类型选项（移除图片类型：仅 3D / 点云）
 const fileTypeOptions = [
-  {
-    id: FileType.MODEL,
-    name: "导入3D模型",
-    description: "支持PLY格式的3D网格模型",
-    icon: "📦",
-    accept: ".ply"
-  },
-  {
-    id: FileType.POINT_CLOUD,
-    name: "导入点云数据",
-    description: "支持PLY、XYZ、PTS等点云格式",
-    icon: "☁️",
-    accept: ".ply,.xyz,.pts,.csv,.pcd,.gltf,.json,.bin"
-  },
-  {
-    id: FileType.IMAGE,
-    name: "导入图像",
-    description: "支持JPG、PNG等图像格式",
-    icon: "🖼️",
-    accept: ".jpg,.jpeg,.png,.gif,.bmp"
-  }
+  { id: FileType.MODEL, name: "3D", description: "PLY 网格模型", icon: "📦", accept: ".ply" },
+  { id: FileType.POINT_CLOUD, name: "点云", description: "PLY 点云", icon: "☁️", accept: ".ply" }
 ]
 
 export default function Import() {
@@ -47,11 +29,48 @@ export default function Import() {
     setPlyFileName, 
     setPlyFileUrl, 
     setFileType,
+    thumbnails,
+    setThumbnail,
     resetModelState 
   } = useModelStore()
 
   const [isUploading, setIsUploading] = useState(false)
   const [isDragOver, setIsDragOver] = useState(false)
+  const [thumbnailUrl, setThumbnailUrl] = useState<string | null>(null)
+  const [isHovering, setIsHovering] = useState(false)
+
+  // 生成缓存键（使用文件名和类型）
+  const getThumbKey = (name?: string | null, type?: FileType) => `${name || ''}|${type || ''}`
+
+  // 当文件导入时：根据当前文件类型生成缩略图
+  React.useEffect(() => {
+    if (!plyFileUrl || !plyFileName) { 
+      setThumbnailUrl(null)
+      return 
+    }
+    
+    // 使用文件名和类型作为缓存键
+    const key = getThumbKey(plyFileName, fileType)
+    if (thumbnails && thumbnails[key]) {
+      setThumbnailUrl(thumbnails[key])
+      return
+    }
+    
+    // 监听缩略图生成完成事件
+    const onReady = (data: string | { url: string; fileType?: FileType }) => {
+      const url = typeof data === 'string' ? data : data.url
+      const thumbFileType = typeof data === 'object' ? (data.fileType || fileType) : fileType
+      const thumbKey = getThumbKey(plyFileName, thumbFileType)
+      if (thumbFileType === fileType) {
+        setThumbnailUrl(url)
+      }
+      setThumbnail(thumbKey, url)
+    }
+    const off = eventBus.on('modelThumbnailReady', onReady)
+    // 请求生成当前文件类型的缩略图
+    eventBus.emit('requestModelThumbnail', fileType)
+    return () => off()
+  }, [plyFileUrl, plyFileName, fileType, thumbnails, setThumbnail])
 
   // 处理文件选择
   const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -68,24 +87,13 @@ export default function Import() {
     setPlyFileName(file.name)
     setPlyFileUrl(fileUrl)
     
-    // 根据文件扩展名设置文件类型
-    const extension = file.name.toLowerCase().split('.').pop()
+    // 首次导入默认为3D模式
+    const extension = file.name.toLowerCase().split('.')?.pop()
     if (extension === 'ply') {
-      // PLY文件需要进一步判断是模型还是点云
-      // 这里可以根据文件大小或其他特征来判断
-      // 暂时根据用户选择的类型来设置
-      const currentFileType = fileTypeOptions.find(opt => opt.id === fileType)
-      if (currentFileType) {
-        // 保持用户选择的类型
-        console.log('保持用户选择的文件类型:', currentFileType.name)
-      } else {
-        // 默认设为3D模型
+      // 如果没有设置类型或当前类型不是3D，则设置为3D
+      if (!fileType || fileType === FileType.NONE) {
         setFileType(FileType.MODEL)
       }
-    } else if (['jpg', 'jpeg', 'png', 'gif', 'bmp'].includes(extension || '')) {
-      setFileType(FileType.IMAGE)
-    } else if (['xyz', 'pts', 'csv', 'pcd', 'gltf', 'json', 'bin'].includes(extension || '')) {
-      setFileType(FileType.POINT_CLOUD)
     } else {
       setFileType(FileType.MODEL)
     }
@@ -96,6 +104,9 @@ export default function Import() {
     setTimeout(() => {
       setIsUploading(false)
     }, 1000)
+
+    // 重置 input 值，便于重复选择同一文件
+    if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
   // 处理文件类型切换（互斥操作）
@@ -124,7 +135,12 @@ export default function Import() {
       URL.revokeObjectURL(plyFileUrl)
     }
     resetModelState()
+    // 清空画布与状态
+    eventBus.emit('clearModel')
     eventBus.emit('startCanvasRendering')
+    setThumbnailUrl(null)
+    // 允许选择相同文件再次触发 onChange
+    if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
   // 处理拖拽事件
@@ -285,61 +301,54 @@ export default function Import() {
               style={{ display: "none" }}
             />
             
-            {/* 当前文件信息 */}
+            {/* 当前文件卡片（缩略图 + 文件名 + 菜单） */}
             {plyFileName && (
-              <div className={css({
-                padding: "12px",
-                backgroundColor: "#f8f9fa",
-                borderRadius: "8px",
-                border: "1px solid #e0e0e0",
-                marginTop: "12px"
-              })}>
-                <div style={{
-                  fontSize: "12px", // 从14px减小到12px
-                  fontWeight: "500",
-                  marginBottom: "4px",
-                  color: "#000"
-                }}>
-                  当前文件：
-                </div>
-                <div style={{
-                  fontSize: "10px", // 从12px减小到10px
-                  color: "#666",
-                  wordBreak: "break-all"
-                }}>
-                  {plyFileName}
-                </div>
-                <div style={{
-                  fontSize: "10px", // 从12px减小到10px
-                  color: "#888",
-                  marginTop: "4px"
-                }}>
-                  类型：{fileTypeOptions.find(opt => opt.id === fileType)?.name}
-                </div>
-                <Button
-                  onClick={handleClearFile}
-                  kind="secondary"
-                  overrides={{
-                    BaseButton: {
-                      style: {
-                        width: "100%",
-                        backgroundColor: "transparent",
-                        color: "#666",
-                        border: "1px solid #e0e0e0",
-                        borderRadius: "8px",
-                        padding: "8px",
-                        fontSize: "12px",
-                        marginTop: "8px",
-                        ":hover": {
-                          backgroundColor: "#f5f5f5",
-                          borderColor: "#ccc"
-                        }
-                      }
-                    }
-                  }}
+              <div className={css({ marginTop: "12px" })}>
+                <div
+                  className={css({
+                    position: "relative",
+                    border: "1px solid #e0e0e0",
+                    borderRadius: "10px",
+                    overflow: "hidden",
+                    backgroundColor: "#ffffff",
+                    boxShadow: "0 2px 8px rgba(0,0,0,0.06)"
+                  })}
+                  onMouseEnter={() => setIsHovering(true)}
+                  onMouseLeave={() => setIsHovering(false)}
                 >
-                  清除文件
-                </Button>
+                  {/* 缩略图区域 */}
+                  <div style={{ width: '100%', height: 140, background: '#f5f7fa', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    {thumbnailUrl ? (
+                      <img src={thumbnailUrl} alt="模型缩略图" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    ) : (
+                      <span style={{ fontSize: 12, color: '#999' }}>生成缩略图中…</span>
+                    )}
+                  </div>
+
+                  {/* 类型徽标（左上角常驻，只显示，不可切换） */}
+                  <div
+                    style={{ position: 'absolute', top: 8, left: 8, background: 'rgba(40,85,252,0.9)', color: '#fff', padding: '2px 6px', borderRadius: 6, fontSize: 11, fontWeight: 600 }}
+                  >
+                    {fileType === FileType.POINT_CLOUD ? '点云' : fileType === FileType.MODEL ? '3D' : ''}
+                  </div>
+                  {/* 文件名居中 */}
+                  <div style={{ padding: '8px 10px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <div style={{ fontSize: 12, color: '#000', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={plyFileName}>{plyFileName}</div>
+                  </div>
+
+                  {/* 悬停显示删除按钮（代替三点菜单） */}
+                  {isHovering && (
+                    <div style={{ position: 'absolute', top: 8, right: 8 }}>
+                      <div
+                        title="删除文件"
+                        onClick={() => handleClearFile()}
+                        style={{ width: 28, height: 28, borderRadius: 14, background: 'rgba(255,255,255,0.95)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 2px 6px rgba(0,0,0,0.15)', cursor: 'pointer', color: '#d00', fontWeight: 700 }}
+                      >
+                        ×
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </Block>

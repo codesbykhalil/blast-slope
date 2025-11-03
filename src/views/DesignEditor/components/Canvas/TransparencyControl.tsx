@@ -19,8 +19,8 @@ export default function TransparencyControl() {
   return (
     <div className={css({
       position: 'fixed',
-      top: 'calc(50% + 90px)',
-      right: '10px',
+      top: 'calc(50% + 60px)',
+      right: '25px',
       transform: 'translateY(-50%)',
       width: '70px',
       backgroundColor: 'rgba(255, 255, 255, 0.8)',
