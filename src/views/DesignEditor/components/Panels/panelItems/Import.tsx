@@ -42,7 +42,7 @@ export default function Import() {
   // 生成缓存键（使用文件名和类型）
   const getThumbKey = (name?: string | null, type?: FileType) => `${name || ''}|${type || ''}`
 
-  // 当文件导入时：根据当前文件类型生成缩略图
+  // 当文件导入时：监听缩略图生成完成事件（缩略图由Canvas2D自动生成）
   React.useEffect(() => {
     if (!plyFileUrl || !plyFileName) { 
       setThumbnailUrl(null)
@@ -53,10 +53,10 @@ export default function Import() {
     const key = getThumbKey(plyFileName, fileType)
     if (thumbnails && thumbnails[key]) {
       setThumbnailUrl(thumbnails[key])
-      return
+      return 
     }
     
-    // 监听缩略图生成完成事件
+    // 监听缩略图生成完成事件（由Canvas2D自动生成并发送）
     const onReady = (data: string | { url: string; fileType?: FileType }) => {
       const url = typeof data === 'string' ? data : data.url
       const thumbFileType = typeof data === 'object' ? (data.fileType || fileType) : fileType
@@ -67,8 +67,7 @@ export default function Import() {
       setThumbnail(thumbKey, url)
     }
     const off = eventBus.on('modelThumbnailReady', onReady)
-    // 请求生成当前文件类型的缩略图
-    eventBus.emit('requestModelThumbnail', fileType)
+    // 注意：不再手动请求缩略图，因为Canvas2D会在首次导入时自动生成
     return () => off()
   }, [plyFileUrl, plyFileName, fileType, thumbnails, setThumbnail])
 
@@ -317,23 +316,19 @@ export default function Import() {
                   onMouseLeave={() => setIsHovering(false)}
                 >
                   {/* 缩略图区域 */}
-                  <div style={{ width: '100%', height: 140, background: '#f5f7fa', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <div style={{ width: '100%', height: 140, background: '#f5f7fa', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
                     {thumbnailUrl ? (
                       <img src={thumbnailUrl} alt="模型缩略图" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                     ) : (
                       <span style={{ fontSize: 12, color: '#999' }}>生成缩略图中…</span>
                     )}
-                  </div>
-
-                  {/* 类型徽标（左上角常驻，只显示，不可切换） */}
-                  <div
-                    style={{ position: 'absolute', top: 8, left: 8, background: 'rgba(40,85,252,0.9)', color: '#fff', padding: '2px 6px', borderRadius: 6, fontSize: 11, fontWeight: 600 }}
-                  >
-                    {fileType === FileType.POINT_CLOUD ? '点云' : fileType === FileType.MODEL ? '3D' : ''}
-                  </div>
-                  {/* 文件名居中 */}
-                  <div style={{ padding: '8px 10px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <div style={{ fontSize: 12, color: '#000', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={plyFileName}>{plyFileName}</div>
+                    
+                    {/* 类型徽标（左上角常驻，只显示，不可切换） */}
+                    <div
+                      style={{ position: 'absolute', top: 8, left: 8, background: 'rgba(40,85,252,0.9)', color: '#fff', padding: '2px 6px', borderRadius: 6, fontSize: 11, fontWeight: 600 }}
+                    >
+                      {fileType === FileType.POINT_CLOUD ? '点云' : fileType === FileType.MODEL ? '3D' : ''}
+                    </div>
                   </div>
 
                   {/* 悬停显示删除按钮（代替三点菜单） */}
@@ -348,6 +343,10 @@ export default function Import() {
                       </div>
                     </div>
                   )}
+                </div>
+                {/* 文件名显示在卡片下方 */}
+                <div style={{ marginTop: '8px', padding: '0 4px' }}>
+                  <div style={{ fontSize: 12, color: '#000', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'center' }} title={plyFileName}>{plyFileName}</div>
                 </div>
               </div>
             )}

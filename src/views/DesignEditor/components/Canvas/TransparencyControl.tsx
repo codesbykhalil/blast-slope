@@ -5,15 +5,31 @@ import eventBus from "~/utils/eventBus"
 
 export default function TransparencyControl() {
   const [css] = useStyletron()
-  const [modelOpacity, setModelOpacity] = useState([0.8])
+  // 初始值改为1.0（完全不透明），对应100%
+  const [modelOpacity, setModelOpacity] = useState([1.0])
+  
+  // 组件挂载时发送初始透明度值
+  React.useEffect(() => {
+    const initialOpacityPercent = Math.round(modelOpacity[0] * 100);
+    console.log('[TransparencyControl] 组件挂载，发送初始透明度值:', initialOpacityPercent);
+    eventBus.emit('modelOpacityChanged', initialOpacityPercent);
+  }, []);
 
   // 处理透明度变化
   const handleOpacityChange = (value: number[]) => {
-    console.log('TransparencyControl 透明度滑块变化:', value[0]);
+    const opacityValue = value[0]; // 0-1之间
+    const opacityPercent = Math.round(opacityValue * 100); // 转换为0-100
     setModelOpacity(value)
-    // 通过eventBus发送透明度变化事件
-    eventBus.emit('modelOpacityChanged', value[0])
-    console.log('TransparencyControl 已发送透明度变化事件:', value[0]);
+    
+    console.log('[TransparencyControl] ===== 透明度变化开始 =====');
+    console.log('[TransparencyControl] 滑块值(0-1):', opacityValue);
+    console.log('[TransparencyControl] 转换后百分比(0-100):', opacityPercent);
+    
+    // 通过eventBus发送透明度变化事件（发送0-100的值）
+    eventBus.emit('modelOpacityChanged', opacityPercent)
+    
+    console.log('[TransparencyControl] 已发送事件 modelOpacityChanged，值:', opacityPercent);
+    console.log('[TransparencyControl] ===== 透明度变化结束 =====');
   }
 
   return (
@@ -55,7 +71,7 @@ export default function TransparencyControl() {
         padding: "2px",
         borderRadius: "4px"
       })}>
-        {Math.round((1 - modelOpacity[0]) * 100)}%
+        {Math.round(modelOpacity[0] * 100)}%
       </div>
       
       {/* 竖直滑块控制区域 */}
@@ -90,7 +106,7 @@ export default function TransparencyControl() {
               top: 0,
               left: 0,
               width: "100%",
-              height: `${modelOpacity[0] * 100}%`,
+              height: `${(1 - modelOpacity[0]) * 100}%`, // 反转显示逻辑
               backgroundColor: "#d0d8ff",
               borderTopLeftRadius: "3px",
               borderTopRightRadius: "3px",
@@ -102,7 +118,7 @@ export default function TransparencyControl() {
               className={css({
                 position: "absolute",
                 left: "-5px",
-                top: `${modelOpacity[0] * 100}%`,
+                top: `${(1 - modelOpacity[0]) * 100}%`, // 反转显示逻辑
                 transform: "translateY(-50%)",
                 width: "16px",
                 height: "16px",
@@ -118,11 +134,24 @@ export default function TransparencyControl() {
               })}
               onMouseDown={(e) => {
                 e.preventDefault();
-                const rect = e.currentTarget.parentElement!.getBoundingClientRect();
+                e.stopPropagation();
+                // 获取滑块条容器的rect
+                const sliderBar = e.currentTarget.parentElement;
+                if (!sliderBar) return;
+                const rect = sliderBar.getBoundingClientRect();
+                const sliderHeight = rect.height;
+                
+                console.log('[TransparencyControl] 鼠标按下 - sliderHeight:', sliderHeight);
+                
                 const handleMouseMove = (moveEvent: MouseEvent) => {
                   const y = moveEvent.clientY - rect.top;
-                  const percentage = Math.max(0, Math.min(1, y / rect.height));
-                  const newValue = percentage;
+                  // 滑块是从上到下，y越大percentage越大，但需要反转逻辑
+                  // 向下滑动（y增大）-> 减小透明度（opacity增大）
+                  // 向上滑动（y减小）-> 增大透明度（opacity减小）
+                  const percentage = Math.max(0, Math.min(1, y / sliderHeight));
+                  const newValue = 1 - percentage; // 反转逻辑
+                  
+                  console.log('[TransparencyControl] 鼠标移动 - clientY:', moveEvent.clientY, 'rect.top:', rect.top, 'y:', y, 'percentage:', percentage, 'newValue (反转后):', newValue);
                   handleOpacityChange([newValue]);
                 };
                 
@@ -130,6 +159,13 @@ export default function TransparencyControl() {
                   document.removeEventListener('mousemove', handleMouseMove);
                   document.removeEventListener('mouseup', handleMouseUp);
                 };
+                
+                // 初始点击时也更新一次
+                const initialY = e.clientY - rect.top;
+                const initialPercentage = Math.max(0, Math.min(1, initialY / sliderHeight));
+                const initialValue = 1 - initialPercentage; // 反转逻辑
+                console.log('[TransparencyControl] 初始点击 - initialY:', initialY, 'initialPercentage:', initialPercentage, 'initialValue (反转后):', initialValue);
+                handleOpacityChange([initialValue]);
                 
                 document.addEventListener('mousemove', handleMouseMove);
                 document.addEventListener('mouseup', handleMouseUp);

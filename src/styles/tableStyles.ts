@@ -1,6 +1,6 @@
 import { CSSProperties } from "react"
 
-// 表格容器样式 - 磨砂效果，圆角边框，轻微阴影
+// 表格容器样式 - 磨砂效果，圆角边框，轻微阴影，淡蓝色边框（最外圈）
 export const tableContainerStyle: CSSProperties = {
   width: "100%",
   backgroundColor: "rgba(248, 252, 255, 0.6)", // 调淡蓝色背景
@@ -8,7 +8,7 @@ export const tableContainerStyle: CSSProperties = {
   WebkitBackdropFilter: "blur(25px) saturate(200%)",
   fontSize: "12px",
   borderRadius: "8px",
-  border: "1px solid rgba(255, 255, 255, 0.4)", // 恢复原先的白色边框
+  border: "1px solid rgba(255, 255, 255, 0.2)", // 与单元格边框颜色一致
   overflow: "hidden",
   boxShadow: "0 4px 12px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.4)",
   position: "relative"
@@ -24,7 +24,7 @@ export const tableStyle: CSSProperties = {
 // 表格头部样式 - 半透明背景，底部边框，让磨砂效果透过来
 export const tableHeaderStyle: CSSProperties = {
   padding: "2px 3px",
-  border: "1px solid rgba(255, 255, 255, 0.3)",
+  border: "1px solid rgba(255, 255, 255, 0.2)", // 恢复为白色边框，与单元格一致
   borderBottom: "1px solid rgba(0, 0, 0, 0.1)",
   backgroundColor: "rgba(248, 248, 251, 0.4)",
   fontWeight: "500",
@@ -35,7 +35,7 @@ export const tableHeaderStyle: CSSProperties = {
 // 表格单元格样式 - 透明背景，让磨砂效果透过来
 export const tableCellStyle: CSSProperties = {
   padding: "1px 3px",
-  border: "1px solid rgba(255, 255, 255, 0.2)",
+  border: "1px solid rgba(255, 255, 255, 0.2)", // 恢复为白色边框，与最外圈一致
   textAlign: "center",
   backgroundColor: "transparent",
   fontSize: "11px"
@@ -100,21 +100,45 @@ export const typeIndicatorStyle: CSSProperties = {
   gap: "4px"
 }
 
-// 类型圆点基础样式
+// 类型圆点基础样式（带"i"符号的统一样式）- 减小尺寸
 export const typeDotStyle: CSSProperties = {
-  width: "8px",
-  height: "8px",
-  borderRadius: "50%"
+  width: "14px", // 从16px减小到14px
+  height: "14px", // 从16px减小到14px
+  borderRadius: "50%",
+  backgroundColor: "#666",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  fontSize: "9px", // 从10px减小到9px，保持比例
+  color: "white",
+  fontWeight: "bold",
+  cursor: "pointer"
 }
 
-// 坡顶点圆点样式 - 绿色
+// 坡顶点圆点样式 - 绿色（保持原有的小圆点，用于表格内）
 export const typeDotTopStyle: CSSProperties = {
-  ...typeDotStyle,
+  width: "8px",
+  height: "8px",
+  borderRadius: "50%",
   backgroundColor: "#28a745"
 }
 
-// 坡脚点圆点样式 - 橙色
+// 坡脚点圆点样式 - 橙色（保持原有的小圆点，用于表格内）
 export const typeDotBottomStyle: CSSProperties = {
-  ...typeDotStyle,
+  width: "8px",
+  height: "8px",
+  borderRadius: "50%",
   backgroundColor: "#ffa500"
+}
+
+// 选点提示圆点样式
+export const typeDotHintStyle: CSSProperties = {
+  ...typeDotStyle,
+  marginLeft: "5px", // 减小间距
+  alignSelf: "center", // 确保垂直居中对齐
+  display: "flex", // 确保flex布局生效
+  alignItems: "center",
+  justifyContent: "center",
+  flexShrink: 0, // 防止flex容器中缩小
+  margin: 0
 }

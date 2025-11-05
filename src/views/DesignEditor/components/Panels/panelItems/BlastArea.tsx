@@ -29,8 +29,10 @@ import {
   deleteButtonHoverHandlers as tableDeleteButtonHoverHandlers,
   typeCellStyle,
   typeIndicatorStyle,
+  typeDotStyle,
   typeDotTopStyle,
-  typeDotBottomStyle
+  typeDotBottomStyle,
+  typeDotHintStyle
 } from "~/styles/tableStyles"
 
 
@@ -327,6 +329,7 @@ export default function BlastArea() {
 
   // 检查是否有有效数据
   const hasValidCoordData = coordTableData.some(item => item.x !== 0 || item.y !== 0);
+  // 注意：坡顶坡脚线现在可以自动识别，所以不需要强制要求有输入数据
   const hasValidSlopeData = slopeTopData.some(item => item.x !== 0 || item.y !== 0) || 
                            slopeBottomData.some(item => item.x !== 0 || item.y !== 0);
   // 检查是否有有效的参数数据
@@ -682,16 +685,26 @@ export default function BlastArea() {
                 marginBottom: "0.25rem",
                 color: "#000",
                 display: 'flex',
-                alignItems: 'center',
-                gap: '8px'
+                alignItems: 'flex-start', // 顶部对齐
+                gap: '4px'
               }}
             >
-              <span>
+              <span style={{ 
+                lineHeight: '1', 
+                display: 'inline-block', 
+                padding: 0,
+                margin: 0
+              }}>
                 智能识别坡顶坡脚线
               </span>
+              <div 
+                style={typeDotHintStyle} 
+                onMouseEnter={(e) => handleTooltipShow('slopeLineHint', e)}
+                onMouseLeave={handleTooltipHide}
+              >
+                i
+              </div>
             </Block>
-            
-
 
             {/* 坡顶点表格 - 常驻显示 */}
             <div style={{ marginBottom: 6 }}>
@@ -903,8 +916,8 @@ export default function BlastArea() {
                 <div style={hasValidSlopeData ? buttonTextStyle : disabledButtonTextStyle}>
                   确定并绘图
                 </div>
-                </div>
               </div>
+            </div>
               
             {/* 爆区参数 */}
             <Block marginBottom="0.5rem">
@@ -954,24 +967,13 @@ export default function BlastArea() {
                     style={{ 
                       position: "relative", 
                       display: "inline-block",
-                      marginLeft: "8px",
+                      marginLeft: "4px",
                       cursor: "pointer"
                     }}
                     onMouseEnter={(e) => handleTooltipShow('superDepth', e)}
                     onMouseLeave={handleTooltipHide}
                   >
-                    <div style={{
-                      width: "16px",
-                      height: "16px",
-                      borderRadius: "50%",
-                      backgroundColor: "#666",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      fontSize: "10px",
-                      color: "white",
-                      fontWeight: "bold"
-                    }}>
+                    <div style={typeDotHintStyle}>
                       i
                     </div>
                   </div>
@@ -1005,24 +1007,13 @@ export default function BlastArea() {
                     style={{ 
                       position: "relative", 
                       display: "inline-block",
-                      marginLeft: "8px",
+                      marginLeft: "4px",
                       cursor: "pointer"
                     }}
                     onMouseEnter={(e) => handleTooltipShow('slopeAngle', e)}
                     onMouseLeave={handleTooltipHide}
                   >
-                    <div style={{
-                      width: "16px",
-                      height: "16px",
-                      borderRadius: "50%",
-                      backgroundColor: "#666",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      fontSize: "10px",
-                      color: "white",
-                      fontWeight: "bold"
-                    }}>
+                    <div style={typeDotHintStyle}>
                       i
                     </div>
                   </div>
@@ -1067,6 +1058,7 @@ export default function BlastArea() {
         >
           {activeTooltip === 'superDepth' && '超深是指炮孔的实际深度超出边坡台阶高度的部分'}
           {activeTooltip === 'slopeAngle' && '开挖面倾角是指边坡坡面与水平面之间所形成的夹角'}
+          {activeTooltip === 'slopeLineHint' && '可在3D模型上手动选点'}
         </div>,
         document.body
       )}

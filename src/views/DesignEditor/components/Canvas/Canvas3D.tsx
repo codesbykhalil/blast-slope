@@ -63,11 +63,33 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
   const plyMeshRef = useRef<THREE.Mesh | THREE.Points | null>(null);
   const needsUpdateRef = useRef<boolean>(false);
   
+  // 材质引用（用于直接访问材质，避免通过mesh访问）- 移到组件顶层，确保在loadPLYModel中可访问
+  const materialRef = useRef<THREE.Material | null>(null);
+  
   // 边界线和标记点存储
   const boundaryLinesRef = useRef<THREE.Line[]>([]);
   const coordMarkersRef = useRef<THREE.Mesh[]>([]);
   const lastSelectedIndicesRef = useRef<number[]>([]);
   const modelReadyRef = useRef<boolean>(false);
+  
+  // 坐标系辅助器引用（用于左下角显示，原点固定，显示XYZ）
+  const axesHelperRef = useRef<THREE.Group | null>(null);
+  
+  // 坡顶坡底选点模式
+  const slopePointSelectionModeRef = useRef<{
+    enabled: boolean;
+    maxPoints: number;
+    currentPoints: Array<{x: number, y: number, z: number, type: 'top' | 'bottom'}>;
+    callback?: (points: Array<{x: number, y: number, z: number, type: 'top' | 'bottom'}>) => void;
+  }>({
+    enabled: false,
+    maxPoints: 4,
+    currentPoints: []
+  });
+  
+  // 坡顶坡底选点标记
+  const slopePointMarkersRef = useRef<THREE.Mesh[]>([]);
+  const slopePointLabelsRef = useRef<THREE.Sprite[]>([]);
 
   // 选择状态
   const isSelectingRef = useRef<boolean>(false);
@@ -105,7 +127,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     scene.background = new THREE.Color(0xffffff);
     sceneRef.current = scene;
 
-    // 创建相机 - 参考three2.html的设置
+    // 创建相机
     const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 2000);
     camera.position.set(5, 5, 2);
     camera.up.set(0, 0, 1); // Z轴向上
@@ -115,12 +137,15 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     // 创建渲染器
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
-      alpha: true,
-      powerPreference: 'high-performance'
+      alpha: true, // 启用alpha通道，支持透明度
+      powerPreference: 'high-performance',
+      preserveDrawingBuffer: false
     });
     renderer.setPixelRatio(window.devicePixelRatio);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // 确保渲染器支持透明度渲染
+    renderer.setClearColor(0xf5f7fa, 1);
     rendererRef.current = renderer;
 
     // 添加到 DOM
@@ -148,7 +173,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     fillLight.position.set(-3, 2, 3);
     scene.add(fillLight);
 
-    // 创建控制器 - 参考three2.html的设置
+    // 创建控制器
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.05;
@@ -168,6 +193,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
 
     // 添加事件监听器
     renderer.domElement.addEventListener('mousedown', onMouseDown);
+    renderer.domElement.addEventListener('click', onMouseClick);
     renderer.domElement.addEventListener('mousemove', onMouseMove);
     renderer.domElement.addEventListener('mouseup', onMouseUp);
     // 移除键盘事件监听器的添加
@@ -241,16 +267,30 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
 
       geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
-      // 创建材质和网格 - 使用 PointsMaterial 而不是 MeshPhongMaterial
+      // 创建材质和网格 - 使用 PointsMaterial（参考three3.html）
       const material = new THREE.PointsMaterial({
         size: 0.05,
         vertexColors: true,
         transparent: true,
-        opacity: 1.0
+        opacity: 1.0 // 默认不透明，由透明度控件控制
+        // 注意：three3.html中没有设置depthWrite和alphaTest，保持默认值即可
       });
+      
+      // 保存材质引用 - 确保在points创建之前保存
+      materialRef.current = material;
+      console.log('[Canvas3D] 点云材质创建完成，已保存到materialRef，opacity:', material.opacity, 'transparent:', material.transparent);
 
       // 创建 Points 对象而不是 Mesh
       const points = new THREE.Points(geometry, material);
+      // 确保材质引用正确（points.material可能是数组，需要处理）
+      if (points.material instanceof Array) {
+        materialRef.current = points.material[0];
+      } else {
+        materialRef.current = points.material as THREE.PointsMaterial;
+      }
+      // 3D视图也禁用阴影，保持与2D一致
+      points.castShadow = false;
+      points.receiveShadow = false;
 
       // 不进行旋转，保持原始方向
       // points.rotation.x = Math.PI / 2;
@@ -258,6 +298,14 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       sceneRef.current?.add(points);
       plyMeshRef.current = points;
       
+      // 添加坐标系辅助器（左下角显示，3D视图，原点固定）
+      if (!axesHelperRef.current && sceneRef.current) {
+        import('../../../../utils/axesHelper').then(({ createAxesHelperWithLabels }) => {
+          const axesHelper = createAxesHelperWithLabels(2, false);
+          axesHelperRef.current = axesHelper;
+          sceneRef.current?.add(axesHelper);
+        });
+      }
 
       // 自动调整相机位置 - 参考three2.html的逻辑
       const boundingBox = new THREE.Box3().setFromObject(points);
@@ -314,23 +362,45 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     console.log('正在加载3D模型，路径:', modelFilePath);
 
     loader.load(modelFilePath, geometry => {
-      // 为3D模型创建材质（与点云不同）
+      geometry.computeVertexNormals();
+      
+      // 为3D模型创建材质（完全参考three3.html的实现）
       const material = new THREE.MeshStandardMaterial({
-        color: 0x87CEEB, 
-        metalness: 0.2,
-        roughness: 0.5,
-        flatShading: false,
+        vertexColors: geometry.attributes.color ? true : false,
         side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 1.0
+        transparent: true, // three3.html中直接设置
+        opacity: 1.0, // 默认不透明，由透明度控件控制
+        roughness: 0.7,
+        metalness: 0.2,
+        flatShading: false,
+        color: 0xffffff
+        // 注意：three3.html中没有设置depthWrite和alphaTest，保持默认值即可
       });
+      
+      // 保存材质引用 - 确保在mesh创建之前保存
+      materialRef.current = material;
+      console.log('[Canvas3D] 3D模型材质创建完成，已保存到materialRef，opacity:', material.opacity, 'transparent:', material.transparent);
 
       const mesh = new THREE.Mesh(geometry, material);
+      // 确保材质引用正确（mesh.material可能是数组，需要处理）
+      if (mesh.material instanceof Array) {
+        materialRef.current = mesh.material[0];
+      } else {
+        materialRef.current = mesh.material as THREE.MeshStandardMaterial;
+      }
       // 不进行旋转，保持原始方向
       // mesh.rotation.x = Math.PI / 2; 
       sceneRef.current?.add(mesh);
       plyMeshRef.current = mesh;
       
+      // 添加坐标系辅助器（左下角显示，3D视图，原点固定）
+      if (!axesHelperRef.current && sceneRef.current) {
+        import('../../../../utils/axesHelper').then(({ createAxesHelperWithLabels }) => {
+          const axesHelper = createAxesHelperWithLabels(2, false);
+          axesHelperRef.current = axesHelper;
+          sceneRef.current?.add(axesHelper);
+        });
+      }
 
       // 自动调整相机位置 - 参考three2.html的逻辑
       const boundingBox = new THREE.Box3().setFromObject(mesh);
@@ -475,6 +545,26 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       boundaryLinesRef.current = [];
       coordMarkersRef.current.forEach(m => { sceneRef.current?.remove(m); m.geometry.dispose(); (m.material as THREE.Material)?.dispose?.(); });
       coordMarkersRef.current = [];
+      
+      // 清空坐标系
+      if (axesHelperRef.current && sceneRef.current) {
+        sceneRef.current.remove(axesHelperRef.current);
+        // 清理坐标系的子对象
+        axesHelperRef.current.traverse((child) => {
+          if (child instanceof THREE.Mesh || child instanceof THREE.Line || child instanceof THREE.Points || child instanceof THREE.Sprite) {
+            if (child.geometry) child.geometry.dispose();
+            if (child.material) {
+              if (Array.isArray(child.material)) {
+                child.material.forEach(m => m.dispose());
+              } else {
+                child.material.dispose();
+              }
+            }
+          }
+        });
+        axesHelperRef.current = null;
+      }
+      
       modelReadyRef.current = false;
       needsUpdateRef.current = true;
       if (rendererRef.current && sceneRef.current && cameraRef.current) {
@@ -497,52 +587,253 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
         controlsRef.current.update();
       }
 
-      // 确保有模型时持续渲染（防止长时间切换后空白）
-      if (needsUpdateRef.current) {
-        rendererRef.current!.render(sceneRef.current!, cameraRef.current!);
-        needsUpdateRef.current = false;
-      } else if (plyMeshRef.current && sceneRef.current.children.includes(plyMeshRef.current)) {
-        // 即使不需要更新，只要有模型就持续渲染
-        rendererRef.current!.render(sceneRef.current!, cameraRef.current!);
+      // 更新坐标系位置（固定在左下角，3D视图，原点固定，不随缩放变化）
+      if (axesHelperRef.current && cameraRef.current && sceneRef.current && rendererRef.current) {
+        // 3D视图：坐标系原点固定在世界坐标中（相对于模型），不随相机缩放变化
+        if (plyMeshRef.current) {
+          const boundingBox = new THREE.Box3().setFromObject(plyMeshRef.current);
+          const center = boundingBox.getCenter(new THREE.Vector3());
+          const size = boundingBox.getSize(new THREE.Vector3());
+          const maxDim = Math.max(size.x, size.y, size.z);
+          
+          // 坐标系原点固定在模型左下角（固定在世界坐标中，不随相机变化）
+          const offsetScale = maxDim * 0.1;
+          const fixedOrigin = new THREE.Vector3(
+            center.x - size.x / 2 - offsetScale,
+            center.y - size.y / 2 - offsetScale,
+            center.z - size.z / 2 - offsetScale
+          );
+          
+          // 计算屏幕左下角对应的世界坐标方向
+          const width = rendererRef.current.domElement.clientWidth || 800;
+          const height = rendererRef.current.domElement.clientHeight || 600;
+          const offset = 50;
+          
+          const ndcX = (offset / width) * 2 - 1;
+          const ndcY = -1 + (offset / height) * 2;
+          
+          // 计算从相机到屏幕左下角的方向
+          const screenWorldPos = new THREE.Vector3(ndcX, ndcY, 0.5);
+          screenWorldPos.unproject(cameraRef.current);
+          const screenDir = screenWorldPos.sub(cameraRef.current.position).normalize();
+          
+          // 计算从相机到固定原点的距离（用于保持坐标系大小不变）
+          const cameraToOrigin = fixedOrigin.clone().sub(cameraRef.current.position);
+          const originDistance = cameraToOrigin.length();
+          
+          // 将坐标系放置在屏幕左下角对应的世界位置
+          // 使用固定原点的距离，确保坐标系不随缩放变化
+          const targetPos = cameraRef.current.position.clone().add(screenDir.multiplyScalar(originDistance * 0.3));
+          
+          axesHelperRef.current.position.copy(targetPos);
+        } else {
+          // 如果没有模型，使用固定距离
+          const width = rendererRef.current.domElement.clientWidth || 800;
+          const height = rendererRef.current.domElement.clientHeight || 600;
+          const offset = 50;
+          
+          const ndcX = (offset / width) * 2 - 1;
+          const ndcY = -1 + (offset / height) * 2;
+          
+          const screenWorldPos = new THREE.Vector3(ndcX, ndcY, 0.5);
+          screenWorldPos.unproject(cameraRef.current);
+          const screenDir = screenWorldPos.sub(cameraRef.current.position).normalize();
+          
+          // 使用固定距离，不随缩放变化
+          const fixedDistance = 5;
+          const position = cameraRef.current.position.clone().add(screenDir.multiplyScalar(fixedDistance));
+          axesHelperRef.current.position.copy(position);
+        }
+        
+        // 3D视图：坐标系保持世界坐标方向，不跟随相机旋转
+        axesHelperRef.current.rotation.set(0, 0, 0);
       }
+
+      // 参考three3.html：每帧都无条件渲染，确保透明度变化立即可见
+      // three3.html的animate函数：renderer.render(scene, camera); 没有任何条件判断
+      rendererRef.current!.render(sceneRef.current!, cameraRef.current!);
     };
 
     animate();
   }, []);
 
-  // 应用透明度到当前模型
-  const applyModelOpacity = useCallback((alpha: number) => {
-    if (!plyMeshRef.current) return;
-
-    const effectiveOpacity = Math.max(0, Math.min(1, 1 - alpha)); // 滑块值越大越透明
-
-    const object = plyMeshRef.current;
-    if (object instanceof THREE.Points) {
-      const mat = object.material as THREE.PointsMaterial;
-      mat.transparent = true;
-      mat.opacity = effectiveOpacity;
-      mat.needsUpdate = true;
-    } else if (object instanceof THREE.Mesh) {
-      const mat = object.material as THREE.MeshStandardMaterial;
-      mat.transparent = true;
-      mat.opacity = effectiveOpacity;
-      mat.needsUpdate = true;
-    }
-
-    needsUpdateRef.current = true;
-  }, []);
-
   // 监听透明度变化事件
   useEffect(() => {
+    console.log('[Canvas3D] 注册透明度变化事件监听器');
+    
     const unsub = eventBus.on('modelOpacityChanged', (value: number) => {
-      applyModelOpacity(value);
+      console.log('[Canvas3D] ===== 收到透明度变化事件 =====');
+      console.log('[Canvas3D] 接收到的事件值(0-100):', value);
+      
+      // 转换为0-1范围
+      const opacity = Math.max(0, Math.min(1, value / 100));
+      console.log('[Canvas3D] 转换后的opacity值(0-1):', opacity);
+      
+      // 完全参考three3.html的实现：直接修改material.opacity
+      // three3.html中：modelMaterial.opacity = this.value / 100;
+      // 注意：three3.html中直接访问全局变量modelMaterial，我们通过materialRef访问
+      
+      // 参考Canvas2D的实现，确保透明度更新
+      if (materialRef.current) {
+        console.log('[Canvas3D] 使用materialRef直接设置透明度（参考three3.html）');
+        // three3.html中只修改opacity，不修改transparent（因为创建时已经设置了）
+        materialRef.current.opacity = opacity;
+        // 确保材质需要更新
+        materialRef.current.needsUpdate = true;
+        console.log('[Canvas3D] materialRef设置完成，当前opacity:', materialRef.current.opacity);
+      } else if (plyMeshRef.current) {
+        // 备用方案：通过mesh访问材质（与Canvas2D保持一致）
+        const object = plyMeshRef.current;
+        if (object instanceof THREE.Points) {
+          const mat = object.material as THREE.PointsMaterial;
+          mat.opacity = opacity;
+          mat.needsUpdate = true;
+          materialRef.current = mat;
+          console.log('[Canvas3D] 通过Points设置opacity:', opacity);
+        } else if (object instanceof THREE.Mesh) {
+          const mat = object.material as THREE.MeshStandardMaterial;
+          mat.opacity = opacity;
+          mat.needsUpdate = true;
+          materialRef.current = mat;
+          console.log('[Canvas3D] 通过Mesh设置opacity:', opacity);
+        }
+      } else {
+        console.warn('[Canvas3D] materialRef和plyMeshRef都为空，无法设置透明度');
+      }
+      
+      // 确保立即渲染（参考Canvas2D的实现，确保透明度变化立即可见）
+      if (rendererRef.current && sceneRef.current && cameraRef.current) {
+        rendererRef.current.render(sceneRef.current, cameraRef.current);
+      }
+      
+      console.log('[Canvas3D] ===== 透明度变化事件处理完成 =====');
     });
-    return () => { unsub(); };
-  }, [applyModelOpacity]);
+    
+    return () => {
+      console.log('[Canvas3D] 卸载透明度变化事件监听器');
+      unsub();
+    };
+  }, []);
+
+  // 鼠标点击事件处理（用于坡顶坡底选点）
+  const onMouseClick = useCallback((event: MouseEvent) => {
+    // 如果启用了坡顶坡底选点模式，处理点击选点
+    if (slopePointSelectionModeRef.current.enabled && plyMeshRef.current && sceneRef.current && cameraRef.current) {
+      const rect = rendererRef.current!.domElement.getBoundingClientRect();
+      const mouse = new THREE.Vector2();
+      mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+      const raycaster = new THREE.Raycaster();
+      raycaster.setFromCamera(mouse, cameraRef.current);
+
+      let intersectionPoint: THREE.Vector3 | null = null;
+
+      // 尝试与模型相交
+      if (plyMeshRef.current instanceof THREE.Mesh) {
+        const intersects = raycaster.intersectObject(plyMeshRef.current);
+        if (intersects.length > 0) {
+          intersectionPoint = intersects[0].point;
+        }
+      } else if (plyMeshRef.current instanceof THREE.Points) {
+        // 对于点云，找到最近的顶点
+        const positions = plyMeshRef.current.geometry.getAttribute('position');
+        let minDistance = Infinity;
+        let closestPoint = new THREE.Vector3();
+        
+        for (let i = 0; i < positions.count; i++) {
+          const vertex = new THREE.Vector3();
+          vertex.fromBufferAttribute(positions, i);
+          vertex.applyMatrix4(plyMeshRef.current.matrixWorld);
+          
+          const distanceToRay = raycaster.ray.distanceToPoint(vertex);
+          if (distanceToRay < minDistance && distanceToRay < 0.5) { // 0.5是阈值
+            minDistance = distanceToRay;
+            closestPoint.copy(vertex);
+          }
+        }
+        
+        if (minDistance < Infinity) {
+          intersectionPoint = closestPoint;
+        }
+      }
+
+      if (intersectionPoint) {
+        const currentCount = slopePointSelectionModeRef.current.currentPoints.length;
+        const maxPoints = slopePointSelectionModeRef.current.maxPoints;
+        
+        if (currentCount < maxPoints) {
+          // 前两个点为坡顶点，后两个点为坡底点
+          const pointType: 'top' | 'bottom' = currentCount < 2 ? 'top' : 'bottom';
+          
+          const point = {
+            x: intersectionPoint.x,
+            y: intersectionPoint.y,
+            z: intersectionPoint.z,
+            type: pointType
+          };
+          
+          slopePointSelectionModeRef.current.currentPoints.push(point);
+          
+          // 创建标记点（坡顶点用蓝色，坡底点用红色）
+          const markerColor = pointType === 'top' ? 0x0000ff : 0xff0000;
+          const markerGeometry = new THREE.SphereGeometry(0.1, 16, 16);
+          const markerMaterial = new THREE.MeshBasicMaterial({ color: markerColor });
+          const marker = new THREE.Mesh(markerGeometry, markerMaterial);
+          marker.position.copy(intersectionPoint);
+          sceneRef.current.add(marker);
+          slopePointMarkersRef.current.push(marker);
+          
+          // 创建文字标签
+          const canvas = document.createElement('canvas');
+          const context = canvas.getContext('2d')!;
+          canvas.width = 128;
+          canvas.height = 64;
+          context.fillStyle = 'white';
+          context.fillRect(0, 0, 128, 64);
+          context.fillStyle = pointType === 'top' ? '#0000ff' : '#ff0000';
+          context.font = 'Bold 24px Arial';
+          context.textAlign = 'center';
+          // 标签文本：坡顶点显示"坡顶1"、"坡顶2"，坡底点显示"坡底1"、"坡底2"
+          const pointIndex = pointType === 'top' ? currentCount + 1 : (currentCount - 1);
+          const labelText = pointType === 'top' ? `坡顶${pointIndex}` : `坡底${pointIndex}`;
+          context.fillText(labelText, 64, 40);
+          
+          const texture = new THREE.CanvasTexture(canvas);
+          const spriteMaterial = new THREE.SpriteMaterial({ map: texture });
+          const sprite = new THREE.Sprite(spriteMaterial);
+          sprite.position.copy(intersectionPoint);
+          sprite.position.y += 0.2;
+          sprite.scale.set(0.3, 0.15, 1);
+          sceneRef.current.add(sprite);
+          slopePointLabelsRef.current.push(sprite);
+          
+          needsUpdateRef.current = true;
+          
+          // 如果已选满4个点，自动完成并调用回调
+          if (slopePointSelectionModeRef.current.currentPoints.length >= maxPoints) {
+            if (slopePointSelectionModeRef.current.callback) {
+              slopePointSelectionModeRef.current.callback(slopePointSelectionModeRef.current.currentPoints);
+            }
+            // 重置选点模式
+            slopePointSelectionModeRef.current.enabled = false;
+            slopePointSelectionModeRef.current.currentPoints = [];
+          }
+        }
+      }
+      
+      return; // 选点模式下不处理其他逻辑
+    }
+  }, []);
 
   // 鼠标按下事件处理
   const onMouseDown = useCallback((event: MouseEvent) => {
     if (!rendererRef.current) return;
+
+    // 如果启用了选点模式，由onMouseClick处理
+    if (slopePointSelectionModeRef.current.enabled) {
+      return;
+    }
 
     isSelectingRef.current = true;
 
@@ -702,7 +993,9 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       formData.append('ply_file', blob, 'selected_region.ply');
       formData.append('generate_type', 'boundary');
 
-      const response = await fetch('http://212.64.29.33:5001/process_slope_ply', {
+      // 使用API配置工具获取API地址（支持本地/远程切换）
+      const { getFlaskApiUrl } = await import('~/utils/apiConfig');
+      const response = await fetch(getFlaskApiUrl('/process_slope_ply'), {
         method: 'POST',
         body: formData
       });
