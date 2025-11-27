@@ -56,9 +56,6 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
   const boundaryLinesRef = useRef<THREE.Line[]>([]);
   const coordMarkersRef = useRef<THREE.Mesh[]>([]);
   
-  // 坐标系辅助器引用（用于左下角显示，跟随相机转动）
-  const axesHelperRef = useRef<THREE.Group | null>(null);
-  
   // 缩略图生成相关
   const thumbnailGeneratedRef = useRef<boolean>(false); // 标记是否已生成缩略图
 
@@ -345,15 +342,6 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       sceneRef.current?.add(mesh);
       plyMeshRef.current = mesh;
 
-      // 添加坐标系辅助器（左下角显示，2D视图模式）
-      if (!axesHelperRef.current && sceneRef.current) {
-        import('../../../../utils/axesHelper').then(({ createAxesHelperWithLabels }) => {
-          const axesHelper = createAxesHelperWithLabels(2, true, currentView);
-          axesHelperRef.current = axesHelper;
-          sceneRef.current?.add(axesHelper);
-        });
-      }
-
       // 调整相机到当前视图
       adjustCameraToView();
 
@@ -409,51 +397,6 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
         controlsRef.current.update();
       }
 
-      // 更新坐标系位置（固定在左下角，2D视图，原点固定，不随缩放变化）
-      if (axesHelperRef.current && cameraRef.current && sceneRef.current && rendererRef.current && plyMeshRef.current) {
-        // 2D视图：坐标系原点固定在模型的世界坐标左下角
-        const boundingBox = new THREE.Box3().setFromObject(plyMeshRef.current);
-        const center = boundingBox.getCenter(new THREE.Vector3());
-        const size = boundingBox.getSize(new THREE.Vector3());
-        const maxDim = Math.max(size.x, size.y, size.z);
-        
-        // 坐标系原点固定在模型左下角（固定在世界坐标中）
-        const offsetScale = maxDim * 0.1;
-        const fixedOrigin = new THREE.Vector3(
-          center.x - size.x / 2 - offsetScale,
-          center.y - size.y / 2 - offsetScale,
-          center.z - size.z / 2 - offsetScale
-        );
-        
-        // 将固定的原点投影到屏幕左下角
-        // 计算屏幕左下角对应的世界坐标
-        const width = rendererRef.current.domElement.clientWidth || 800;
-        const height = rendererRef.current.domElement.clientHeight || 600;
-        const offset = 50;
-        
-        const ndcX = (offset / width) * 2 - 1;
-        const ndcY = -1 + (offset / height) * 2;
-        
-        // 计算从相机到屏幕左下角的方向
-        const screenWorldPos = new THREE.Vector3(ndcX, ndcY, 0.5);
-        screenWorldPos.unproject(cameraRef.current);
-        const screenDir = screenWorldPos.sub(cameraRef.current.position).normalize();
-        
-        // 计算从相机到固定原点的方向
-        const cameraToOrigin = fixedOrigin.clone().sub(cameraRef.current.position);
-        const originDistance = cameraToOrigin.length();
-        
-        // 将坐标系放置在屏幕左下角对应的世界位置，但保持与固定原点的相对关系
-        // 使用固定原点的距离，确保坐标系不随缩放变化
-        const targetPos = cameraRef.current.position.clone().add(screenDir.multiplyScalar(originDistance * 0.3));
-        
-        axesHelperRef.current.position.copy(targetPos);
-        
-        // 让坐标系始终面向相机（2D视图）
-        axesHelperRef.current.lookAt(cameraRef.current.position);
-        axesHelperRef.current.rotateX(Math.PI / 2);
-      }
-      
       // 参考three3.html：每帧都无条件渲染，确保透明度变化立即可见
       // three3.html的animate函数：renderer.render(scene, camera); 没有任何条件判断
       if (sceneRef.current && cameraRef.current && rendererRef.current) {
@@ -534,25 +477,6 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       coordMarkersRef.current.forEach(m => { sceneRef.current?.remove(m); m.geometry.dispose(); (m.material as THREE.Material)?.dispose?.(); });
       coordMarkersRef.current = [];
       
-      // 清空坐标系
-      if (axesHelperRef.current && sceneRef.current) {
-        sceneRef.current.remove(axesHelperRef.current);
-        // 清理坐标系的子对象
-        axesHelperRef.current.traverse((child) => {
-          if (child instanceof THREE.Mesh || child instanceof THREE.Line || child instanceof THREE.Points || child instanceof THREE.Sprite) {
-            if (child.geometry) child.geometry.dispose();
-            if (child.material) {
-              if (Array.isArray(child.material)) {
-                child.material.forEach(m => m.dispose());
-              } else {
-                child.material.dispose();
-              }
-            }
-          }
-        });
-        axesHelperRef.current = null;
-      }
-      
       modelReadyRef.current = false;
       thumbnailGeneratedRef.current = false; // 重置缩略图标记
       needsUpdateRef.current = true;
@@ -583,34 +507,9 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       // 否则直接切换到指定视图
       newViewType = viewType;
     }
+    console.log('[Canvas2D] 视图切换:', currentView, '->', newViewType);
     setCurrentView(newViewType);
     setCubeRotation(VIEW_ROTATIONS[newViewType]);
-    
-    // 更新坐标系显示（2D视图需要根据视图类型更新）
-    if (axesHelperRef.current && sceneRef.current) {
-      sceneRef.current.remove(axesHelperRef.current);
-      // 清理坐标系的子对象
-      axesHelperRef.current.traverse((child) => {
-        if (child instanceof THREE.Mesh || child instanceof THREE.Line || child instanceof THREE.Points || child instanceof THREE.Sprite) {
-          if (child.geometry) child.geometry.dispose();
-          if (child.material) {
-            if (Array.isArray(child.material)) {
-              child.material.forEach(m => m.dispose());
-            } else {
-              child.material.dispose();
-            }
-          }
-        }
-      });
-      axesHelperRef.current = null;
-      
-      // 重新创建坐标系
-      import('../../../../utils/axesHelper').then(({ createAxesHelperWithLabels }) => {
-        const axesHelper = createAxesHelperWithLabels(2, true, newViewType);
-        axesHelperRef.current = axesHelper;
-        sceneRef.current?.add(axesHelper);
-      });
-    }
   };
 
   // 处理箭头点击 - 切换到相邻视图

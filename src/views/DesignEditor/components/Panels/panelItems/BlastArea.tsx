@@ -348,8 +348,11 @@ export default function BlastArea() {
   const handleDrawSlopeLine = () => {
     if (!hasValidSlopeData) return;
     
-    // 合并坡顶和坡脚数据
-    const allSlopePoints = [...slopeTopData, ...slopeBottomData];
+    // 合并坡顶和坡脚数据（转换为3D坐标格式，z坐标设为0如果未提供）
+    const allSlopePoints = [
+      ...slopeTopData.map(p => ({ x: p.x, y: p.y, z: 0 })),
+      ...slopeBottomData.map(p => ({ x: p.x, y: p.y, z: 0 }))
+    ];
     
     // 发送坐标点到Canvas进行标记
     eventBus.emit('markCoordinatePoints', allSlopePoints);
@@ -361,6 +364,44 @@ export default function BlastArea() {
       console.log('请求生成边界线');
     }, 500);
   };
+
+  // 监听手动选点结果，自动填充到表格
+  React.useEffect(() => {
+    const handleSlopePointsSelected = (points: Array<{x: number, y: number, z: number, type: 'top' | 'bottom'}>) => {
+      console.log('[BlastArea] 收到手动选点结果:', points);
+      
+      // 分离坡顶点和坡底点
+      const topPoints = points.filter(p => p.type === 'top');
+      const bottomPoints = points.filter(p => p.type === 'bottom');
+      
+      // 填充坡顶表格（前两个点）
+      if (topPoints.length > 0) {
+        const newTopData = topPoints.map((point, index) => ({
+          id: index + 1,
+          x: point.x,
+          y: point.y
+        }));
+        setSlopeTopData(newTopData);
+        console.log('[BlastArea] 已填充坡顶数据:', newTopData);
+      }
+      
+      // 填充坡底表格（后两个点）
+      if (bottomPoints.length > 0) {
+        const newBottomData = bottomPoints.map((point, index) => ({
+          id: index + 1,
+          x: point.x,
+          y: point.y
+        }));
+        setSlopeBottomData(newBottomData);
+        console.log('[BlastArea] 已填充坡底数据:', newBottomData);
+      }
+    };
+
+    const unsub = eventBus.on('slopePointsSelected', handleSlopePointsSelected);
+    return () => {
+      unsub();
+    };
+  }, []);
 
   // 处理文件导入
   const handleFileImport = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -705,7 +746,7 @@ export default function BlastArea() {
                 i
               </div>
             </Block>
-
+            
             {/* 坡顶点表格 - 常驻显示 */}
             <div style={{ marginBottom: 6 }}>
               <div style={tableContainerStyle}>
@@ -916,8 +957,8 @@ export default function BlastArea() {
                 <div style={hasValidSlopeData ? buttonTextStyle : disabledButtonTextStyle}>
                   确定并绘图
                 </div>
+                </div>
               </div>
-            </div>
               
             {/* 爆区参数 */}
             <Block marginBottom="0.5rem">

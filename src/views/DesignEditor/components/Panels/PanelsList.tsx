@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { useStyletron } from "baseui"
 import { BASE_ITEMS, VIDEO_PANEL_ITEMS } from "~/constants/app-options"
 import useAppContext from "~/hooks/useAppContext"
@@ -41,10 +42,12 @@ function PanelsList() {
 function PanelListItem({ label, icon, activePanel, name }: any) {
   const { setActivePanel } = useAppContext()
   const setIsSidebarOpen = useSetIsSidebarOpen()
-  const [css, theme] = useStyletron()
+  const [, theme] = useStyletron()
   // @ts-ignore
   const Icon = Icons[icon]
   const isActive = name === activePanel
+  const [isHovered, setIsHovered] = useState(false)
+  const showHighlight = isActive || isHovered
 
   return (
     <Block
@@ -53,10 +56,12 @@ function PanelListItem({ label, icon, activePanel, name }: any) {
         setIsSidebarOpen(true)
         setActivePanel(name)
       }}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
       $style={{
         width: "60px",
         height: "60px",
-        backgroundColor: isActive ? "rgba(59, 130, 246, 0.12)" : "transparent",
+        backgroundColor: "transparent",
         display: "flex",
         alignItems: "center",
         flexDirection: "column",
@@ -70,19 +75,20 @@ function PanelListItem({ label, icon, activePanel, name }: any) {
         gap: "5px",
         position: "relative",
         borderRadius: "12px",
-        ":hover": {
-          cursor: "pointer",
-          backgroundColor: isActive ? "rgba(59, 130, 246, 0.12)" : "rgba(59, 130, 246, 0.08)",
-        },
+        cursor: "pointer",
       }}
     >
       <Block
         $style={{
-         
-          transition: "color 0.3s ease",
+          width: "34px",
+          height: "34px",
+          borderRadius: "10px",
+          backgroundColor: showHighlight ? "rgba(59, 130, 246, 0.18)" : "transparent",
+          transition: "background-color 0.25s ease, transform 0.25s ease",
           display: "flex",
           alignItems: "center",
-          justifyContent: "center"
+          justifyContent: "center",
+          transform: showHighlight ? "translateY(-2px)" : "none",
         }}
       >
         <Icon size={20} isActive={isActive} />

@@ -4,7 +4,7 @@ import useDesignEditorContext from "~/hooks/useDesignEditorContext"
 import { Button } from "baseui/button"
 import Canvas2D from "./Canvas2D"
 import Canvas3D from "./Canvas3D"
-import TransparencyControl from "./TransparencyControl"
+import Toolbar from "./Toolbar"
 
 /**
  * 设计编辑器的主画布组件
@@ -127,8 +127,8 @@ export default function () {
                       </div>
                     </div>
                     
-                    {/* 透明度控制弹窗 */}
-                    <TransparencyControl />
+                    {/* 工具栏 */}
+                    <Toolbar />
                   </div>
     </div>
   )
