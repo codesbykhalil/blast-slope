@@ -35,6 +35,7 @@ function PanelsList() {
         width: isSidebarOpen ? "364px" : 0,
         flex: "none",
         borderRight: "1px solid #d7d8e3",
+        borderLeft: "1px solid #d7d8e3",
         display: "flex",
         transition: "ease width 0.3s",
         overflow: "hidden",

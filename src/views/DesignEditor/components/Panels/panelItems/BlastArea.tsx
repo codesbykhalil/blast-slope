@@ -8,6 +8,7 @@ import AngleDoubleLeft from "~/components/Icons/AngleDoubleLeft"
 import Scrollable from "~/components/Scrollable"
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
 import eventBus from "~/utils/eventBus"
+import { useSelectionStore } from "~/store/selectionStore"
 import {
   buttonBaseStyle,
   buttonTextStyle,
@@ -39,6 +40,7 @@ import {
 export default function BlastArea() {
   const [css, theme] = useStyletron()
   const setIsSidebarOpen = useSetIsSidebarOpen()
+  const selectionPoints = useSelectionStore((state) => state.points)
   
   // 定义颜色主题
   const colors = {
@@ -365,43 +367,33 @@ export default function BlastArea() {
     }, 500);
   };
 
-  // 监听手动选点结果，自动填充到表格
+  // 同步手动选点结果到表格
   React.useEffect(() => {
-    const handleSlopePointsSelected = (points: Array<{x: number, y: number, z: number, type: 'top' | 'bottom'}>) => {
-      console.log('[BlastArea] 收到手动选点结果:', points);
-      
-      // 分离坡顶点和坡底点
-      const topPoints = points.filter(p => p.type === 'top');
-      const bottomPoints = points.filter(p => p.type === 'bottom');
-      
-      // 填充坡顶表格（前两个点）
-      if (topPoints.length > 0) {
-        const newTopData = topPoints.map((point, index) => ({
-          id: index + 1,
-          x: point.x,
-          y: point.y
-        }));
-        setSlopeTopData(newTopData);
-        console.log('[BlastArea] 已填充坡顶数据:', newTopData);
-      }
-      
-      // 填充坡底表格（后两个点）
-      if (bottomPoints.length > 0) {
-        const newBottomData = bottomPoints.map((point, index) => ({
-          id: index + 1,
-          x: point.x,
-          y: point.y
-        }));
-        setSlopeBottomData(newBottomData);
-        console.log('[BlastArea] 已填充坡底数据:', newBottomData);
-      }
-    };
+    if (!selectionPoints || selectionPoints.length === 0) return
 
-    const unsub = eventBus.on('slopePointsSelected', handleSlopePointsSelected);
-    return () => {
-      unsub();
-    };
-  }, []);
+    const topPoints = selectionPoints.filter((p) => p.type === 'top')
+    const bottomPoints = selectionPoints.filter((p) => p.type === 'bottom')
+
+    if (topPoints.length) {
+      const newTopData = topPoints.map((point, index) => ({
+        id: index + 1,
+        x: point.x,
+        y: point.y,
+      }))
+      setSlopeTopData(newTopData)
+      console.log('[BlastArea] 已填充坡顶数据:', newTopData)
+    }
+
+    if (bottomPoints.length) {
+      const newBottomData = bottomPoints.map((point, index) => ({
+        id: index + 1,
+        x: point.x,
+        y: point.y,
+      }))
+      setSlopeBottomData(newBottomData)
+      console.log('[BlastArea] 已填充坡底数据:', newBottomData)
+    }
+  }, [selectionPoints])
 
   // 处理文件导入
   const handleFileImport = (event: React.ChangeEvent<HTMLInputElement>) => {
