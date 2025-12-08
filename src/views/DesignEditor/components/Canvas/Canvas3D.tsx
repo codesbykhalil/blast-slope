@@ -1186,23 +1186,23 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
             console.log('[Canvas3D] 已选满4个点，准备执行多边形区域扩展');
             console.log('[Canvas3D] 当前存储的点:', slopePointSelectionModeRef.current.currentPoints);
             console.log('[Canvas3D] 当前选中的顶点索引数量:', lastSelectedIndicesRef.current.length);
-
+            
             if (lastSelectedIndicesRef.current.length === 4) {
               const added = expandSelectionRegion(slopePointSelectionModeRef.current.currentPoints);
               console.log('[Canvas3D] 多边形扩展结果 - 新增顶点:', added, '总计:', lastSelectedIndicesRef.current.length);
             }
 
-            const pointsCopy = slopePointSelectionModeRef.current.currentPoints.map((p, idx) => {
-              const pointCopy = {
-                x: p.x,
-                y: p.y,
-                z: p.z,
-                type: p.type
-              };
-              console.log(`[Canvas3D] 点${idx + 1}的坐标:`, pointCopy);
-              return pointCopy;
-            });
-
+              const pointsCopy = slopePointSelectionModeRef.current.currentPoints.map((p, idx) => {
+                const pointCopy = {
+                  x: p.x,
+                  y: p.y,
+                  z: p.z,
+                  type: p.type
+                };
+                console.log(`[Canvas3D] 点${idx + 1}的坐标:`, pointCopy);
+                return pointCopy;
+              });
+              
             const plyContent = generatePLYContent(lastSelectedIndicesRef.current);
             setSelectionData({
               points: pointsCopy,
@@ -1480,18 +1480,18 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       
       let plyContent = sourcePlyContent
       if (!plyContent) {
-        if (!plyMeshRef.current) {
-          console.error('[Canvas3D] plyMeshRef.current为空，无法生成PLY内容');
-          return;
-        }
-
-        const positions = plyMeshRef.current.geometry.getAttribute('position');
-        const maxIndex = positions.count - 1;
+      if (!plyMeshRef.current) {
+        console.error('[Canvas3D] plyMeshRef.current为空，无法生成PLY内容');
+        return;
+      }
+      
+      const positions = plyMeshRef.current.geometry.getAttribute('position');
+      const maxIndex = positions.count - 1;
         const invalidIndices = sourceIndices.filter(idx => idx < 0 || idx > maxIndex);
-        if (invalidIndices.length > 0) {
-          console.error('[Canvas3D] 发现无效的顶点索引:', invalidIndices, '最大索引:', maxIndex);
-        }
-
+      if (invalidIndices.length > 0) {
+        console.error('[Canvas3D] 发现无效的顶点索引:', invalidIndices, '最大索引:', maxIndex);
+      }
+      
         console.log('[Canvas3D] 开始生成PLY内容，选中顶点数:', sourceIndices.length);
         plyContent = generatePLYContent(sourceIndices);
       } else {
@@ -1604,14 +1604,14 @@ const clearClosedLoop = useCallback(() => {
 }, [])
 
 const createClosedLoopFromSelection = useCallback(() => {
-  if (!sceneRef.current) {
+    if (!sceneRef.current) {
     console.warn('[Canvas3D] 无法创建闭环：sceneRef为空');
     return;
   }
   if (lastSelectedIndicesRef.current.length === 0 || !plyMeshRef.current) {
     console.warn('[Canvas3D] 当前没有可用的顶点索引，无法创建闭环');
-    return;
-  }
+      return;
+    }
 
   const selectionState = useSelectionStore.getState()
   const points =
@@ -1661,12 +1661,12 @@ const createClosedLoopFromSelection = useCallback(() => {
 const clearMeshBoundaryLines = useCallback(() => {
   if (!sceneRef.current) return;
   meshBoundaryLinesRef.current.forEach((line) => {
-    sceneRef.current?.remove(line);
-    line.geometry.dispose();
-    if (line.material instanceof THREE.Material) {
-      line.material.dispose();
-    }
-  });
+      sceneRef.current?.remove(line);
+      line.geometry.dispose();
+      if (line.material instanceof THREE.Material) {
+        line.material.dispose();
+      }
+    });
   meshBoundaryLinesRef.current = [];
   needsUpdateRef.current = true;
 }, [])
@@ -1685,7 +1685,7 @@ const displayMeshBoundaryLines = useCallback((meshBoundaryData: MeshBoundaryLine
       return;
     }
 
-    const geometry = new THREE.BufferGeometry();
+        const geometry = new THREE.BufferGeometry();
     const positions = new Float32Array(boundary.points.length * 3);
 
     boundary.points.forEach((point, idx) => {
@@ -1694,7 +1694,7 @@ const displayMeshBoundaryLines = useCallback((meshBoundaryData: MeshBoundaryLine
       positions[idx * 3 + 2] = point[2];
     });
 
-    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
 
     const indices = new Uint32Array(boundary.lines.length * 2);
     boundary.lines.forEach((line, idx) => {
@@ -1703,10 +1703,10 @@ const displayMeshBoundaryLines = useCallback((meshBoundaryData: MeshBoundaryLine
     });
     geometry.setIndex(new THREE.BufferAttribute(indices, 1));
 
-    const material = new THREE.LineBasicMaterial({
+        const material = new THREE.LineBasicMaterial({
       color: new THREE.Color(boundary.color[0], boundary.color[1], boundary.color[2]),
       linewidth: 2,
-      transparent: true,
+          transparent: true,
       opacity: 0.9,
     });
 
@@ -1746,7 +1746,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
     if (!plyContent) {
       console.log('[Canvas3D] mesh boundary 使用lastSelectedIndicesRef生成PLY，数量:', sourceIndices.length)
       plyContent = generatePLYContent(sourceIndices)
-    } else {
+      } else {
       console.log('[Canvas3D] mesh boundary 使用store中的PLY内容，长度:', plyContent.length)
     }
 

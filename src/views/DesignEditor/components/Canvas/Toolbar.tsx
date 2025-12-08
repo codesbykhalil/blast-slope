@@ -224,18 +224,23 @@ export default function Toolbar() {
       <button
         onClick={handleManualPointSelection}
         className={css({
-          padding: '8px',
-          fontSize: '10px',
-          fontWeight: '500',
-          color: isSelectingPoints ? '#ffffff' : '#2855fc',
-          backgroundColor: isSelectingPoints ? '#2855fc' : 'rgba(40, 85, 252, 0.1)',
-          border: '1px solid #2855fc',
-          borderRadius: '6px',
           cursor: 'pointer',
+          padding: '8px',
+          border: '1px solid #2855fc',
+          backgroundColor: isSelectingPoints ? '#2855fc' : 'transparent',
+          borderRadius: '8px',
           transition: 'all 0.2s ease',
           textAlign: 'center',
+          fontSize: '10px',
+          fontWeight: 600,
+          color: isSelectingPoints ? '#ffffff' : '#2855fc',
           ':hover': {
-            backgroundColor: isSelectingPoints ? '#3b82f6' : 'rgba(40, 85, 252, 0.2)',
+            backgroundColor: isSelectingPoints ? '#1e3fd1' : 'rgba(40, 85, 252, 0.05)',
+            borderColor: '#1e3fd1'
+          },
+          ':active': {
+            backgroundColor: '#2855fc',
+            color: '#ffffff'
           }
         })}
       >
@@ -250,13 +255,17 @@ export default function Toolbar() {
           fontSize: '10px',
           fontWeight: '500',
           color: selectionActionsDisabled ? '#9ca3af' : '#0f766e',
-          backgroundColor: selectionActionsDisabled ? 'rgba(16, 185, 129, 0.1)' : 'rgba(16, 185, 129, 0.2)',
-          border: `1px solid ${selectionActionsDisabled ? '#d1d5db' : '#14b8a6'}`,
+          backgroundColor: 'transparent',
+          border: `1px solid ${selectionActionsDisabled ? '#d1d5db' : '#0f766e'}`,
           borderRadius: '6px',
           cursor: selectionActionsDisabled ? 'not-allowed' : 'pointer',
           transition: 'all 0.2s ease',
           textAlign: 'center',
-          ':hover': selectionActionsDisabled ? {} : { backgroundColor: 'rgba(16, 185, 129, 0.3)' }
+          ':hover': selectionActionsDisabled ? {} : { backgroundColor: 'rgba(15, 118, 110, 0.08)' },
+          ':active': selectionActionsDisabled ? {} : {
+            backgroundColor: '#0f766e',
+            color: '#ffffff'
+          }
         })}
       >
         绘制闭环
@@ -270,13 +279,17 @@ export default function Toolbar() {
           fontSize: '10px',
           fontWeight: '500',
           color: selectionActionsDisabled ? '#9ca3af' : '#6d28d9',
-          backgroundColor: selectionActionsDisabled ? 'rgba(124, 58, 237, 0.1)' : 'rgba(124, 58, 237, 0.2)',
-          border: `1px solid ${selectionActionsDisabled ? '#d1d5db' : '#7c3aed'}`,
+          backgroundColor: 'transparent',
+          border: `1px solid ${selectionActionsDisabled ? '#d1d5db' : '#6d28d9'}`,
           borderRadius: '6px',
           cursor: selectionActionsDisabled ? 'not-allowed' : 'pointer',
           transition: 'all 0.2s ease',
           textAlign: 'center',
-          ':hover': selectionActionsDisabled ? {} : { backgroundColor: 'rgba(124, 58, 237, 0.3)' }
+          ':hover': selectionActionsDisabled ? {} : { backgroundColor: 'rgba(109, 40, 217, 0.08)' },
+          ':active': selectionActionsDisabled ? {} : {
+            backgroundColor: '#6d28d9',
+            color: '#ffffff'
+          }
         })}
       >
         网格边界
@@ -289,14 +302,18 @@ export default function Toolbar() {
           fontSize: '10px',
           fontWeight: '500',
           color: '#b91c1c',
-          backgroundColor: 'rgba(239, 68, 68, 0.12)',
-          border: '1px solid rgba(239, 68, 68, 0.5)',
+          backgroundColor: 'transparent',
+          border: '1px solid #b91c1c',
           borderRadius: '6px',
           cursor: 'pointer',
           transition: 'all 0.2s ease',
           textAlign: 'center',
           ':hover': {
-            backgroundColor: 'rgba(239, 68, 68, 0.22)'
+            backgroundColor: 'rgba(185, 28, 28, 0.08)'
+          },
+          ':active': {
+            backgroundColor: '#b91c1c',
+            color: '#ffffff'
           }
         })}
       >
