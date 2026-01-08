@@ -1,80 +1,92 @@
-import Background from "./Background"
-import RockStructure from "./RockStructure"
-import Text from "./Text"
-import RockSpecies from "./RockSpecies"
-import Search from "./Search"
-import RockStructureFace from "./RockStructureFace"
-import Graphics from "./Graphics"
-import Pixabay from "./Pixabay"
-import Uploads from "./Uploads"
-import Logo from "./Logo"
-import Compress from "./Compress"
-import Expand from "./Expand"
-import Undo from "./Undo"
-import Redo from "./Redo"
-import Layers from "./Layers"
-import Refresh from "./Refresh"
-import TimePast from "./TimePast"
-import AddCircleOutline from "./AddCircleOutline"
-import RemoveCircleOutline from "./RemoveCircleOutline"
-import InformationCircleOutline from "./InformationCircleOutline"
-import Strength from "./Strength"
-import SwapHorizontal from "./SwapHorizontal"
-import ArrowBackOutline from "./ArrowBackOutline"
-import Underline from "./Underline"
-import Add from "./Add"
-import Video from "./Video"
-import Feedback from "./Feedback"
-import Videos from "~/views/DesignEditor/components/Panels/panelItems/GroundStress"
-import BlastHoleArrangement from "./BlastHoleArrangement"
-import Outline from "./Outline"
-import Export from "./Export"
-import AiChat from "./Ai"
-import Area from "./Area"
-import Model from "./Model"
-import Information from "./Information"
-import Dynamite from "./Dynamite"
-import Import from "./Import"
-import BlastArea from "./BlastArea"
+// 侧边栏图标
+import { Import, BlastArea, RockSpecies, Strength } from './sidebar'
+
+// 工具栏图标
+import { Undo, Redo, Delete, Duplicate, Search, Download, Compress, Expand, Refresh, Add, CopyStyle } from './toolbar'
+
+// 对齐图标
+import { AlignLeft, AlignCenter, AlignRight, AlignTop, AlignMiddle, AlignBottom, BringToFront, SendToBack } from './align'
+
+// 文本排版图标
+import { Bold, Italic, Underline, TextColor, TextAlignLeft, TextAlignCenter, TextAlignRight, TextAlignJustify, LetterCase, Spacing } from './text'
+
+// 通用图标
+import { AngleDoubleLeft, Locked, Unlocked, Opacity, FlipHorizontal, FlipVertical, CloudCheck, Logo, AddCircleOutline, RemoveCircleOutline, EyeCrossed, TimePast, InformationCircleOutline, SwapHorizontal, ArrowBackOutline, ArrowDownOutline, Background, Presentation } from './common'
+
+// 统一导出类（兼容旧代码）
 class Icons {
-  
+  // 侧边栏图标
   static Import = Import
   static BlastArea = BlastArea
-  static Background = Background
-  static RockStructure = RockStructure
-  static Text = Text
   static RockSpecies = RockSpecies
-  static Search = Search
-  static RockStructureFace = RockStructureFace
-  static Videos = Video
-  static Graphics = Graphics
-  static Pixabay = Pixabay
-  static Uploads = Uploads
-  static Area = Area
-  static Model = Model
-  static Logo = Logo
-  static Compress = Compress
-  static Expand = Expand
+  static Strength = Strength
+  
+  // 工具栏图标
   static Undo = Undo
   static Redo = Redo
+  static Delete = Delete
+  static Duplicate = Duplicate
+  static Search = Search
+  static Download = Download
+  static Compress = Compress
+  static Expand = Expand
   static Refresh = Refresh
-  static Layers = Layers
-  static TimePast = TimePast
+  static Add = Add
+  static CopyStyle = CopyStyle
+  
+  // 对齐图标
+  static AlignLeft = AlignLeft
+  static AlignCenter = AlignCenter
+  static AlignRight = AlignRight
+  static AlignTop = AlignTop
+  static AlignMiddle = AlignMiddle
+  static AlignBottom = AlignBottom
+  static BringToFront = BringToFront
+  static SendToBack = SendToBack
+  
+  // 文本排版图标
+  static Bold = Bold
+  static Italic = Italic
+  static Underline = Underline
+  static TextColor = TextColor
+  static TextAlignLeft = TextAlignLeft
+  static TextAlignCenter = TextAlignCenter
+  static TextAlignRight = TextAlignRight
+  static TextAlignJustify = TextAlignJustify
+  static LetterCase = LetterCase
+  static Spacing = Spacing
+  
+  // 通用图标
+  static AngleDoubleLeft = AngleDoubleLeft
+  static Locked = Locked
+  static Unlocked = Unlocked
+  static Opacity = Opacity
+  static FlipHorizontal = FlipHorizontal
+  static FlipVertical = FlipVertical
+  static CloudCheck = CloudCheck
+  static Logo = Logo
   static AddCircleOutline = AddCircleOutline
   static RemoveCircleOutline = RemoveCircleOutline
+  static EyeCrossed = EyeCrossed
+  static TimePast = TimePast
   static InformationCircleOutline = InformationCircleOutline
-  static Strength = Strength
   static SwapHorizontal = SwapHorizontal
   static ArrowBackOutline = ArrowBackOutline
-  static Underline = Underline
-  static Add = Add
-  static Feedback = Feedback
-  static BlastHoleArrangement = BlastHoleArrangement
-  static Outline = Outline
-  static Export = Export
-  static AiChat = AiChat
-  static Information = Information
-  static Dynamite = Dynamite
+  static ArrowDownOutline = ArrowDownOutline
+  static Background = Background
+  static Presentation = Presentation
+  
+  // 兼容旧代码的别名
+  static Layers = AlignLeft
+  static Text = Bold
+  static Graphics = Presentation
 }
 
 export default Icons
+
+// 也导出各子目录，方便按需引入
+export * from './sidebar'
+export * from './toolbar'
+export * from './align'
+export * from './text'
+export * from './common'

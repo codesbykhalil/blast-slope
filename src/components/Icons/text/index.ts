@@ -1,0 +1,11 @@
+// 文本排版图标
+export { default as Bold } from './Bold'
+export { default as Italic } from './Italic'
+export { default as Underline } from './Underline'
+export { default as TextColor } from './TextColor'
+export { default as TextAlignLeft } from './TextAlignLeft'
+export { default as TextAlignCenter } from './TextAlignCenter'
+export { default as TextAlignRight } from './TextAlignRight'
+export { default as TextAlignJustify } from './TextAlignJustify'
+export { default as LetterCase } from './LetterCase'
+export { default as Spacing } from './Spacing'

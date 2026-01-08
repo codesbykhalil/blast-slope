@@ -1,5 +1,4 @@
 import React, { useState } from "react"
-import Playback from "../Playback"
 import useDesignEditorContext from "~/hooks/useDesignEditorContext"
 import { Button } from "baseui/button"
 import Canvas2D from "./Canvas2D"
@@ -11,7 +10,6 @@ import Toolbar from "./Toolbar"
  * 负责渲染编辑器的主要工作区域，包含2D/3D切换功能
  */
 export default function () {
-  const { displayPlayback } = useDesignEditorContext()
   const [is3D, setIs3D] = useState(true)  // 默认显示3D视图
   const [is2D, setIs2D] = useState(false)
 
@@ -28,8 +26,6 @@ export default function () {
 
   return (
     <div style={{ flex: 1, display: "flex", position: "relative" }}>
-      {displayPlayback && <Playback />}
-      
       {/* 3D/2D 切换按钮组 */}
       <div style={{
         position: "absolute",

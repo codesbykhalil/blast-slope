@@ -1,6 +1,6 @@
 import React from "react"
 import { useStyletron } from "baseui"
-import Add from "~/components/Icons/Add"
+import Add from "~/components/Icons/toolbar/Add"
 import useDesignEditorPages from "~/hooks/useDesignEditorScenes"
 import { DesignEditorContext } from "~/contexts/DesignEditor"
 import { nanoid } from "nanoid"

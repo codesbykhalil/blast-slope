@@ -2,26 +2,7 @@
     "panels": {
         "panelsList": {
             "import": "导入地形",
-            "blastArea": "爆区规划",
-            "templates": "岩石种类",
-            "customize": "岩石强度",
-            "elements": "岩体结构",
-            "images": "不连续面",
-            "videos": "隧道埋深",
-            "uploads": "可爆分级",
-            "text": "参数设置",
-            "pixabay": "成本核算",
-            "layers": "起爆网络",
-            "graphics": "效果预测",
-            "feedback": "反馈优化",
-            "blastHoleArrangement": "一键布孔",
-            "outline": "开挖轮廓",
-            "export":"方案输出",
-            "aiChat":"AI助手",
-            "model":"三维建模",
-            "area":"爆区规划",
-            "dynamite":"装药设计",
-            "information":"随钻信息"
+            "blastArea": "爆区规划"
         }
     }
 }
