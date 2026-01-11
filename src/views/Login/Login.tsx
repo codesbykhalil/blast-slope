@@ -6,12 +6,13 @@ import { Button } from "baseui/button"
 import { useUserStore } from '~/store/userStore'
 import { userApi } from '~/api/user'
 import { toaster } from 'baseui/toast'
-import { LoginContainer, LoginCard, LoginTitle, inputOverrides, buttonOverrides } from '~/styles/loginStyles'
+import { LoginContainer, LoginCard, LoginTitle, LoginSubtitle, inputOverrides, buttonOverrides } from '~/styles/loginStyles'
 
 export default function Login() {
   const navigate = useNavigate()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [isLoading, setIsLoading] = useState(false)
   const setIsLoggedIn = useUserStore((state) => state.setIsLoggedIn)
   const setUserInfo = useUserStore((state) => state.setUserInfo)
 
@@ -20,6 +21,8 @@ export default function Login() {
       toaster.negative('请输入用户名和密码')
       return
     }
+    
+    setIsLoading(true)
     try {
       const loginResponse = await userApi.login({ 
         phone: username,
@@ -35,26 +38,35 @@ export default function Login() {
         }
         setIsLoggedIn(true)
         setUserInfo(userInfo)
-        navigate('/')
         toaster.positive('登录成功')
+        navigate('/')
       } else {
         toaster.negative(loginResponse.data.msg || '登录失败')
       }
     } catch (error) {
       console.error('登录失败：', error)
       toaster.negative('登录失败，请稍后重试')
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const handleKeyPress = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') {
+      handleLogin()
     }
   }
 
   return (
     <LoginContainer>
       <LoginCard>
-        <LoginTitle>用户登录</LoginTitle>
+        <LoginTitle>登录账号</LoginTitle>
         
-        <Block marginBottom="1.5rem">
+        <Block marginBottom="1.25rem">
           <Input
             value={username}
             onChange={e => setUsername(e.target.value)}
+            onKeyPress={handleKeyPress}
             placeholder="请输入用户名"
             clearable
             size="default"
@@ -66,6 +78,7 @@ export default function Login() {
           <Input
             value={password}
             onChange={e => setPassword(e.target.value)}
+            onKeyPress={handleKeyPress}
             placeholder="请输入密码"
             type="password"
             clearable
@@ -74,25 +87,13 @@ export default function Login() {
           />
         </Block>
 
-        <Block marginBottom="1.5rem">
-          <Button
-            onClick={handleLogin}
-            size="default"
-            overrides={buttonOverrides}
-          >
-            登录
-          </Button>
-        </Block>
-
-        <Block display="flex" justifyContent="center">
-          <Button
-            kind="tertiary"
-            size="compact"
-            onClick={() => navigate('/register')}
-          >
-            注册账号
-          </Button>
-        </Block>
+        <Button
+          onClick={handleLogin}
+          isLoading={isLoading}
+          overrides={buttonOverrides}
+        >
+          登 录
+        </Button>
       </LoginCard>
     </LoginContainer>
   )

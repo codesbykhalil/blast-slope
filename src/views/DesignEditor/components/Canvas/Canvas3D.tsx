@@ -328,12 +328,20 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
   const handleAxesContainerRef = useCallback((node: HTMLDivElement | null) => {
     axesContainerRef.current = node;
     if (!node) return;
+    
+    // 检查是否需要重新初始化坐标系
+    // 如果 renderer 存在但其 DOM 不在当前容器中，说明需要重新初始化
     if (axesRendererRef.current) {
-      node.appendChild(axesRendererRef.current.domElement);
+      const existingCanvas = axesRendererRef.current.domElement;
+      if (existingCanvas.parentNode !== node) {
+        // DOM 已经变化，需要重新初始化
+        disposeAxesOverlay();
+        initializeAxesOverlay();
+      }
       return;
     }
     initializeAxesOverlay();
-  }, [initializeAxesOverlay]);
+  }, [initializeAxesOverlay, disposeAxesOverlay]);
 
   useEffect(() => {
     if (axesContainerRef.current && !axesRendererRef.current) {

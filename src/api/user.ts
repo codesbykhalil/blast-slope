@@ -30,14 +30,14 @@ authRequest.interceptors.request.use(
   error => Promise.reject(error)
 )
 
-// 响应拦截器 - 处理登录/注册返回的 token
+// 响应拦截器 - 处理登录返回的 token
 authRequest.interceptors.response.use(
   response => {
     const url = response.config.url || ''
     const isSuccess = response.data.code === 1
     
-    // 登录/注册成功，保存 token
-    if ((url.includes('/login') || url.includes('/register')) && isSuccess) {
+    // 登录成功，保存 token
+    if (url.includes('/login') && isSuccess) {
       const token = response.data.map?.user_token
       if (token) {
         cookie.set('user_token', token, { 
@@ -59,8 +59,8 @@ interface UserResponse {
   code: number
   msg: string | null
   data: {
-    phone?: string // 实际为用户名
-    username?: string // 实际为手机号
+    phone?: string
+    username?: string
     password: string
     status?: number
   } | null
@@ -68,28 +68,10 @@ interface UserResponse {
 }
 
 export const userApi = {
-  // 用户注册（使用生产环境）
-  register: (data: { username: string; phone: string; password: string; status: number }): Promise<{ data: UserResponse }> => {
-    return authRequest({
-      url: `${api_name}/register`,
-      method: 'post',
-      data
-    })
-  },
-
   // 用户登录（使用生产环境）
   login: (data: { phone: string; password: string }): Promise<{ data: UserResponse }> => {
     return authRequest({
       url: `${api_name}/login`,
-      method: 'post',
-      data
-    })
-  },
-
-  // 修改密码
-  updatePassword: (data: { phone: string; password: string; newPassword: string }) => {
-    return request({
-      url: `${api_name}/update`,
       method: 'post',
       data
     })

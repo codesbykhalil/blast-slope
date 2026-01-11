@@ -116,64 +116,13 @@ function SelectModel() {
   
   // 定义模板数据
   const templates: Array<{id: string; title: string; icon: string; type: DesignType; url: string}> = [
-    // 上排四个模块
     {
       id: "full-wedge-1",
       title: "边坡爆破设计",
       icon: tunnel1Icon,
       type: "GRAPHIC",
       url: "/index"
-    },
-    // {
-    //   id: "partial-wedge-1",
-    //   title: "分台阶+楔形掏槽",
-    //   icon: tunnel2Icon,
-    //   type: "PRESENTATION",
-    //   url: "/index"
-    // },
-    // {
-    //   id: "full-straight-1",
-    //   title: "全断面+直孔掏槽",
-    //   icon: tunnel3Icon,
-    //   type: "VIDEO",
-    //   url: "/index"
-    // },
-    // {
-    //   id: "partial-straight-1",
-    //   title: "分台阶+直孔掏槽",
-    //   icon: tunnel4Icon,
-    //   type: "GRAPHIC",
-    //   url: "/index"
-    // },
-    // // 下排四个模块
-    // {
-    //   id: "full-wedge-2",
-    //   title: "全断面+楔形掏槽",
-    //   icon: tunnel1Icon,
-    //   type: "GRAPHIC",
-    //   url: "/index"
-    // },
-    // {
-    //   id: "partial-wedge-2",
-    //   title: "分台阶+楔形掏槽",
-    //   icon: tunnel2Icon,
-    //   type: "PRESENTATION",
-    //   url: "/index"
-    // },
-    // {
-    //   id: "full-straight-2",
-    //   title: "全断面+直孔掏槽",
-    //   icon: tunnel3Icon,
-    //   type: "VIDEO",
-    //   url: "/index"
-    // },
-    // {
-    //   id: "partial-straight-2",
-    //   title: "分台阶+直孔掏槽",
-    //   icon: tunnel4Icon,
-    //   type: "GRAPHIC",
-    //   url: "/index"
-    // }
+    }
   ]
 
   // 处理卡片点击
@@ -249,7 +198,7 @@ function SelectModel() {
       </Grid>
 
       <Footer>
-        技术支持：江汉大学精细爆破国家重点实验室 &nbsp;&nbsp;&nbsp; Tel: 13283834260 &nbsp;&nbsp;&nbsp; Email: 52472106@qq.com
+        技术支持：江汉大学精细爆破全国重点实验室 &nbsp;&nbsp;&nbsp; Tel: 13283834260 &nbsp;&nbsp;&nbsp; Email: 52472106@qq.com
       </Footer>
     </Container>
   )

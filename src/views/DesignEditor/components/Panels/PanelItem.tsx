@@ -31,17 +31,28 @@ function PanelsList() {
     <Block
       id="EditorPanelItem"
       $style={{
-        background: "#ffffff",
-        width: isSidebarOpen ? "364px" : 0,
+        // 外层容器：宽度动画
+        width: isSidebarOpen ? "364px" : "0px",
         flex: "none",
-        borderRight: "1px solid #d7d8e3",
-        borderLeft: "1px solid #d7d8e3",
-        display: "flex",
-        transition: "ease width 0.3s",
         overflow: "hidden",
+        transition: "width 0.28s ease-out",
+        borderRight: isSidebarOpen ? "1px solid #d7d8e3" : "none",
+        borderLeft: isSidebarOpen ? "1px solid #d7d8e3" : "none",
       }}
     >
-      {Component && <Component />}
+      {/* 内层容器：固定宽度，内容不压缩 */}
+      <Block
+        $style={{
+          width: "364px",
+          minWidth: "364px",
+          height: "100%",
+          background: "#ffffff",
+          display: "flex",
+          flexDirection: "column",
+        }}
+      >
+        {Component && <Component />}
+      </Block>
     </Block>
   )
 }

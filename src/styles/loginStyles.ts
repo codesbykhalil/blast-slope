@@ -1,6 +1,4 @@
-import { backdropClasses } from '@mui/material'
 import { styled } from 'baseui'
-import { Button } from 'baseui/button'
 
 export const LoginContainer = styled('div', {
   minHeight: '100vh',
@@ -9,51 +7,70 @@ export const LoginContainer = styled('div', {
   flexDirection: 'column',
   justifyContent: 'center',
   alignItems: 'center',
-  background: '#ffffff',
+  background: '#f5f7fa',
 })
 
 export const LoginCard = styled('div', {
   width: '400px',
   padding: '2.5rem',
   backgroundColor: '#ffffff',
-  borderRadius: '8px',
-  // border: '1px solid #000000',
-  boxShadow: '0 2px 10px #c1d7b2',
+  borderRadius: '12px',
+  boxShadow: '0 4px 20px rgba(0, 0, 0, 0.1)',
 })
 
 export const LoginTitle = styled('h1', {
-  fontSize: '20px',
+  fontSize: '24px',
   textAlign: 'center',
   marginBottom: '2rem',
-  color: '#000000',
-  fontWeight: '500',
+  color: '#1a1a1a',
+  fontWeight: '600',
 })
 
-export const VerifyButton = styled(Button, {
-  width: '120px',
-  marginLeft: '10px',
+export const LoginSubtitle = styled('p', {
+  fontSize: '14px',
+  textAlign: 'center',
+  marginBottom: '2rem',
+  color: '#666',
+  fontWeight: '400',
 })
 
 export const inputOverrides = {
   Root: {
     style: {
       borderRadius: '8px',
+      borderColor: '#e0e0e0',
+      ':focus-within': {
+        borderColor: '#2855fc',
+      }
+    }
+  },
+  Input: {
+    style: {
+      fontSize: '14px',
     }
   }
 }
 
+// 主按钮样式 - 与爆区规划组件一致的蓝色
 export const buttonOverrides = {
   Root: {
     style: {
       width: '100%',
-      color: '#000',
-      backgroundColor: '#c1d7b2',
+      height: '44px',
+      color: '#ffffff',
+      backgroundColor: '#2855fc',
       borderRadius: '8px',
+      fontSize: '14px',
+      fontWeight: '600',
+      border: '1px solid #2855fc',
+      transition: 'all 0.2s ease',
       ':hover': {
-        backgroundColor: '#a3c287',
+        backgroundColor: '#1e3fd1',
+        borderColor: '#1e3fd1',
       },
       ':active': {
-        backgroundColor: '#8fb16f',
+        backgroundColor: '#1a36b8',
+        borderColor: '#1a36b8',
       }
     }
   }
