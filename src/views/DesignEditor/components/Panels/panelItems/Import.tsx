@@ -236,13 +236,14 @@ export default function Import() {
                 className={css({
                   cursor: "pointer",
                   padding: "8px",
-                  border: "none",
+                  border: "1px solid #2855fc",
                   backgroundColor: "#2855fc",
                   borderRadius: "8px",
                   transition: "all 0.2s",
                   textAlign: "center",
                   ":hover": {
                     backgroundColor: "#1e3fd1",
+                    borderColor: "#1e3fd1",
                   },
                 })}
               >
@@ -268,7 +269,7 @@ export default function Import() {
               onDragLeave={handleDragLeave}
               onDrop={handleDrop}
               className={css({
-                marginTop: "16px",
+                marginTop: "12px",
                 padding: "24px",
                 border: isDragOver ? "2px dashed #2855fc" : "2px dashed #ddd",
                 borderRadius: "8px",

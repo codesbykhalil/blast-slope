@@ -1,74 +1,112 @@
-function Strength({ size, isActive }: { size: number; isActive?: boolean }) {
-  const color = isActive ? "#3b82f6" : "currentColor"
-  
+import React from "react"
+
+interface StrengthProps {
+  size?: number
+  isActive?: boolean
+}
+
+export default function Strength({ size = 24, isActive = false }: StrengthProps) {
   return (
-    <svg 
-      xmlns="http://www.w3.org/2000/svg" 
-      height={size} 
+    <svg
+      width={size}
+      height={size}
       viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
       style={{
-        filter: isActive ? "drop-shadow(0 0 3px rgba(59, 130, 246, 0.5))" : "none",
-        transition: "filter 0.3s ease"
+        transition: "all 0.3s ease",
+        transform: isActive ? 'scale(1.05) translateY(-2px)' : 'scale(1)',
+        filter: isActive ? 'drop-shadow(0 4px 8px rgba(40, 85, 252, 0.3))' : 'none'
       }}
     >
-      {/* 压力测试机 - 左立柱 */}
+      {/* 岩石强度 - 压力测试机 */}
+      {/* 左立柱 */}
       <path
-        d="M5 4V20"
-        stroke={color}
-        strokeWidth="1.5"
+        d="M5 3V21"
+        stroke={isActive ? "#2855fc" : "currentColor"}
+        strokeWidth="2"
         strokeLinecap="round"
+        fill="none"
       />
       {/* 右立柱 */}
       <path
-        d="M19 4V20"
-        stroke={color}
-        strokeWidth="1.5"
+        d="M19 3V21"
+        stroke={isActive ? "#2855fc" : "currentColor"}
+        strokeWidth="2"
         strokeLinecap="round"
-      />
-      {/* 顶部横梁 */}
-      <path
-        d="M5 4H19"
-        stroke={color}
-        strokeWidth="1.5"
-        strokeLinecap="round"
-      />
-      {/* 底部基座 */}
-      <path
-        d="M3 20H21"
-        stroke={color}
-        strokeWidth="1.5"
-        strokeLinecap="round"
-      />
-      {/* 压头 */}
-      <path
-        d="M8 8H16V10H8V8Z"
         fill="none"
-        stroke={color}
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
       />
-      {/* 试样 */}
+      {/* 顶部横梁 - 带圆角 */}
+      <path
+        d="M7 5H17"
+        stroke={isActive ? "#2855fc" : "currentColor"}
+        strokeWidth="2"
+        strokeLinecap="round"
+        fill="none"
+      />
+      {/* 顶部压头手柄 */}
       <rect
-        x="9"
-        y="13"
-        width="6"
-        height="4"
-        fill="none"
-        stroke={color}
-        strokeWidth="1.5"
+        x="10"
+        y="3"
+        width="4"
+        height="2"
         rx="0.5"
+        stroke={isActive ? "#2855fc" : "currentColor"}
+        strokeWidth="1.5"
+        fill="none"
       />
-      {/* 压力指示箭头 */}
+      {/* 压头 T 形 */}
       <path
-        d="M12 10V13M10 11.5L12 13L14 11.5"
-        stroke={color}
-        strokeWidth="1"
+        d="M12 5V8"
+        stroke={isActive ? "#2855fc" : "currentColor"}
+        strokeWidth="2"
+        strokeLinecap="round"
+        fill="none"
+      />
+      <path
+        d="M9 8H15"
+        stroke={isActive ? "#2855fc" : "currentColor"}
+        strokeWidth="2"
+        strokeLinecap="round"
+        fill="none"
+      />
+      {/* 压头向下延伸 */}
+      <path
+        d="M12 8V11"
+        stroke={isActive ? "#2855fc" : "currentColor"}
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        fill="none"
+      />
+      {/* 底部基座 - 圆角矩形 */}
+      <rect
+        x="4"
+        y="15"
+        width="16"
+        height="3"
+        rx="1"
+        stroke={isActive ? "#2855fc" : "currentColor"}
+        strokeWidth="2"
+        fill="none"
+      />
+      {/* 底部支脚左 */}
+      <path
+        d="M6 18V21L8 21L8 18"
+        stroke={isActive ? "#2855fc" : "currentColor"}
+        strokeWidth="1.5"
         strokeLinecap="round"
         strokeLinejoin="round"
+        fill="none"
+      />
+      {/* 底部支脚右 */}
+      <path
+        d="M16 18V21L18 21L18 18"
+        stroke={isActive ? "#2855fc" : "currentColor"}
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        fill="none"
       />
     </svg>
   )
 }
-
-export default Strength

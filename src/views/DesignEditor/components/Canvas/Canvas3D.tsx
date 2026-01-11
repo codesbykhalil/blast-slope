@@ -2,6 +2,9 @@ import React, { useEffect, useRef, useState, useCallback } from "react"
 import * as THREE from "three"
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls"
 import { PLYLoader } from "three/examples/jsm/loaders/PLYLoader"
+import { Line2 } from "three/examples/jsm/lines/Line2"
+import { LineMaterial } from "three/examples/jsm/lines/LineMaterial"
+import { LineGeometry } from "three/examples/jsm/lines/LineGeometry"
 import { useModelStore, FileType } from "../../../../store/modelStore"
 import eventBus from "../../../../utils/eventBus"
 import * as XLSX from "xlsx"
@@ -99,7 +102,8 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
   // 边界线和标记点存储
   const boundaryLinesRef = useRef<THREE.Line[]>([]);
   const meshBoundaryLinesRef = useRef<THREE.LineSegments[]>([]);
-  const closedLoopRef = useRef<THREE.Line | null>(null);
+  const closedLoopRef = useRef<Line2 | null>(null); // 使用Line2支持粗线条
+  const slopeLinesRef = useRef<Line2[]>([]); // 坡顶线和坡脚线，使用Line2
   const coordMarkersRef = useRef<THREE.Mesh[]>([]);
   const lastSelectedIndicesRef = useRef<number[]>([]);
   const modelReadyRef = useRef<boolean>(false);
@@ -182,12 +186,12 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
   // 坡顶坡底选点模式
   const slopePointSelectionModeRef = useRef<{
     enabled: boolean;
-    maxPoints: number;
+    currentPointType: 'top' | 'bottom';
     currentPoints: Array<{x: number, y: number, z: number, type: 'top' | 'bottom'}>;
     callback?: (points: Array<{x: number, y: number, z: number, type: 'top' | 'bottom'}>) => void;
   }>({
     enabled: false,
-    maxPoints: 4,
+    currentPointType: 'top',
     currentPoints: []
   });
   
@@ -1103,41 +1107,39 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
 
       if (intersectionPoint && selectedVertexIndex >= 0) {
         const currentCount = slopePointSelectionModeRef.current.currentPoints.length;
-        const maxPoints = slopePointSelectionModeRef.current.maxPoints;
         
-        if (currentCount < maxPoints) {
-          // 前两个点为坡顶点，后两个点为坡底点
-          const pointType: 'top' | 'bottom' = currentCount < 2 ? 'top' : 'bottom';
-          
-          const point = {
-            x: intersectionPoint.x,
-            y: intersectionPoint.y,
-            z: intersectionPoint.z,
-            type: pointType
-          };
-          
-          console.log('[Canvas3D] 手动选点：添加点', {
-            index: currentCount + 1,
-            vertexIndex: selectedVertexIndex,
-            type: pointType,
-            coordinates: { x: point.x, y: point.y, z: point.z }
-          });
-          
-          slopePointSelectionModeRef.current.currentPoints.push(point);
-          
-          // 将顶点索引添加到lastSelectedIndicesRef，用于后续生成PLY内容
-          if (!lastSelectedIndicesRef.current.includes(selectedVertexIndex)) {
-            lastSelectedIndicesRef.current.push(selectedVertexIndex);
-            console.log('[Canvas3D] 已添加顶点索引到lastSelectedIndicesRef:', selectedVertexIndex, '当前总数:', lastSelectedIndicesRef.current.length);
-          } else {
-            console.log('[Canvas3D] 顶点索引已存在，跳过:', selectedVertexIndex);
-          }
-          
-          // 在模型上标记选中的顶点（改变颜色）
-          if (plyMeshRef.current) {
-            const colors = plyMeshRef.current.geometry.getAttribute('color');
-            if (colors) {
-              if (!plyMeshRef.current.geometry.userData.originalColors) {
+        // 使用当前选择的点类型（由工具栏切换控制）
+        const pointType: 'top' | 'bottom' = slopePointSelectionModeRef.current.currentPointType;
+        
+        const point = {
+          x: intersectionPoint.x,
+          y: intersectionPoint.y,
+          z: intersectionPoint.z,
+          type: pointType
+        };
+        
+        console.log('[Canvas3D] 手动选点：添加点', {
+          index: currentCount + 1,
+          vertexIndex: selectedVertexIndex,
+          type: pointType,
+          coordinates: { x: point.x, y: point.y, z: point.z }
+        });
+        
+        slopePointSelectionModeRef.current.currentPoints.push(point);
+        
+        // 将顶点索引添加到lastSelectedIndicesRef，用于后续生成PLY内容
+        if (!lastSelectedIndicesRef.current.includes(selectedVertexIndex)) {
+          lastSelectedIndicesRef.current.push(selectedVertexIndex);
+          console.log('[Canvas3D] 已添加顶点索引到lastSelectedIndicesRef:', selectedVertexIndex, '当前总数:', lastSelectedIndicesRef.current.length);
+        } else {
+          console.log('[Canvas3D] 顶点索引已存在，跳过:', selectedVertexIndex);
+        }
+        
+        // 在模型上标记选中的顶点（改变颜色）
+        if (plyMeshRef.current) {
+          const colors = plyMeshRef.current.geometry.getAttribute('color');
+          if (colors) {
+            if (!plyMeshRef.current.geometry.userData.originalColors) {
                 plyMeshRef.current.geometry.userData.originalColors = colors.clone();
               }
               // 标记为红色
@@ -1165,9 +1167,10 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
           context.fillStyle = pointType === 'top' ? '#0000ff' : '#ff0000';
           context.font = 'Bold 24px Arial';
           context.textAlign = 'center';
-          // 标签文本：坡顶点显示"坡顶1"、"坡顶2"，坡底点显示"坡底1"、"坡底2"
-          const pointIndex = pointType === 'top' ? currentCount + 1 : (currentCount - 1);
-          const labelText = pointType === 'top' ? `坡顶${pointIndex}` : `坡底${pointIndex}`;
+          // 标签文本：根据当前类型的点数量来编号
+          const sameTypePoints = slopePointSelectionModeRef.current.currentPoints.filter(p => p.type === pointType);
+          const pointIndex = sameTypePoints.length;
+          const labelText = pointType === 'top' ? `坡顶${pointIndex}` : `坡脚${pointIndex}`;
           context.fillText(labelText, 64, 40);
           
           const texture = new THREE.CanvasTexture(canvas);
@@ -1181,57 +1184,27 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
           
           needsUpdateRef.current = true;
           
-          // 如果已选满4个点，自动完成并调用回调
-          if (slopePointSelectionModeRef.current.currentPoints.length >= maxPoints) {
-            console.log('[Canvas3D] 已选满4个点，准备执行多边形区域扩展');
-            console.log('[Canvas3D] 当前存储的点:', slopePointSelectionModeRef.current.currentPoints);
-            console.log('[Canvas3D] 当前选中的顶点索引数量:', lastSelectedIndicesRef.current.length);
-            
-            if (lastSelectedIndicesRef.current.length === 4) {
-              const added = expandSelectionRegion(slopePointSelectionModeRef.current.currentPoints);
-              console.log('[Canvas3D] 多边形扩展结果 - 新增顶点:', added, '总计:', lastSelectedIndicesRef.current.length);
-            }
-
-              const pointsCopy = slopePointSelectionModeRef.current.currentPoints.map((p, idx) => {
-                const pointCopy = {
-                  x: p.x,
-                  y: p.y,
-                  z: p.z,
-                  type: p.type
-                };
-                console.log(`[Canvas3D] 点${idx + 1}的坐标:`, pointCopy);
-                return pointCopy;
-              });
-              
-            const plyContent = generatePLYContent(lastSelectedIndicesRef.current);
-            setSelectionData({
-              points: pointsCopy,
-              vertexIndices: [...lastSelectedIndicesRef.current],
-              plyContent,
-            });
-            console.log('[Canvas3D] 选点流程完成，写入selectionStore', {
-              pointCount: pointsCopy.length,
-              vertexCount: lastSelectedIndicesRef.current.length,
-              plyPreview: plyContent.split('\n').slice(0, 8),
-            })
-
-            if (slopePointSelectionModeRef.current.callback) {
-              console.log('[Canvas3D] 准备调用回调，传递的点:', JSON.stringify(pointsCopy, null, 2));
-              try {
-                slopePointSelectionModeRef.current.callback(pointsCopy);
-                console.log('[Canvas3D] 回调函数调用成功');
-              } catch (error) {
-                console.error('[Canvas3D] 回调函数调用失败:', error);
-              }
-            } else {
-              console.warn('[Canvas3D] 回调函数不存在，无法传递选点结果');
-            }
-            
-            // 重置选点模式（在回调之后重置）
-            slopePointSelectionModeRef.current.enabled = false;
-            slopePointSelectionModeRef.current.currentPoints = [];
-          }
-        }
+          // 实时更新selectionStore，让BlastArea组件可以同步显示
+          const pointsCopy = slopePointSelectionModeRef.current.currentPoints.map((p, idx) => {
+            const pointCopy = {
+              x: p.x,
+              y: p.y,
+              z: p.z,
+              type: p.type
+            };
+            return pointCopy;
+          });
+          
+          const plyContent = generatePLYContent(lastSelectedIndicesRef.current);
+          setSelectionData({
+            points: pointsCopy,
+            vertexIndices: [...lastSelectedIndicesRef.current],
+            plyContent,
+          });
+          console.log('[Canvas3D] 选点更新，写入selectionStore', {
+            pointCount: pointsCopy.length,
+            vertexCount: lastSelectedIndicesRef.current.length,
+          });
       }
       
       return; // 选点模式下不处理其他逻辑
@@ -1594,7 +1567,7 @@ const clearClosedLoop = useCallback(() => {
   if (closedLoopRef.current && sceneRef.current) {
     sceneRef.current.remove(closedLoopRef.current)
     closedLoopRef.current.geometry.dispose()
-    const material = closedLoopRef.current.material as THREE.Material | undefined
+    const material = closedLoopRef.current.material as LineMaterial | undefined
     if (material) {
       material.dispose()
     }
@@ -1603,60 +1576,93 @@ const clearClosedLoop = useCallback(() => {
   }
 }, [])
 
-const createClosedLoopFromSelection = useCallback(() => {
-    if (!sceneRef.current) {
-    console.warn('[Canvas3D] 无法创建闭环：sceneRef为空');
-    return;
-  }
-  if (lastSelectedIndicesRef.current.length === 0 || !plyMeshRef.current) {
-    console.warn('[Canvas3D] 当前没有可用的顶点索引，无法创建闭环');
-      return;
+// 清除坡顶线和坡脚线
+const clearSlopeLines = useCallback(() => {
+  if (!sceneRef.current) return;
+  slopeLinesRef.current.forEach((line) => {
+    sceneRef.current?.remove(line);
+    line.geometry.dispose();
+    if (line.material instanceof LineMaterial) {
+      line.material.dispose();
     }
+  });
+  slopeLinesRef.current = [];
+  needsUpdateRef.current = true;
+}, []);
 
-  const selectionState = useSelectionStore.getState()
-  const points =
-    selectionState.points.length >= 4
-      ? selectionState.points
-      : slopePointSelectionModeRef.current.currentPoints
-
-  if (points.length < 4) {
-    console.warn('[Canvas3D] 选点少于4个，无法创建闭环');
+// 绘制坡顶线和坡脚线（使用Line2实现粗线条）
+const drawSlopeLines = useCallback((data: {
+  topPoints: Array<{x: number, y: number, z: number}>,
+  bottomPoints: Array<{x: number, y: number, z: number}>
+}) => {
+  if (!sceneRef.current || !rendererRef.current) {
+    console.warn('[Canvas3D] drawSlopeLines: sceneRef或rendererRef为空');
     return;
   }
-
-  clearClosedLoop();
-
-  const orderedPoints = [
-    points[0],
-    points[1],
-    points[3],
-    points[2],
-    points[0],
-  ]
-
-  const positions = new Float32Array(orderedPoints.length * 3);
-  orderedPoints.forEach((point, idx) => {
-    positions[idx * 3] = point.x;
-    positions[idx * 3 + 1] = point.y;
-    positions[idx * 3 + 2] = point.z;
-  });
-
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  const material = new THREE.LineBasicMaterial({
-    color: 0x00ff00,
-    linewidth: 3,
-    transparent: true,
-    opacity: 0.9,
-  });
-
-  const loop = new THREE.Line(geometry, material);
-  sceneRef.current.add(loop);
-  closedLoopRef.current = loop;
+  
+  // 清除之前的坡顶线和坡脚线
+  clearSlopeLines();
+  
+  const { topPoints, bottomPoints } = data;
+  
+  // 获取渲染器尺寸用于LineMaterial
+  const size = new THREE.Vector2();
+  rendererRef.current.getSize(size);
+  
+  // 绘制坡顶线（蓝色）- 使用Line2
+  if (topPoints.length >= 2) {
+    const topPositions: number[] = [];
+    topPoints.forEach(p => {
+      topPositions.push(p.x, p.y, p.z);
+    });
+    
+    const topGeometry = new LineGeometry();
+    topGeometry.setPositions(topPositions);
+    
+    const topMaterial = new LineMaterial({
+      color: 0x0066ff, // 蓝色
+      linewidth: 4, // 像素单位的线宽
+      resolution: size,
+      dashed: false
+    });
+    
+    const topLine = new Line2(topGeometry, topMaterial);
+    topLine.computeLineDistances();
+    sceneRef.current.add(topLine);
+    slopeLinesRef.current.push(topLine);
+    console.log('[Canvas3D] 已绘制坡顶线（Line2），点数:', topPoints.length);
+  } else if (topPoints.length === 1) {
+    console.log('[Canvas3D] 坡顶点只有1个，无法绘制线条');
+  }
+  
+  // 绘制坡脚线（橙色）- 使用Line2
+  if (bottomPoints.length >= 2) {
+    const bottomPositions: number[] = [];
+    bottomPoints.forEach(p => {
+      bottomPositions.push(p.x, p.y, p.z);
+    });
+    
+    const bottomGeometry = new LineGeometry();
+    bottomGeometry.setPositions(bottomPositions);
+    
+    const bottomMaterial = new LineMaterial({
+      color: 0xff6600, // 橙色
+      linewidth: 4, // 像素单位的线宽
+      resolution: size,
+      dashed: false
+    });
+    
+    const bottomLine = new Line2(bottomGeometry, bottomMaterial);
+    bottomLine.computeLineDistances();
+    sceneRef.current.add(bottomLine);
+    slopeLinesRef.current.push(bottomLine);
+    console.log('[Canvas3D] 已绘制坡脚线（Line2），点数:', bottomPoints.length);
+  } else if (bottomPoints.length === 1) {
+    console.log('[Canvas3D] 坡脚点只有1个，无法绘制线条');
+  }
+  
   needsUpdateRef.current = true;
-
-  console.log('[Canvas3D] 已创建闭环连接，点数:', orderedPoints.length);
-}, [clearClosedLoop])
+}, [clearSlopeLines]);
 
 const clearMeshBoundaryLines = useCallback(() => {
   if (!sceneRef.current) return;
@@ -1820,6 +1826,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
     clearSlopeBoundaryLines()
     clearMeshBoundaryLines()
     clearClosedLoop()
+    clearSlopeLines()
 
     lastSelectedIndicesRef.current = []
     slopePointSelectionModeRef.current.currentPoints = []
@@ -1841,7 +1848,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
     eventBus.emit('markCoordinatePoints', [])
 
     needsUpdateRef.current = true
-  }, [clearClosedLoop, clearMeshBoundaryLines, clearSelectionData, clearSlopeBoundaryLines, restoreOriginalVertexColors])
+  }, [clearClosedLoop, clearMeshBoundaryLines, clearSelectionData, clearSlopeLines, clearSlopeBoundaryLines, restoreOriginalVertexColors])
 
   // 暴露给外部调用的方法
   useEffect(() => {
@@ -1852,22 +1859,273 @@ const generateMeshBoundaryLines = useCallback(async () => {
 
     const generateBoundarySub = eventBus.on('generateBoundaryLines', generateBoundaryLines);
     const generateMeshBoundarySub = eventBus.on('generateMeshBoundaryLines', generateMeshBoundaryLines);
-    const createLoopSub = eventBus.on('createClosedLoop', createClosedLoopFromSelection);
     const clearAllSub = eventBus.on('clearAllSceneArtifacts', () => {
       clearAllSceneArtifacts()
     })
+    
+    // 监听绘制坡顶线和坡脚线事件
+    const drawSlopeLinesSub = eventBus.on('drawSlopeLines', (data: {
+      topPoints: Array<{x: number, y: number, z: number}>,
+      bottomPoints: Array<{x: number, y: number, z: number}>
+    }) => {
+      drawSlopeLines(data);
+    });
+    
+    // 监听扩展选区请求事件（来自BlastArea组件）
+    // 该事件会将手动选取的点扩展为多边形内的所有模型顶点，然后生成PLY内容
+    const expandAndGeneratePLYSub = eventBus.on('expandSelectionAndGeneratePLY', (callback: (result: { success: boolean; plyContent: string; vertexCount: number; error?: string }) => void) => {
+      console.log('[Canvas3D] 收到expandSelectionAndGeneratePLY请求');
+      
+      const selectionState = useSelectionStore.getState();
+      const selectedPoints = selectionState.points;
+      
+      if (!plyMeshRef.current) {
+        callback({ success: false, plyContent: '', vertexCount: 0, error: '模型未加载' });
+        return;
+      }
+      
+      if (selectedPoints.length < 3) {
+        callback({ success: false, plyContent: '', vertexCount: 0, error: '至少需要3个选点才能形成选区' });
+        return;
+      }
+      
+      try {
+        // 将选点转换为3D坐标数组
+        const points3D = selectedPoints.map(p => ({ x: p.x, y: p.y, z: p.z }));
+        
+        // 如果有4个或更多点，尝试扩展选区（多边形内的所有顶点）
+        if (points3D.length >= 4) {
+          console.log('[Canvas3D] 开始扩展选区，输入点数:', points3D.length);
+          const addedCount = expandSelectionRegion(points3D);
+          console.log('[Canvas3D] 扩展选区完成，新增顶点数:', addedCount, '总顶点数:', lastSelectedIndicesRef.current.length);
+        }
+        
+        // 如果扩展后顶点数仍然很少，至少使用已选择的顶点
+        if (lastSelectedIndicesRef.current.length < 10) {
+          console.warn('[Canvas3D] 扩展后顶点数较少，可能影响后端处理质量');
+        }
+        
+        // 生成PLY内容
+        const plyContent = generatePLYContent(lastSelectedIndicesRef.current);
+        
+        console.log('[Canvas3D] PLY内容生成完成，顶点数:', lastSelectedIndicesRef.current.length);
+        
+        // 更新selectionStore
+        setSelectionData({
+          points: selectedPoints,
+          vertexIndices: [...lastSelectedIndicesRef.current],
+          plyContent,
+        });
+        
+        callback({ 
+          success: true, 
+          plyContent, 
+          vertexCount: lastSelectedIndicesRef.current.length 
+        });
+      } catch (error) {
+        console.error('[Canvas3D] 扩展选区失败:', error);
+        callback({ 
+          success: false, 
+          plyContent: '', 
+          vertexCount: 0, 
+          error: error instanceof Error ? error.message : '未知错误' 
+        });
+      }
+    });
+    
+    // 监听显示边界线事件（来自BlastArea组件的后端API调用结果）
+    const displayBoundaryLinesSub = eventBus.on('displayBoundaryLines', (boundaryData: BoundaryLineData[]) => {
+      if (boundaryData && boundaryData.length > 0) {
+        displaySlopeBoundaryLines(boundaryData);
+        console.log('[Canvas3D] 收到displayBoundaryLines事件，显示', boundaryData.length, '条边界线');
+      } else {
+        clearSlopeBoundaryLines();
+        console.log('[Canvas3D] 收到displayBoundaryLines事件，清除边界线');
+      }
+    });
+    
+    // 监听显示网格边界线事件（来自BlastArea组件的后端API调用结果）
+    const displayMeshBoundaryLinesSub = eventBus.on('displayMeshBoundaryLines', (meshBoundaryData: MeshBoundaryLineData[]) => {
+      if (meshBoundaryData && meshBoundaryData.length > 0) {
+        displayMeshBoundaryLines(meshBoundaryData);
+        console.log('[Canvas3D] 收到displayMeshBoundaryLines事件，显示', meshBoundaryData.length, '条网格边界线');
+      } else {
+        clearMeshBoundaryLines();
+        console.log('[Canvas3D] 收到displayMeshBoundaryLines事件，清除网格边界线');
+      }
+    });
+    
+    // 监听创建爆区闭环事件（来自BlastArea组件）
+    const createBlastAreaClosedLoopSub = eventBus.on('createBlastAreaClosedLoop', (data: { 
+      slopeTopPoints: Array<{id: number, x: number, y: number, z: number}>, 
+      upperBoundaryPoints: Array<{id: number, x: number, y: number, z: number}> 
+    }) => {
+      console.log('[Canvas3D] 收到createBlastAreaClosedLoop事件');
+      
+      if (!sceneRef.current) {
+        console.warn('[Canvas3D] sceneRef为空，无法创建闭环');
+        return;
+      }
+      
+      const { slopeTopPoints, upperBoundaryPoints } = data;
+      
+      if (!slopeTopPoints || slopeTopPoints.length === 0) {
+        console.warn('[Canvas3D] 没有坡顶点数据，无法创建闭环');
+        return;
+      }
+      
+      if (!upperBoundaryPoints || upperBoundaryPoints.length === 0) {
+        console.warn('[Canvas3D] 没有上边界线数据，无法创建闭环');
+        return;
+      }
+      
+      // 清除之前的闭环线条
+      if (closedLoopRef.current) {
+        sceneRef.current.remove(closedLoopRef.current);
+        closedLoopRef.current.geometry.dispose();
+        if (closedLoopRef.current.material instanceof THREE.Material) {
+          closedLoopRef.current.material.dispose();
+        }
+        closedLoopRef.current = null;
+      }
+      
+      // 恢复之前被标记为黄色的点的原始颜色
+      restoreOriginalVertexColors();
+      
+      // 按id排序坡顶点
+      const sortedTopPoints = [...slopeTopPoints].sort((a, b) => (a.id || 0) - (b.id || 0));
+      // 按id排序上边界线点
+      const sortedUpperPoints = [...upperBoundaryPoints].sort((a, b) => (a.id || 0) - (b.id || 0));
+      
+      // 构建闭环点序列
+      const loopPoints: THREE.Vector3[] = [];
+      
+      // 1. 坡顶点按编号依次连接
+      sortedTopPoints.forEach(point => {
+        loopPoints.push(new THREE.Vector3(point.x, point.y, point.z));
+      });
+      
+      // 2. 坡顶最后一个点连接到上边界第一个点
+      if (sortedUpperPoints.length > 0) {
+        loopPoints.push(new THREE.Vector3(sortedUpperPoints[0].x, sortedUpperPoints[0].y, sortedUpperPoints[0].z));
+      }
+      
+      // 3. 上边界线点按编号依次连接
+      for (let i = 1; i < sortedUpperPoints.length; i++) {
+        const point = sortedUpperPoints[i];
+        loopPoints.push(new THREE.Vector3(point.x, point.y, point.z));
+      }
+      
+      // 4. 上边界最后一个点连接回坡顶第一个点，形成闭环
+      if (sortedTopPoints.length > 0) {
+        loopPoints.push(new THREE.Vector3(sortedTopPoints[0].x, sortedTopPoints[0].y, sortedTopPoints[0].z));
+      }
+      
+      // 创建闭环线条（使用Line2实现粗线条）
+      const loopPositions: number[] = [];
+      loopPoints.forEach(p => {
+        loopPositions.push(p.x, p.y, p.z);
+      });
+      
+      const lineGeometry = new LineGeometry();
+      lineGeometry.setPositions(loopPositions);
+      
+      // 获取渲染器尺寸
+      const size = new THREE.Vector2();
+      if (rendererRef.current) {
+        rendererRef.current.getSize(size);
+      } else {
+        size.set(window.innerWidth, window.innerHeight);
+      }
+      
+      const lineMaterial = new LineMaterial({
+        color: 0x00ff00,  // 绿色
+        linewidth: 4, // 像素单位的线宽
+        resolution: size,
+        dashed: false
+      });
+      
+      const closedLoopLine = new Line2(lineGeometry, lineMaterial);
+      closedLoopLine.computeLineDistances();
+      sceneRef.current.add(closedLoopLine);
+      closedLoopRef.current = closedLoopLine;
+      
+      // 标记闭环内的点云数据为黄色（参考three3.html的实现）
+      if (plyMeshRef.current && plyMeshRef.current.geometry) {
+        const positions = plyMeshRef.current.geometry.getAttribute('position');
+        const colors = plyMeshRef.current.geometry.getAttribute('color');
+        
+        if (positions && colors) {
+          // 保存原始颜色（如果还没有保存）
+          if (!plyMeshRef.current.geometry.userData.originalColors) {
+            plyMeshRef.current.geometry.userData.originalColors = colors.clone();
+          }
+          
+          const matrixWorld = plyMeshRef.current.matrixWorld;
+          let yellowCount = 0;
+          
+          // 将闭环点转换为2D多边形（用于点在多边形内判断）
+          // 使用前3个点确定投影平面
+          if (loopPoints.length >= 3) {
+            const basePoint = loopPoints[0].clone();
+            const v1 = new THREE.Vector3().subVectors(loopPoints[1], basePoint);
+            const v2 = new THREE.Vector3().subVectors(loopPoints[2], basePoint);
+            const normal = new THREE.Vector3().crossVectors(v1, v2);
+            
+            if (normal.lengthSq() > 0) {
+              normal.normalize();
+              const xAxis = v1.clone().normalize();
+              const yAxis = new THREE.Vector3().crossVectors(normal, xAxis).normalize();
+              
+              // 将闭环点投影到2D平面
+              const polygon2D = loopPoints.map(pt => {
+                const vec = new THREE.Vector3().subVectors(pt, basePoint);
+                return { x: vec.dot(xAxis), y: vec.dot(yAxis) };
+              });
+              
+              // 遍历所有点云数据
+              const worldVertex = new THREE.Vector3();
+              for (let i = 0; i < positions.count; i++) {
+                worldVertex.fromBufferAttribute(positions, i);
+                worldVertex.applyMatrix4(matrixWorld);
+                
+                // 将点投影到2D平面
+                const relative = new THREE.Vector3().subVectors(worldVertex, basePoint);
+                const point2D = {
+                  x: relative.dot(xAxis),
+                  y: relative.dot(yAxis)
+                };
+                
+                // 检查点是否在闭环内
+                if (isPointInPolygon2D(point2D, polygon2D)) {
+                  // 将点标记为黄色
+                  colors.setXYZ(i, 1.0, 1.0, 0.0); // 黄色 RGB(255, 255, 0)
+                  yellowCount++;
+                }
+              }
+              
+              colors.needsUpdate = true;
+              console.log('[Canvas3D] 已将', yellowCount, '个点标记为黄色');
+            }
+          }
+        }
+      }
+      
+      needsUpdateRef.current = true;
+      console.log('[Canvas3D] 已创建爆区闭环，点数:', loopPoints.length);
+    });
 
     // 监听手动选点模式启用事件
-    const enableSlopePointSelectionSub = eventBus.on('enableSlopePointSelection', (callback?: (points: Array<{x: number, y: number, z: number, type: 'top' | 'bottom'}>) => void) => {
-      console.log('[Canvas3D] 收到enableSlopePointSelection事件，回调函数:', typeof callback);
+    const enableSlopePointSelectionSub = eventBus.on('enableSlopePointSelection', (pointType?: 'top' | 'bottom', callback?: () => void) => {
+      console.log('[Canvas3D] 收到enableSlopePointSelection事件，选点类型:', pointType, '回调函数:', typeof callback);
       
       // 启用选点模式
       slopePointSelectionModeRef.current.enabled = true;
       slopePointSelectionModeRef.current.currentPoints = [];
-      slopePointSelectionModeRef.current.maxPoints = 4;
+      slopePointSelectionModeRef.current.currentPointType = pointType || 'top';
       slopePointSelectionModeRef.current.callback = callback;
       
-      console.log('[Canvas3D] 选点模式已启用，回调函数已保存:', typeof slopePointSelectionModeRef.current.callback);
+      console.log('[Canvas3D] 选点模式已启用，当前选点类型:', slopePointSelectionModeRef.current.currentPointType);
       
       // 清除之前的标记
       slopePointMarkersRef.current.forEach(marker => {
@@ -1892,6 +2150,12 @@ const generateMeshBoundaryLines = useCallback(async () => {
       console.log('[Canvas3D] 已启用坡顶坡底选点模式');
     });
 
+    // 监听选点类型更新事件
+    const updateSlopePointSelectionTypeSub = eventBus.on('updateSlopePointSelectionType', (pointType: 'top' | 'bottom') => {
+      console.log('[Canvas3D] 收到updateSlopePointSelectionType事件，新选点类型:', pointType);
+      slopePointSelectionModeRef.current.currentPointType = pointType;
+    });
+
     // 监听手动选点模式禁用事件
     const disableSlopePointSelectionSub = eventBus.on('disableSlopePointSelection', () => {
       slopePointSelectionModeRef.current.enabled = false;
@@ -1902,12 +2166,17 @@ const generateMeshBoundaryLines = useCallback(async () => {
       markPointsSub();
       generateBoundarySub();
       generateMeshBoundarySub();
-      createLoopSub();
       clearAllSub();
+      drawSlopeLinesSub();
+      expandAndGeneratePLYSub();
+      displayBoundaryLinesSub();
+      displayMeshBoundaryLinesSub();
+      createBlastAreaClosedLoopSub();
       enableSlopePointSelectionSub();
+      updateSlopePointSelectionTypeSub();
       disableSlopePointSelectionSub();
     };
-  }, [clearAllSceneArtifacts, createClosedLoopFromSelection, generateBoundaryLines, generateMeshBoundaryLines, markPointByCoordinates, restoreOriginalVertexColors]);
+  }, [clearAllSceneArtifacts, clearMeshBoundaryLines, clearSlopeLines, clearSlopeBoundaryLines, displayMeshBoundaryLines, displaySlopeBoundaryLines, drawSlopeLines, expandSelectionRegion, generateBoundaryLines, generateMeshBoundaryLines, generatePLYContent, markPointByCoordinates, restoreOriginalVertexColors, setSelectionData]);
 
   // 初始化和清理
   useEffect(() => {

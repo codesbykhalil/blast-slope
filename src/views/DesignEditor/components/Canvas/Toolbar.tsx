@@ -2,6 +2,10 @@ import React, { useState, useRef } from "react"
 import { useStyletron } from "baseui"
 import eventBus from "~/utils/eventBus"
 import { useSelectionStore } from "~/store/selectionStore"
+import { useToolbarStore } from "~/store/toolbarStore"
+
+// 当前选点类型：坡顶或坡脚
+type PointSelectionType = 'top' | 'bottom'
 
 const PinIcon = ({ active }: { active: boolean }) => (
   <svg
@@ -33,7 +37,9 @@ const PinIcon = ({ active }: { active: boolean }) => (
 export default function Toolbar() {
   const [css] = useStyletron()
   const [modelOpacity, setModelOpacity] = useState([1.0])
-  const [isSelectingPoints, setIsSelectingPoints] = useState(false)
+  const { isSelectingPoints, setIsSelectingPoints } = useToolbarStore()
+  const [pointSelectionType, setPointSelectionType] = useState<PointSelectionType>('top')
+  const [isOpacityExpanded, setIsOpacityExpanded] = useState(false)
   const toolbarRef = useRef<HTMLDivElement | null>(null)
   const dragOffsetRef = useRef({ x: 0, y: 0 })
   const [position, setPosition] = useState(() => ({
@@ -148,9 +154,19 @@ export default function Toolbar() {
       eventBus.emit('disableSlopePointSelection')
     } else {
       setIsSelectingPoints(true)
-      eventBus.emit('enableSlopePointSelection', () => {
+      // 传递当前选点类型给Canvas3D
+      eventBus.emit('enableSlopePointSelection', pointSelectionType, () => {
         setIsSelectingPoints(false)
       })
+    }
+  }
+
+  // 切换选点类型
+  const handlePointTypeChange = (type: PointSelectionType) => {
+    setPointSelectionType(type)
+    // 如果正在选点中，通知Canvas3D更新选点类型
+    if (isSelectingPoints) {
+      eventBus.emit('updateSlopePointSelectionType', type)
     }
   }
 
@@ -244,36 +260,75 @@ export default function Toolbar() {
           }
         })}
       >
-        {isSelectingPoints ? '选点中...' : '手动选点'}
+        {isSelectingPoints ? '正在选点' : '手动选点'}
       </button>
+
+      {/* 坡顶/坡脚切换区 - 仅在选点模式下显示 */}
+      {isSelectingPoints && (
+        <div className={css({
+          display: 'flex',
+          gap: '4px',
+          padding: '4px',
+          backgroundColor: 'rgba(0, 0, 0, 0.03)',
+          borderRadius: '6px'
+        })}>
+          <button
+            onClick={() => handlePointTypeChange('top')}
+            className={css({
+              flex: 1,
+              padding: '6px 4px',
+              fontSize: '9px',
+              fontWeight: 600,
+              border: 'none',
+              borderRadius: '4px',
+              cursor: 'pointer',
+              transition: 'all 0.2s ease',
+              backgroundColor: pointSelectionType === 'top' ? '#2855fc' : 'transparent',
+              color: pointSelectionType === 'top' ? '#ffffff' : '#666',
+              ':hover': {
+                backgroundColor: pointSelectionType === 'top' ? '#1e3fd1' : 'rgba(40, 85, 252, 0.1)'
+              }
+            })}
+          >
+            坡顶
+          </button>
+          <button
+            onClick={() => handlePointTypeChange('bottom')}
+            className={css({
+              flex: 1,
+              padding: '6px 4px',
+              fontSize: '9px',
+              fontWeight: 600,
+              border: 'none',
+              borderRadius: '4px',
+              cursor: 'pointer',
+              transition: 'all 0.2s ease',
+              backgroundColor: pointSelectionType === 'bottom' ? '#2855fc' : 'transparent',
+              color: pointSelectionType === 'bottom' ? '#ffffff' : '#666',
+              ':hover': {
+                backgroundColor: pointSelectionType === 'bottom' ? '#1e3fd1' : 'rgba(40, 85, 252, 0.1)'
+              }
+            })}
+          >
+            坡脚
+          </button>
+        </div>
+      )}
 
       <button
         disabled={selectionActionsDisabled}
-        onClick={() => eventBus.emit('createClosedLoop')}
-        className={css({
-          padding: '6px',
-          fontSize: '10px',
-          fontWeight: '500',
-          color: selectionActionsDisabled ? '#9ca3af' : '#0f766e',
-          backgroundColor: 'transparent',
-          border: `1px solid ${selectionActionsDisabled ? '#d1d5db' : '#0f766e'}`,
-          borderRadius: '6px',
-          cursor: selectionActionsDisabled ? 'not-allowed' : 'pointer',
-          transition: 'all 0.2s ease',
-          textAlign: 'center',
-          ':hover': selectionActionsDisabled ? {} : { backgroundColor: 'rgba(15, 118, 110, 0.08)' },
-          ':active': selectionActionsDisabled ? {} : {
-            backgroundColor: '#0f766e',
-            color: '#ffffff'
+        onClick={() => {
+          // 优先使用后端返回的网格边界线数据
+          const storedMeshData = eventBus.getState('meshBoundaryLinesData');
+          if (storedMeshData && storedMeshData.length > 0) {
+            console.log('[Toolbar] 使用存储的网格边界线数据显示:', storedMeshData.length, '条');
+            eventBus.emit('displayMeshBoundaryLines', storedMeshData);
+          } else {
+            // 如果没有存储的数据，则调用原有的生成逻辑
+            console.log('[Toolbar] 没有存储的网格边界线数据，调用生成逻辑');
+            eventBus.emit('generateMeshBoundaryLines');
           }
-        })}
-      >
-        绘制闭环
-      </button>
-
-      <button
-        disabled={selectionActionsDisabled}
-        onClick={() => eventBus.emit('generateMeshBoundaryLines')}
+        }}
         className={css({
           padding: '6px',
           fontSize: '10px',
@@ -320,128 +375,152 @@ export default function Toolbar() {
         一键清除
       </button>
       
-      <div className={css({
-        fontSize: "11px",
-        color: "#333",
-        fontWeight: "500",
-        textAlign: "center",
-        padding: "2px",
-        borderRadius: "4px"
-      })}>
-        透明度
-      </div>
-      
-      <div className={css({
-        fontSize: "11px",
-        color: "#333",
-        fontWeight: "500",
-        textAlign: "center",
-        padding: "2px",
-        borderRadius: "4px"
-      })}>
-        {Math.round(modelOpacity[0] * 100)}%
-      </div>
-      
-      {/* 竖直滑块控制区域 */}
-      <div className={css({
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        gap: "6px",
-        height: "150px"
-      })}>
-        {/* 竖直滑块容器 */}
-        <div className={css({
-          flex: 1,
-          width: "100%",
+      <div 
+        onClick={() => setIsOpacityExpanded(!isOpacityExpanded)}
+        className={css({
+          fontSize: "11px",
+          color: "#333",
+          fontWeight: "500",
+          textAlign: "center",
+          padding: "2px",
+          borderRadius: "4px",
+          cursor: "pointer",
           display: "flex",
-          justifyContent: "center",
           alignItems: "center",
-          position: "relative"
-        })}>
-          {/* 自定义竖直滑块 */}
-          <div className={css({
-            position: "relative",
-            width: "6px",
-            height: "140px",
-            backgroundColor: "#2855fc",
-            borderRadius: "3px",
-            cursor: "pointer"
-          })}>
-            {/* 手柄以上部分用浅蓝覆盖 */}
-            <div className={css({
-              position: "absolute",
-              top: 0,
-              left: 0,
-              width: "100%",
-              height: `${(1 - modelOpacity[0]) * 100}%`, // 反转显示逻辑
-              backgroundColor: "#d0d8ff",
-              borderTopLeftRadius: "3px",
-              borderTopRightRadius: "3px",
-              transition: "height 0.1s ease"
-            })} />
-            
-            {/* 滑块手柄 */}
-            <div 
-              className={css({
-                position: "absolute",
-                left: "-5px",
-                top: `${(1 - modelOpacity[0]) * 100}%`, // 反转显示逻辑
-                transform: "translateY(-50%)",
-                width: "16px",
-                height: "16px",
-                backgroundColor: "#2855fc",
-                border: "2px solid #fff",
-                borderRadius: "50%",
-                boxShadow: "0 2px 4px rgba(0,0,0,0.15)",
-                cursor: "grab",
-                transition: "top 0.1s ease",
-                ":active": {
-                  cursor: "grabbing"
-                }
-              })}
-              onMouseDown={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                // 获取滑块条容器的rect
-                const sliderBar = e.currentTarget.parentElement;
-                if (!sliderBar) return;
-                const rect = sliderBar.getBoundingClientRect();
-                const sliderHeight = rect.height;
-                
-                console.log('[Toolbar] 鼠标按下 - sliderHeight:', sliderHeight);
-                
-                const handleMouseMove = (moveEvent: MouseEvent) => {
-                  const y = moveEvent.clientY - rect.top;
-                  // 滑块是从上到下，y越大percentage越大，但需要反转逻辑
-                  // 向下滑动（y增大）-> 减小透明度（opacity增大）
-                  // 向上滑动（y减小）-> 增大透明度（opacity减小）
-                  const percentage = Math.max(0, Math.min(1, y / sliderHeight));
-                  const newValue = 1 - percentage; // 反转逻辑
-                  
-                  console.log('[Toolbar] 鼠标移动 - clientY:', moveEvent.clientY, 'rect.top:', rect.top, 'y:', y, 'percentage:', percentage, 'newValue (反转后):', newValue);
-                  handleOpacityChange([newValue]);
-                };
-                
-                const handleMouseUp = () => {
-                  document.removeEventListener('mousemove', handleMouseMove);
-                  document.removeEventListener('mouseup', handleMouseUp);
-                };
-                
-                // 初始点击时也更新一次
-                const initialY = e.clientY - rect.top;
-                const initialPercentage = Math.max(0, Math.min(1, initialY / sliderHeight));
-                const initialValue = 1 - initialPercentage; // 反转逻辑
-                console.log('[Toolbar] 初始点击 - initialY:', initialY, 'initialPercentage:', initialPercentage, 'initialValue (反转后):', initialValue);
-                handleOpacityChange([initialValue]);
-                
-                document.addEventListener('mousemove', handleMouseMove);
-                document.addEventListener('mouseup', handleMouseUp);
-              }}
-            />
-          </div>
-        </div>
+          justifyContent: "center",
+          gap: "4px",
+          ':hover': {
+            backgroundColor: 'rgba(0, 0, 0, 0.03)'
+          }
+        })}
+      >
+        <span>透明度</span>
+        <svg 
+          width="10" 
+          height="10" 
+          viewBox="0 0 10 10" 
+          style={{
+            transform: isOpacityExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
+            transition: 'transform 0.2s ease'
+          }}
+        >
+          <path 
+            d="M2 3.5L5 6.5L8 3.5" 
+            stroke="#666" 
+            strokeWidth="1.5" 
+            fill="none" 
+            strokeLinecap="round" 
+            strokeLinejoin="round"
+          />
+        </svg>
       </div>
+      
+      {/* 透明度数值和滑块 - 可展开/收起 */}
+      {isOpacityExpanded && (
+        <>
+          <div className={css({
+            fontSize: "11px",
+            color: "#333",
+            fontWeight: "500",
+            textAlign: "center",
+            padding: "2px",
+            borderRadius: "4px"
+          })}>
+            {Math.round(modelOpacity[0] * 100)}%
+          </div>
+          
+          {/* 竖直滑块控制区域 */}
+          <div className={css({
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            gap: "6px",
+            height: "150px"
+          })}>
+            {/* 竖直滑块容器 */}
+            <div className={css({
+              flex: 1,
+              width: "100%",
+              display: "flex",
+              justifyContent: "center",
+              alignItems: "center",
+              position: "relative"
+            })}>
+              {/* 自定义竖直滑块 */}
+              <div className={css({
+                position: "relative",
+                width: "6px",
+                height: "140px",
+                backgroundColor: "#2855fc",
+                borderRadius: "3px",
+                cursor: "pointer"
+              })}>
+                {/* 手柄以上部分用浅蓝覆盖 */}
+                <div className={css({
+                  position: "absolute",
+                  top: 0,
+                  left: 0,
+                  width: "100%",
+                  height: `${(1 - modelOpacity[0]) * 100}%`,
+                  backgroundColor: "#d0d8ff",
+                  borderTopLeftRadius: "3px",
+                  borderTopRightRadius: "3px",
+                  transition: "height 0.1s ease"
+                })} />
+                
+                {/* 滑块手柄 */}
+                <div 
+                  className={css({
+                    position: "absolute",
+                    left: "-5px",
+                    top: `${(1 - modelOpacity[0]) * 100}%`,
+                    transform: "translateY(-50%)",
+                    width: "16px",
+                    height: "16px",
+                    backgroundColor: "#2855fc",
+                    border: "2px solid #fff",
+                    borderRadius: "50%",
+                    boxShadow: "0 2px 4px rgba(0,0,0,0.15)",
+                    cursor: "grab",
+                    transition: "top 0.1s ease",
+                    ":active": {
+                      cursor: "grabbing"
+                    }
+                  })}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const sliderBar = e.currentTarget.parentElement;
+                    if (!sliderBar) return;
+                    const rect = sliderBar.getBoundingClientRect();
+                    const sliderHeight = rect.height;
+                    
+                    const handleMouseMove = (moveEvent: MouseEvent) => {
+                      const y = moveEvent.clientY - rect.top;
+                      const percentage = Math.max(0, Math.min(1, y / sliderHeight));
+                      const newValue = 1 - percentage;
+                      handleOpacityChange([newValue]);
+                    };
+                    
+                    const handleMouseUp = () => {
+                      document.removeEventListener('mousemove', handleMouseMove);
+                      document.removeEventListener('mouseup', handleMouseUp);
+                    };
+                    
+                    const initialY = e.clientY - rect.top;
+                    const initialPercentage = Math.max(0, Math.min(1, initialY / sliderHeight));
+                    const initialValue = 1 - initialPercentage;
+                    handleOpacityChange([initialValue]);
+                    
+                    document.addEventListener('mousemove', handleMouseMove);
+                    document.addEventListener('mouseup', handleMouseUp);
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   )
 }

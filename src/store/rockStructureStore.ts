@@ -4,7 +4,9 @@ import { persist } from 'zustand/middleware'
 interface RockStructureState {
   activeType: string
   selectedScore: string
+  rockClassification: string
   setStructure: (params: any, structureType: string) => void
+  setRockClassification: (value: string) => void
   resetStructure: () => void
 }
 
@@ -13,13 +15,18 @@ export const useRockStructureStore = create<RockStructureState>()(
     (set) => ({
       activeType: '',
       selectedScore: '',
+      rockClassification: '',
       setStructure: (params, structureType) => set({
         activeType: structureType,
         selectedScore: params.value[0]?.value || ''
       }),
+      setRockClassification: (value) => set({
+        rockClassification: value
+      }),
       resetStructure: () => set({
         activeType: '',
-        selectedScore: ''
+        selectedScore: '',
+        rockClassification: ''
       })
     }),
     {

@@ -12,7 +12,7 @@ export const buttonColors = {
 export const buttonBaseStyle = {
   cursor: "pointer",
   padding: "8px",
-  border: "none",
+  border: "1px solid " + buttonColors.background,
   backgroundColor: buttonColors.background,
   borderRadius: "8px",
   transition: "all 0.2s",
@@ -20,6 +20,7 @@ export const buttonBaseStyle = {
   flex: "1",
   ":hover": {
     backgroundColor: buttonColors.backgroundHover,
+    borderColor: buttonColors.backgroundHover,
   },
 }
 
@@ -42,7 +43,7 @@ export const buttonContainerStyle = {
 export const confirmButtonStyle = {
   cursor: "default",
   padding: "8px",
-  border: "none",
+  border: "1px solid " + buttonColors.background,
   backgroundColor: buttonColors.background,
   borderRadius: "8px",
   transition: "all 0.2s",
@@ -50,6 +51,7 @@ export const confirmButtonStyle = {
   width: "100%",
   ":hover": {
     backgroundColor: buttonColors.backgroundHover,
+    borderColor: buttonColors.backgroundHover,
   },
 }
 
@@ -57,7 +59,7 @@ export const confirmButtonStyle = {
 export const saveButtonStyle = {
   cursor: "pointer",
   padding: "8px",
-  border: "none",
+  border: "1px solid " + buttonColors.background,
   backgroundColor: buttonColors.background,
   borderRadius: "8px",
   transition: "all 0.2s",
@@ -65,6 +67,7 @@ export const saveButtonStyle = {
   marginBottom: "16px",
   ":hover": {
     backgroundColor: buttonColors.backgroundHover,
+    borderColor: buttonColors.backgroundHover,
   },
 }
 
@@ -97,7 +100,7 @@ export const deleteButtonHoverHandlers = {
 export const disabledButtonStyle = {
   cursor: "not-allowed",
   padding: "8px",
-  border: "none",
+  border: "1px solid #e5e5e5",
   backgroundColor: "#e5e5e5",
   borderRadius: "8px",
   transition: "all 0.2s",

@@ -1,4 +1,4 @@
-import React, { useState } from "react"
+import React, { useState, useCallback } from "react"
 import { useStyletron } from "baseui"
 import { Block } from "baseui/block"
 import { Button } from "baseui/button"
@@ -9,6 +9,9 @@ import Scrollable from "~/components/Scrollable"
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
 import eventBus from "~/utils/eventBus"
 import { useSelectionStore } from "~/store/selectionStore"
+import { useToolbarStore } from "~/store/toolbarStore"
+import { useBlastAreaStore } from "~/store/blastAreaStore"
+import { getFlaskApiUrl } from "~/utils/apiConfig"
 import {
   buttonBaseStyle,
   buttonTextStyle,
@@ -41,6 +44,27 @@ export default function BlastArea() {
   const [css, theme] = useStyletron()
   const setIsSidebarOpen = useSetIsSidebarOpen()
   const selectionPoints = useSelectionStore((state) => state.points)
+  const isSelectingPoints = useToolbarStore((state) => state.isSelectingPoints)
+  const setIsSelectingPoints = useToolbarStore((state) => state.setIsSelectingPoints)
+  
+  // 使用持久化的store管理数据
+  const {
+    coordTableData,
+    slopeTopData,
+    slopeBottomData,
+    upperBoundaryData,
+    lowerBoundaryData,
+    paramValues,
+    setCoordTableData,
+    setSlopeTopData,
+    setSlopeBottomData,
+    setUpperBoundaryData,
+    setLowerBoundaryData,
+    setParamValues
+  } = useBlastAreaStore()
+  
+  // 确认弹窗状态
+  const [showConfirmDialog, setShowConfirmDialog] = useState(false)
   
   // 定义颜色主题
   const colors = {
@@ -162,30 +186,6 @@ export default function BlastArea() {
   }
   
   const [selectedModes, setSelectedModes] = useState<string[]>([])
-  
-  // 坐标表格数据 - 默认四行数据
-  const [coordTableData, setCoordTableData] = useState<Array<{id: number, x: number, y: number}>>([
-    { id: 1, x: 0, y: 0 },
-    { id: 2, x: 0, y: 0 },
-    { id: 3, x: 0, y: 0 },
-    { id: 4, x: 0, y: 0 }
-  ])
-  
-  // 坡顶坡脚线数据 - 默认四行数据（坡顶点和坡脚点各两行）
-  const [slopeTopData, setSlopeTopData] = useState<Array<{id: number, x: number, y: number}>>([
-    { id: 1, x: 0, y: 0 },
-    { id: 2, x: 0, y: 0 }
-  ])
-  const [slopeBottomData, setSlopeBottomData] = useState<Array<{id: number, x: number, y: number}>>([
-    { id: 1, x: 0, y: 0 },
-    { id: 2, x: 0, y: 0 }
-  ])
-  
-  // 新增参数状态
-  const [paramValues, setParamValues] = useState({
-    superDepth: '',
-    slopeAngle: ''
-  });
 
   // 本地输入状态管理
   const [localInputs, setLocalInputs] = useState<{[key: string]: string}>({})
@@ -254,23 +254,26 @@ export default function BlastArea() {
 
   // 更新坐标数据
   const updateCoordData = (id: number, field: 'x' | 'y', value: number) => {
-    setCoordTableData(prev => 
-      prev.map(item => item.id === id ? { ...item, [field]: value } : item)
+    const newData = coordTableData.map(item => 
+      item.id === id ? { ...item, [field]: value } : item
     );
+    setCoordTableData(newData);
   };
 
   // 更新坡顶数据
   const updateSlopeTopData = (id: number, field: 'x' | 'y', value: number) => {
-    setSlopeTopData(prev => 
-      prev.map(item => item.id === id ? { ...item, [field]: value } : item)
+    const newData = slopeTopData.map(item => 
+      item.id === id ? { ...item, [field]: value } : item
     );
+    setSlopeTopData(newData);
   };
 
   // 更新坡脚数据
   const updateSlopeBottomData = (id: number, field: 'x' | 'y', value: number) => {
-    setSlopeBottomData(prev => 
-      prev.map(item => item.id === id ? { ...item, [field]: value } : item)
+    const newData = slopeBottomData.map(item => 
+      item.id === id ? { ...item, [field]: value } : item
     );
+    setSlopeBottomData(newData);
   };
 
   // 创建各种输入处理器
@@ -291,10 +294,10 @@ export default function BlastArea() {
 
   // 处理参数变化
   const handleParamChange = (paramName: string, value: string) => {
-    setParamValues(prev => ({
-      ...prev,
+    setParamValues({
+      ...paramValues,
       [paramName]: value
-    }));
+    });
   };
 
   // Tooltip处理函数
@@ -314,57 +317,262 @@ export default function BlastArea() {
   // 添加坐标数据
   const addCoordData = () => {
     const newId = coordTableData.length + 1;
-    setCoordTableData(prev => [...prev, { id: newId, x: 0, y: 0 }]);
+    setCoordTableData([...coordTableData, { id: newId, x: 0, y: 0 }]);
   };
 
   // 添加坡顶数据
   const addSlopeTopData = () => {
     const newId = slopeTopData.length + 1;
-    setSlopeTopData(prev => [...prev, { id: newId, x: 0, y: 0 }]);
+    setSlopeTopData([...slopeTopData, { id: newId, x: 0, y: 0 }]);
   };
 
   // 添加坡脚数据
   const addSlopeBottomData = () => {
     const newId = slopeBottomData.length + 1;
-    setSlopeBottomData(prev => [...prev, { id: newId, x: 0, y: 0 }]);
+    setSlopeBottomData([...slopeBottomData, { id: newId, x: 0, y: 0 }]);
   };
 
   // 检查是否有有效数据
   const hasValidCoordData = coordTableData.some(item => item.x !== 0 || item.y !== 0);
-  // 注意：坡顶坡脚线现在可以自动识别，所以不需要强制要求有输入数据
+  // 检查是否有边界线数据（用于绘制坡顶线和坡脚线）
+  const hasBoundaryData = upperBoundaryData.length > 0 || lowerBoundaryData.length > 0;
+  // 检查表格中是否有有效的坡顶坡脚数据（用于显示）
   const hasValidSlopeData = slopeTopData.some(item => item.x !== 0 || item.y !== 0) || 
                            slopeBottomData.some(item => item.x !== 0 || item.y !== 0);
   // 检查是否有有效的参数数据
   const hasValidParamData = paramValues.superDepth !== '' && paramValues.slopeAngle !== '';
+  
+  // 检查是否有手动选点数据（用于触发后端API）
+  const hasManualSelectionPoints = selectionPoints.length > 0;
+  
+  // 后端API调用状态
+  const [isProcessing, setIsProcessing] = useState(false);
+
+  // 调用后端API处理选点数据
+  const callBackendAPI = useCallback(async () => {
+    const selectionState = useSelectionStore.getState();
+    
+    if (selectionState.points.length < 3) {
+      console.warn('[BlastArea] 选点数量不足');
+      alert('请至少选择3个点形成选区');
+      return;
+    }
+    
+    setIsProcessing(true);
+    
+    try {
+      console.log('[BlastArea] ===== 开始处理选区数据 =====');
+      console.log('[BlastArea] 手动选点数:', selectionState.points.length);
+      
+      // 第一步：请求Canvas3D扩展选区并生成PLY内容
+      // 这会将手动选取的点扩展为多边形内的所有模型顶点
+      const expandResult = await new Promise<{ success: boolean; plyContent: string; vertexCount: number; error?: string }>((resolve) => {
+        eventBus.emit('expandSelectionAndGeneratePLY', (result: { success: boolean; plyContent: string; vertexCount: number; error?: string }) => {
+          resolve(result);
+        });
+        
+        // 超时处理
+        setTimeout(() => {
+          resolve({ success: false, plyContent: '', vertexCount: 0, error: '请求超时' });
+        }, 10000);
+      });
+      
+      if (!expandResult.success) {
+        throw new Error(expandResult.error || '扩展选区失败');
+      }
+      
+      console.log('[BlastArea] 扩展选区成功，顶点数:', expandResult.vertexCount);
+      
+      if (expandResult.vertexCount < 10) {
+        console.warn('[BlastArea] 警告：顶点数较少，可能影响后端处理质量');
+      }
+      
+      // 第二步：发送PLY数据到后端
+      const blob = new Blob([expandResult.plyContent], { type: 'text/plain' });
+      const formData = new FormData();
+      formData.append('ply_file', blob, 'selected_region.ply');
+      formData.append('generate_type', 'boundary');
+      
+      const apiUrl = getFlaskApiUrl('/process_slope_ply');
+      console.log('[BlastArea] 发送请求到:', apiUrl, '数据大小:', blob.size, 'bytes');
+      
+      const response = await fetch(apiUrl, {
+        method: 'POST',
+        body: formData
+      });
+      
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`HTTP error! status: ${response.status}, body: ${errorText}`);
+      }
+      
+      const data = await response.json();
+      console.log('[BlastArea] 后端返回数据:', data);
+      
+      if (data.success) {
+        // 处理返回的边界线数据
+        if (data.slope_boundary_lines && data.slope_boundary_lines.length > 0) {
+          console.log('[BlastArea] 收到边界线数据:', data.slope_boundary_lines.length, '条');
+          
+          // 分离坡顶线和坡脚线
+          const upperBoundary = data.slope_boundary_lines.find((line: any) => line.type === 'upper_boundary');
+          const lowerBoundary = data.slope_boundary_lines.find((line: any) => line.type === 'lower_boundary');
+          
+          // 存储边界线数据并填充表格
+          if (upperBoundary && upperBoundary.point_info) {
+            const upperData = upperBoundary.point_info.map((pt: any, idx: number) => ({
+              id: idx + 1,
+              x: pt.x,
+              y: pt.y,
+              z: pt.z || 0
+            }));
+            setUpperBoundaryData(upperData);
+            // 同时填充坡顶表格（用于显示）
+            setSlopeTopData(upperData.map(pt => ({ id: pt.id, x: pt.x, y: pt.y })));
+            console.log('[BlastArea] 已存储并填充坡顶边界线数据:', upperData.length, '个点');
+          }
+          
+          if (lowerBoundary && lowerBoundary.point_info) {
+            const lowerData = lowerBoundary.point_info.map((pt: any, idx: number) => ({
+              id: idx + 1,
+              x: pt.x,
+              y: pt.y,
+              z: pt.z || 0
+            }));
+            setLowerBoundaryData(lowerData);
+            // 同时填充坡脚表格（用于显示）
+            setSlopeBottomData(lowerData.map(pt => ({ id: pt.id, x: pt.x, y: pt.y })));
+            console.log('[BlastArea] 已存储并填充坡脚边界线数据:', lowerData.length, '个点');
+          }
+          
+          // 使用坡顶点 + 坡顶边界线形成爆区，填充框选爆区表格
+          const topPoints = selectionState.points.filter(p => p.type === 'top');
+          if (topPoints.length > 0 && upperBoundary && upperBoundary.point_info) {
+            // 合并坡顶点和坡顶边界线点
+            const blastAreaPoints = [
+              ...topPoints.map((pt, idx) => ({ id: idx + 1, x: pt.x, y: pt.y })),
+              ...upperBoundary.point_info.map((pt: any, idx: number) => ({
+                id: topPoints.length + idx + 1,
+                x: pt.x,
+                y: pt.y
+              }))
+            ];
+            setCoordTableData(blastAreaPoints);
+            console.log('[BlastArea] 已填充爆区坐标数据:', blastAreaPoints.length, '个点');
+            
+            // 自动绘制闭环连接（爆区范围）
+            // 将坡顶点和上边界线点组合成闭环
+            eventBus.emit('createBlastAreaClosedLoop', {
+              slopeTopPoints: topPoints.map(pt => ({ id: pt.type === 'top' ? 1 : 2, x: pt.x, y: pt.y, z: pt.z })),
+              upperBoundaryPoints: upperBoundary.point_info
+            });
+            console.log('[BlastArea] 已请求绘制爆区闭环');
+          }
+          
+          // 通知Canvas3D显示边界线
+          eventBus.emit('displayBoundaryLines', data.slope_boundary_lines);
+        } else {
+          console.warn('[BlastArea] 后端返回成功但无边界线数据');
+          alert('处理成功，但未能生成边界线。可能是选区内的点云数据不足或不符合边坡特征。');
+        }
+        
+        // 处理网格边界线数据（如果有）- 存储数据供工具栏按钮使用，不立即显示
+        if (data.mesh_boundary_lines && data.mesh_boundary_lines.length > 0) {
+          console.log('[BlastArea] 收到网格边界线数据:', data.mesh_boundary_lines.length, '条');
+          // 存储网格边界线数据到eventBus状态，供工具栏"网格边界"按钮使用
+          eventBus.setState('meshBoundaryLinesData', data.mesh_boundary_lines);
+          console.log('[BlastArea] 网格边界线数据已存储，等待用户点击工具栏"网格边界"按钮显示');
+        }
+        
+        console.log('[BlastArea] 后端处理成功');
+        
+        // 显示结果信息
+        if (data.result_info) {
+          console.log('[BlastArea] 处理结果:', data.result_info);
+        }
+      } else {
+        console.error('[BlastArea] 后端处理失败:', data.error);
+        alert('处理失败: ' + (data.error || '未知错误'));
+      }
+    } catch (error) {
+      console.error('[BlastArea] 调用后端API出错:', error);
+      alert('处理出错: ' + (error instanceof Error ? error.message : '未知错误'));
+    } finally {
+      setIsProcessing(false);
+    }
+  }, []);
 
   // 处理确定并绘图 - 框选爆区
   const handleDrawBlastArea = () => {
+    // 如果正在选点模式，弹出确认弹窗
+    if (isSelectingPoints) {
+      setShowConfirmDialog(true);
+      return;
+    }
+    
+    // 执行实际的绘图逻辑
+    executeDrawBlastArea();
+  };
+  
+  // 实际执行绘图的函数
+  const executeDrawBlastArea = () => {
+    // 如果有手动选点数据，优先调用后端API
+    if (hasManualSelectionPoints) {
+      // 关闭选点模式
+      setIsSelectingPoints(false);
+      eventBus.emit('disableSlopePointSelection');
+      callBackendAPI();
+      return;
+    }
+    
+    // 否则使用表格中的坐标数据
     if (!hasValidCoordData) return;
     
     // 发送坐标点到Canvas进行标记
     eventBus.emit('markCoordinatePoints', coordTableData);
     console.log('发送爆区坐标点:', coordTableData);
   };
+  
+  // 确认弹窗 - 确定按钮
+  const handleConfirmDialogOk = () => {
+    setShowConfirmDialog(false);
+    // 关闭选点模式
+    setIsSelectingPoints(false);
+    eventBus.emit('disableSlopePointSelection');
+    // 执行绘图
+    executeDrawBlastArea();
+  };
+  
+  // 确认弹窗 - 取消按钮
+  const handleConfirmDialogCancel = () => {
+    setShowConfirmDialog(false);
+  };
 
-  // 处理确定并绘图 - 坡顶坡脚线
+  // 处理确定并绘图 - 坡顶坡脚线（使用后端返回的边界线数据绘制）
   const handleDrawSlopeLine = () => {
-    if (!hasValidSlopeData) return;
+    // 优先使用后端返回的边界线数据
+    const hasUpperBoundary = upperBoundaryData.length > 0;
+    const hasLowerBoundary = lowerBoundaryData.length > 0;
     
-    // 合并坡顶和坡脚数据（转换为3D坐标格式，z坐标设为0如果未提供）
-    const allSlopePoints = [
-      ...slopeTopData.map(p => ({ x: p.x, y: p.y, z: 0 })),
-      ...slopeBottomData.map(p => ({ x: p.x, y: p.y, z: 0 }))
-    ];
+    if (!hasUpperBoundary && !hasLowerBoundary) {
+      alert('没有边界线数据，请先完成框选爆区的识别操作');
+      return;
+    }
     
-    // 发送坐标点到Canvas进行标记
-    eventBus.emit('markCoordinatePoints', allSlopePoints);
-    console.log('发送坡顶坡脚坐标点:', allSlopePoints);
+    // 准备坡顶线数据（使用后端返回的上边界线数据）
+    const topLinePoints = upperBoundaryData.map(p => ({ x: p.x, y: p.y, z: p.z }));
     
-    // 延迟调用边界线生成,确保点已标记
-    setTimeout(() => {
-      eventBus.emit('generateBoundaryLines');
-      console.log('请求生成边界线');
-    }, 500);
+    // 准备坡脚线数据（使用后端返回的下边界线数据）
+    const bottomLinePoints = lowerBoundaryData.map(p => ({ x: p.x, y: p.y, z: p.z }));
+    
+    console.log('[BlastArea] 绘制坡顶线（上边界线），点数:', topLinePoints.length);
+    console.log('[BlastArea] 绘制坡脚线（下边界线），点数:', bottomLinePoints.length);
+    
+    // 发送事件到Canvas3D绘制坡顶线和坡脚线
+    eventBus.emit('drawSlopeLines', {
+      topPoints: topLinePoints,
+      bottomPoints: bottomLinePoints
+    });
   };
 
   // 同步手动选点结果到表格
@@ -427,13 +635,14 @@ export default function BlastArea() {
         console.log('Excel文件内容:', text);
         
         // 模拟解析Excel数据
+        const currentLength = coordTableData.length;
         const mockData = [
-          { id: coordTableData.length + 1, x: 100, y: 200 },
-          { id: coordTableData.length + 2, x: 150, y: 250 },
-          { id: coordTableData.length + 3, x: 200, y: 300 }
+          { id: currentLength + 1, x: 100, y: 200 },
+          { id: currentLength + 2, x: 150, y: 250 },
+          { id: currentLength + 3, x: 200, y: 300 }
         ];
         
-        setCoordTableData(prev => [...prev, ...mockData]);
+        setCoordTableData([...coordTableData, ...mockData]);
         alert('Excel文件导入成功！');
       } catch (error) {
         console.error('Excel文件解析失败:', error);
@@ -452,13 +661,14 @@ export default function BlastArea() {
         console.log('CAD文件内容:', text);
         
         // 模拟解析CAD数据
+        const currentLength = coordTableData.length;
         const mockData = [
-          { id: coordTableData.length + 1, x: 300, y: 400 },
-          { id: coordTableData.length + 2, x: 350, y: 450 },
-          { id: coordTableData.length + 3, x: 400, y: 500 }
+          { id: currentLength + 1, x: 300, y: 400 },
+          { id: currentLength + 2, x: 350, y: 450 },
+          { id: currentLength + 3, x: 400, y: 500 }
         ];
         
-        setCoordTableData(prev => [...prev, ...mockData]);
+        setCoordTableData([...coordTableData, ...mockData]);
         alert('CAD文件导入成功！');
       } catch (error) {
         console.error('CAD文件解析失败:', error);
@@ -521,22 +731,27 @@ export default function BlastArea() {
           <Block marginBottom="0.5rem">
             <Block
               $style={{
-                fontSize: "16px", // 从16px减小到14px
-                fontWeight: 500, // Medium-Bold
-                marginBottom: "0.25rem",
+                fontSize: "16px",
+                fontWeight: 500,
+                marginBottom: "8px",
                 color: "#000",
                 display: 'flex',
                 alignItems: 'center',
                 gap: '8px'
               }}
             >
-              <span>
-                框选爆区平面范围
-              </span>
+              <span style={{
+                width: "6px",
+                height: "16px",
+                backgroundColor: "rgb(41, 49, 55)",
+                borderRadius: "3px",
+                display: "inline-block"
+              }}></span>
+              框选爆区平面范围
             </Block>
             
             {/* 导入坐标按钮 - 满排显示 */}
-            <div style={{ marginBottom: "8px" }}>
+            <div style={{ marginBottom: "12px" }}>
               <div
                 className={css({
                   ...buttonBaseStyle,
@@ -680,7 +895,7 @@ export default function BlastArea() {
                         <td style={tableCellStyle}>
                           <button
                               onClick={() => {
-                                setCoordTableData(prev => prev.filter(p => p.id !== item.id));
+                                setCoordTableData(coordTableData.filter(p => p.id !== item.id));
                               }}
                             style={tableDeleteButtonStyle}
                             {...tableDeleteButtonHoverHandlers}
@@ -699,11 +914,11 @@ export default function BlastArea() {
             <div style={{ marginBottom: "0.5rem" }}>
               <div
                 onClick={handleDrawBlastArea}
-                className={css(hasValidCoordData ? confirmButtonStyle : disabledButtonStyle)}
-                style={{ cursor: hasValidCoordData ? 'pointer' : 'not-allowed' }}
+                className={css((hasValidCoordData || hasManualSelectionPoints) && !isProcessing ? confirmButtonStyle : disabledButtonStyle)}
+                style={{ cursor: (hasValidCoordData || hasManualSelectionPoints) && !isProcessing ? 'pointer' : 'not-allowed' }}
               >
-                <div style={hasValidCoordData ? buttonTextStyle : disabledButtonTextStyle}>
-              确定并绘图
+                <div style={(hasValidCoordData || hasManualSelectionPoints) && !isProcessing ? buttonTextStyle : disabledButtonTextStyle}>
+                  {isProcessing ? '处理中...' : '确定并绘图'}
                 </div>
               </div>
             </div>
@@ -714,22 +929,22 @@ export default function BlastArea() {
             <Block
               $style={{
                 fontSize: "16px",
-                fontWeight: 500, // Medium-Bold
-                marginBottom: "0.25rem",
+                fontWeight: 500,
+                marginBottom: "8px",
                 color: "#000",
                 display: 'flex',
-                alignItems: 'flex-start', // 顶部对齐
-                gap: '4px'
+                alignItems: 'center',
+                gap: '8px'
               }}
             >
-              <span style={{ 
-                lineHeight: '1', 
-                display: 'inline-block', 
-                padding: 0,
-                margin: 0
-              }}>
-                智能识别坡顶坡脚线
-              </span>
+              <span style={{
+                width: "6px",
+                height: "16px",
+                backgroundColor: "rgb(41, 49, 55)",
+                borderRadius: "3px",
+                display: "inline-block"
+              }}></span>
+              智能识别坡顶坡脚线
               <div 
                 style={typeDotHintStyle} 
                 onMouseEnter={(e) => handleTooltipShow('slopeLineHint', e)}
@@ -824,7 +1039,7 @@ export default function BlastArea() {
                         <td style={tableCellStyle}>
                           <button
                             onClick={() => {
-                              setSlopeTopData(prev => prev.filter(p => p.id !== item.id));
+                              setSlopeTopData(slopeTopData.filter(p => p.id !== item.id));
                             }}
                             style={tableDeleteButtonStyle}
                             {...tableDeleteButtonHoverHandlers}
@@ -924,7 +1139,7 @@ export default function BlastArea() {
                         <td style={tableCellStyle}>
                           <button
                             onClick={() => {
-                              setSlopeBottomData(prev => prev.filter(p => p.id !== item.id));
+                              setSlopeBottomData(slopeBottomData.filter(p => p.id !== item.id));
                             }}
                             style={tableDeleteButtonStyle}
                             {...tableDeleteButtonHoverHandlers}
@@ -939,14 +1154,14 @@ export default function BlastArea() {
               </div>
             </div>
 
-            {/* 确定并绘图按钮 - 常驻显示，无数据时置灰 */}
+            {/* 确定并绘图按钮 - 有边界线数据时可用 */}
             <div style={{ marginBottom: "0.5rem" }}>
               <div
                 onClick={handleDrawSlopeLine}
-                className={css(hasValidSlopeData ? confirmButtonStyle : disabledButtonStyle)}
-                style={{ cursor: hasValidSlopeData ? 'pointer' : 'not-allowed' }}
+                className={css(hasBoundaryData ? confirmButtonStyle : disabledButtonStyle)}
+                style={{ cursor: hasBoundaryData ? 'pointer' : 'not-allowed' }}
               >
-                <div style={hasValidSlopeData ? buttonTextStyle : disabledButtonTextStyle}>
+                <div style={hasBoundaryData ? buttonTextStyle : disabledButtonTextStyle}>
                   确定并绘图
                 </div>
                 </div>
@@ -957,19 +1172,24 @@ export default function BlastArea() {
               <Block
                 $style={{
                   fontSize: "16px",
-                  fontWeight: 500, // Medium-Bold
-                  marginBottom: "0.25rem",
+                  fontWeight: 500,
+                  marginBottom: "8px",
                   color: "#000",
                   display: 'flex',
                   alignItems: 'center',
                   gap: '8px'
                 }}
               >
-                <span>
-                  爆区参数  
-                </span>
-                </Block>
+                <span style={{
+                  width: "6px",
+                  height: "16px",
+                  backgroundColor: "rgb(41, 49, 55)",
+                  borderRadius: "3px",
+                  display: "inline-block"
+                }}></span>
+                爆区参数
               </Block>
+            </Block>
 
             {/* 三个参数 - 去掉背景框 */}
             <div style={{ marginBottom: "8px" }}>
@@ -1092,6 +1312,112 @@ export default function BlastArea() {
           {activeTooltip === 'superDepth' && '超深是指炮孔的实际深度超出边坡台阶高度的部分'}
           {activeTooltip === 'slopeAngle' && '开挖面倾角是指边坡坡面与水平面之间所形成的夹角'}
           {activeTooltip === 'slopeLineHint' && '可在3D模型上手动选点'}
+        </div>,
+        document.body
+      )}
+      
+      {/* 确认弹窗 - 选点完成确认 */}
+      {showConfirmDialog && createPortal(
+        <div
+          style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: "rgba(0, 0, 0, 0.5)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 10000
+          }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              handleConfirmDialogCancel();
+            }
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: "white",
+              borderRadius: "12px",
+              padding: "24px",
+              minWidth: "320px",
+              maxWidth: "400px",
+              boxShadow: "0 8px 32px rgba(0, 0, 0, 0.2)"
+            }}
+          >
+            <div style={{ 
+              fontSize: "16px", 
+              fontWeight: 600, 
+              color: "#1a1a1a",
+              marginBottom: "16px",
+              textAlign: "center"
+            }}>
+              确认选点完成
+            </div>
+            <div style={{ 
+              fontSize: "14px", 
+              color: "#666",
+              marginBottom: "24px",
+              textAlign: "center",
+              lineHeight: "1.5"
+            }}>
+              当前正在选点模式中，是否已完成选点？
+              <br />
+              点击"确定"将结束选点并开始处理数据。
+            </div>
+            <div style={{ 
+              display: "flex", 
+              gap: "12px",
+              justifyContent: "center"
+            }}>
+              <button
+                onClick={handleConfirmDialogCancel}
+                style={{
+                  padding: "10px 24px",
+                  fontSize: "14px",
+                  fontWeight: 500,
+                  color: "#666",
+                  backgroundColor: "#f5f5f5",
+                  border: "1px solid #ddd",
+                  borderRadius: "8px",
+                  cursor: "pointer",
+                  transition: "all 0.2s"
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.backgroundColor = "#eee";
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.backgroundColor = "#f5f5f5";
+                }}
+              >
+                取消
+              </button>
+              <button
+                onClick={handleConfirmDialogOk}
+                style={{
+                  padding: "10px 24px",
+                  fontSize: "14px",
+                  fontWeight: 500,
+                  color: "white",
+                  backgroundColor: "#2855fc",
+                  border: "none",
+                  borderRadius: "8px",
+                  cursor: "pointer",
+                  transition: "all 0.2s"
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.backgroundColor = "#1e3fd1";
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.backgroundColor = "#2855fc";
+                }}
+              >
+                确定
+              </button>
+            </div>
+          </div>
         </div>,
         document.body
       )}

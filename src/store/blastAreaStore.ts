@@ -1,0 +1,107 @@
+import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+
+// 坐标点数据类型
+interface CoordPoint {
+  id: number;
+  x: number;
+  y: number;
+}
+
+// 带z坐标的点数据类型（用于边界线）
+interface CoordPoint3D {
+  id: number;
+  x: number;
+  y: number;
+  z: number;
+}
+
+// 爆区参数类型
+interface BlastParams {
+  superDepth: string;
+  slopeAngle: string;
+}
+
+interface BlastAreaState {
+  // 框选爆区坐标数据
+  coordTableData: CoordPoint[];
+  // 手动选择的坡顶点数据
+  slopeTopData: CoordPoint[];
+  // 手动选择的坡脚点数据
+  slopeBottomData: CoordPoint[];
+  // 后端识别的坡顶边界线数据（边坡边缘）
+  upperBoundaryData: CoordPoint3D[];
+  // 后端识别的坡脚边界线数据（边坡边缘）
+  lowerBoundaryData: CoordPoint3D[];
+  // 爆区参数
+  paramValues: BlastParams;
+  
+  // 设置方法
+  setCoordTableData: (data: CoordPoint[]) => void;
+  setSlopeTopData: (data: CoordPoint[]) => void;
+  setSlopeBottomData: (data: CoordPoint[]) => void;
+  setUpperBoundaryData: (data: CoordPoint3D[]) => void;
+  setLowerBoundaryData: (data: CoordPoint3D[]) => void;
+  setParamValues: (params: BlastParams) => void;
+  
+  // 重置方法
+  resetState: () => void;
+}
+
+// 默认值
+const defaultCoordTableData: CoordPoint[] = [
+  { id: 1, x: 0, y: 0 },
+  { id: 2, x: 0, y: 0 },
+  { id: 3, x: 0, y: 0 },
+  { id: 4, x: 0, y: 0 }
+];
+
+const defaultSlopeTopData: CoordPoint[] = [
+  { id: 1, x: 0, y: 0 }
+];
+
+const defaultSlopeBottomData: CoordPoint[] = [
+  { id: 1, x: 0, y: 0 }
+];
+
+const defaultUpperBoundaryData: CoordPoint3D[] = [];
+const defaultLowerBoundaryData: CoordPoint3D[] = [];
+
+const defaultParamValues: BlastParams = {
+  superDepth: '',
+  slopeAngle: ''
+};
+
+// 创建持久化的store
+export const useBlastAreaStore = create<BlastAreaState>()(
+  persist(
+    (set) => ({
+      coordTableData: defaultCoordTableData,
+      slopeTopData: defaultSlopeTopData,
+      slopeBottomData: defaultSlopeBottomData,
+      upperBoundaryData: defaultUpperBoundaryData,
+      lowerBoundaryData: defaultLowerBoundaryData,
+      paramValues: defaultParamValues,
+      
+      setCoordTableData: (data) => set({ coordTableData: data }),
+      setSlopeTopData: (data) => set({ slopeTopData: data }),
+      setSlopeBottomData: (data) => set({ slopeBottomData: data }),
+      setUpperBoundaryData: (data) => set({ upperBoundaryData: data }),
+      setLowerBoundaryData: (data) => set({ lowerBoundaryData: data }),
+      setParamValues: (params) => set({ paramValues: params }),
+      
+      resetState: () => set({
+        coordTableData: defaultCoordTableData,
+        slopeTopData: defaultSlopeTopData,
+        slopeBottomData: defaultSlopeBottomData,
+        upperBoundaryData: defaultUpperBoundaryData,
+        lowerBoundaryData: defaultLowerBoundaryData,
+        paramValues: defaultParamValues
+      })
+    }),
+    {
+      name: 'blast-area-store', // sessionStorage中的键名
+      getStorage: () => sessionStorage, // 使用sessionStorage作为存储
+    }
+  )
+);
