@@ -84,20 +84,13 @@ export default function Login() {
           </Button>
         </Block>
 
-        <Block display="flex" justifyContent="space-between">
+        <Block display="flex" justifyContent="center">
           <Button
             kind="tertiary"
             size="compact"
             onClick={() => navigate('/register')}
           >
             注册账号
-          </Button>
-          <Button
-            kind="tertiary"
-            size="compact"
-            onClick={() => navigate('/update-password')}
-          >
-            修改密码
           </Button>
         </Block>
       </LoginCard>

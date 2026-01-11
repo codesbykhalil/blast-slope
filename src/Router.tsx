@@ -2,7 +2,6 @@ import { BrowserRouter, Routes, Route } from "react-router-dom"
 import Dashboard from "~/views/Dashboard"
 import Login from "~/views/Login/Login"
 import Register from "~/views/Login/Register"
-import UpdatePassword from './views/Login/UpdatePassword'
 import AuthGuard from "./components/AuthGuard/AuthGuard"
 import SelectModel from "~/views/DesignEditor/SelectModel"
 import GraphicEditor from "~/views/DesignEditor/GraphicEditor"
@@ -23,8 +22,7 @@ function Router() {
           <Route path="/index" element={<GraphicEditor />} />
           <Route path="/manage" element={<Dashboard />} />
           <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<Register />} />    
-          <Route path="/update-password" element={<UpdatePassword />} />
+          <Route path="/register" element={<Register />} />
         </Routes>
       </AuthGuard>
     </BrowserRouter>

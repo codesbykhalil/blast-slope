@@ -239,10 +239,14 @@ function UserMenu({ onClose }: { onClose: () => void }) {
   const { resetStructure } = useRockStructureStore()
   
   const handleMenuItemClick = async (label: string) => {
-    // 登出
-    if (label === "Logout") {
+    // 退出登录
+    if (label === "退出登录") {
       try {
         await userApi.logout()
+      } catch (error) {
+        console.error('登出API调用失败:', error)
+      } finally {
+        // 无论API是否成功，都执行本地登出操作
         // 清除 cookie
         cookie.remove('user_token')
         cookie.remove('selected_rock_type')
@@ -257,20 +261,18 @@ function UserMenu({ onClose }: { onClose: () => void }) {
         setIsLoggedIn(false)
         setUserInfo(null)
         setEditorType('NONE')
-        navigate('/login')
         onClose()
-      } catch (error) {
-        console.error(error)
+        navigate('/login')
       }
     }
   }
 
   const menuItems = [
-    { label: "Your Profile", icon: "👤" },
-    { label: "My Projects", icon: "📁" },
-    { label: "System Settings", icon: "⚙️" },
-    { label: "Help Documents", icon: "📚" },
-    { label: "Logout", icon: "🚪" },
+    { label: "个人资料", icon: "👤" },
+    { label: "我的项目", icon: "📁" },
+    { label: "系统设置", icon: "⚙️" },
+    { label: "帮助文档", icon: "📚" },
+    { label: "退出登录", icon: "🚪" },
   ]
 
   return (

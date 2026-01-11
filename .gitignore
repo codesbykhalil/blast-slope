@@ -26,3 +26,6 @@ dist-ssr
 build
 dist
 .env
+.env.development
+.env.production
+.env.local
