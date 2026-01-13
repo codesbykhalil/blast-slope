@@ -243,10 +243,25 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     const stateSubscription = eventBus.on('shouldRenderChanged', (value) => {
       setShouldRender(value);
     });
+    
+    // 监听侧边栏动画结束事件，更新渲染器尺寸
+    const sidebarAnimationEndSub = eventBus.on('sidebarAnimationEnd', () => {
+      console.log('[Canvas3D] 侧边栏动画结束，更新渲染器尺寸');
+      // 直接在这里更新尺寸，避免依赖 updateRendererSize
+      if (canvasRef.current && rendererRef.current && cameraRef.current) {
+        const width = Math.max(1, canvasRef.current.clientWidth);
+        const height = Math.max(1, canvasRef.current.clientHeight);
+        rendererRef.current.setSize(width, height);
+        cameraRef.current.aspect = width / height;
+        cameraRef.current.updateProjectionMatrix();
+        needsUpdateRef.current = true;
+      }
+    });
 
     return () => {
       renderSubscription();
       stateSubscription();
+      sidebarAnimationEndSub();
     }
   }, []);
 

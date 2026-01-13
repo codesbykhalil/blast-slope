@@ -81,11 +81,12 @@ function PanelListItem({ label, icon, activePanel, name }: any) {
           height: "34px",
           borderRadius: "10px",
           backgroundColor: showHighlight ? "rgba(59, 130, 246, 0.18)" : "transparent",
-          transition: "background-color 0.25s ease, transform 0.25s ease",
+          transition: "background-color 0.25s ease, transform 0.25s ease, color 0.25s ease",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
           transform: showHighlight ? "translateY(-2px)" : "none",
+          color: isActive ? "#2855fc" : "#8E8E8E", // 未激活时使用淡灰色
         }}
       >
         <Icon size={20} isActive={isActive} />

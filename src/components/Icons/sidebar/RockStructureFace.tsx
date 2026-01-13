@@ -19,60 +19,48 @@ export default function RockStructureFace({ size = 24, isActive = false }: RockS
         filter: isActive ? 'drop-shadow(0 4px 8px rgba(40, 85, 252, 0.3))' : 'none'
       }}
     >
-      {/* 岩石结构面 - 边坡与岩层 */}
-      {/* 边坡轮廓线 */}
+      {/* 岩石结构面 - 左上岩石压在右下岩石之上 */}
+      {/* 右下岩石 - 只画露出的部分 */}
       <path
-        d="M3 20L8 12L14 8L20 4"
+        d="M16 14L20 9L22 14L21 21L14 22L7 20L6 15L10 14"
         stroke={isActive ? "#2855fc" : "currentColor"}
         strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"
         fill="none"
       />
-      {/* 岩层结构线1 - 与边坡平行 */}
+      {/* 右下岩石纹理 */}
       <path
-        d="M5 20L10 13L15 10L19 7"
+        d="M11 17L15 18L19 16"
         stroke={isActive ? "#2855fc" : "currentColor"}
-        strokeWidth="1.5"
+        strokeWidth="1"
         strokeLinecap="round"
-        strokeLinejoin="round"
-        fill="none"
-        opacity="0.7"
+        opacity="0.5"
       />
-      {/* 岩层结构线2 */}
+      {/* 左上岩石 - 完整绘制 */}
       <path
-        d="M8 20L12 15L16 12L19 10"
-        stroke={isActive ? "#2855fc" : "currentColor"}
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        fill="none"
-        opacity="0.7"
-      />
-      {/* 岩层结构线3 */}
-      <path
-        d="M12 20L15 16L18 14"
-        stroke={isActive ? "#2855fc" : "currentColor"}
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        fill="none"
-        opacity="0.7"
-      />
-      {/* 底部地面线 */}
-      <path
-        d="M2 21H22"
+        d="M2 8L4 2L14 2L17 6L16 14L10 16L3 14L2 8Z"
         stroke={isActive ? "#2855fc" : "currentColor"}
         strokeWidth="2"
         strokeLinecap="round"
+        strokeLinejoin="round"
         fill="none"
       />
-      {/* 岩石纹理点 */}
-      <circle cx="6" cy="17" r="0.8" fill={isActive ? "#2855fc" : "currentColor"} opacity="0.5" />
-      <circle cx="10" cy="15" r="0.8" fill={isActive ? "#2855fc" : "currentColor"} opacity="0.5" />
-      <circle cx="14" cy="13" r="0.8" fill={isActive ? "#2855fc" : "currentColor"} opacity="0.5" />
-      <circle cx="9" cy="18" r="0.8" fill={isActive ? "#2855fc" : "currentColor"} opacity="0.5" />
-      <circle cx="15" cy="17" r="0.8" fill={isActive ? "#2855fc" : "currentColor"} opacity="0.5" />
+      {/* 左上岩石纹理 */}
+      <path
+        d="M5 5L9 6L13 4"
+        stroke={isActive ? "#2855fc" : "currentColor"}
+        strokeWidth="1"
+        strokeLinecap="round"
+        opacity="0.5"
+      />
+      <path
+        d="M4 10L8 11L12 10"
+        stroke={isActive ? "#2855fc" : "currentColor"}
+        strokeWidth="1"
+        strokeLinecap="round"
+        opacity="0.5"
+      />
     </svg>
   )
 }

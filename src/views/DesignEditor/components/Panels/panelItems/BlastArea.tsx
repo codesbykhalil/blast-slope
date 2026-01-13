@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from "react"
+import React, { useState, useCallback, useRef } from "react"
 import { useStyletron } from "baseui"
 import { Block } from "baseui/block"
 import { Button } from "baseui/button"
@@ -16,8 +16,15 @@ import {
   buttonBaseStyle,
   buttonTextStyle,
   buttonContainerStyle,
-  confirmButtonStyle,
-  saveButtonStyle,
+  primaryButtonStyle,
+  primaryButtonTextStyle,
+  secondaryButtonStyle,
+  secondaryButtonTextStyle,
+  auxiliaryButtonStyle,
+  auxiliaryButtonTextStyle,
+  primaryDisabledStyle,
+  auxiliaryDisabledStyle,
+  disabledTextStyle,
   deleteButtonStyle,
   deleteButtonHoverHandlers,
   disabledButtonStyle,
@@ -55,16 +62,27 @@ export default function BlastArea() {
     upperBoundaryData,
     lowerBoundaryData,
     paramValues,
+    blastAreaDrawEnabled,
+    slopeDrawEnabled,
     setCoordTableData,
     setSlopeTopData,
     setSlopeBottomData,
     setUpperBoundaryData,
     setLowerBoundaryData,
-    setParamValues
+    setParamValues,
+    setBlastAreaDrawEnabled,
+    setSlopeDrawEnabled,
+    resetState
   } = useBlastAreaStore()
   
   // 确认弹窗状态
   const [showConfirmDialog, setShowConfirmDialog] = useState(false)
+  
+  // 分页状态
+  const [coordTablePage, setCoordTablePage] = useState(0)
+  const [slopeTopPage, setSlopeTopPage] = useState(0)
+  const [slopeBottomPage, setSlopeBottomPage] = useState(0)
+  const PAGE_SIZE = 4
   
   // 定义颜色主题
   const colors = {
@@ -445,20 +463,21 @@ export default function BlastArea() {
             console.log('[BlastArea] 已存储并填充坡脚边界线数据:', lowerData.length, '个点');
           }
           
-          // 使用坡顶点 + 坡顶边界线形成爆区，填充框选爆区表格
+          // 使用手动选点 + 上边界线两端点形成爆区，填充框选爆区表格
           const topPoints = selectionState.points.filter(p => p.type === 'top');
-          if (topPoints.length > 0 && upperBoundary && upperBoundary.point_info) {
-            // 合并坡顶点和坡顶边界线点
+          if (topPoints.length > 0 && upperBoundary && upperBoundary.point_info && upperBoundary.point_info.length >= 2) {
+            // 获取上边界线的首尾两个点
+            const upperBoundaryFirst = upperBoundary.point_info[0];
+            const upperBoundaryLast = upperBoundary.point_info[upperBoundary.point_info.length - 1];
+            
+            // 合并：手动选点 + 上边界线首尾点
             const blastAreaPoints = [
               ...topPoints.map((pt, idx) => ({ id: idx + 1, x: pt.x, y: pt.y })),
-              ...upperBoundary.point_info.map((pt: any, idx: number) => ({
-                id: topPoints.length + idx + 1,
-                x: pt.x,
-                y: pt.y
-              }))
+              { id: topPoints.length + 1, x: upperBoundaryFirst.x, y: upperBoundaryFirst.y },
+              { id: topPoints.length + 2, x: upperBoundaryLast.x, y: upperBoundaryLast.y }
             ];
             setCoordTableData(blastAreaPoints);
-            console.log('[BlastArea] 已填充爆区坐标数据:', blastAreaPoints.length, '个点');
+            console.log('[BlastArea] 已填充爆区坐标数据（手动选点+边界线两端）:', blastAreaPoints.length, '个点');
             
             // 自动绘制闭环连接（爆区范围）
             // 将坡顶点和上边界线点组合成闭环
@@ -576,8 +595,29 @@ export default function BlastArea() {
   };
 
   // 同步手动选点结果到表格
+  // 使用 ref 追踪是否已经从后端获取过数据，避免手动选点覆盖后端数据
+  const hasReceivedBackendDataRef = useRef(false)
+  
+  // 当后端返回边界线数据时，标记已获取后端数据
   React.useEffect(() => {
-    if (!selectionPoints || selectionPoints.length === 0) return
+    if (upperBoundaryData.length > 0 || lowerBoundaryData.length > 0) {
+      hasReceivedBackendDataRef.current = true
+      setSlopeDrawEnabled(true)
+    }
+  }, [upperBoundaryData, lowerBoundaryData])
+  
+  React.useEffect(() => {
+    // 如果没有选点数据，不做任何操作
+    if (!selectionPoints || selectionPoints.length === 0) {
+      return
+    }
+    
+    // 如果已经从后端获取过数据，不要用手动选点覆盖
+    // 后端数据已经包含了完整的边界线信息
+    if (hasReceivedBackendDataRef.current) {
+      console.log('[BlastArea] 已有后端数据，跳过手动选点同步')
+      return
+    }
 
     const topPoints = selectionPoints.filter((p) => p.type === 'top')
     const bottomPoints = selectionPoints.filter((p) => p.type === 'bottom')
@@ -602,6 +642,38 @@ export default function BlastArea() {
       console.log('[BlastArea] 已填充坡底数据:', newBottomData)
     }
   }, [selectionPoints])
+
+  // 监听一键清除事件，重置所有模块的状态和数据
+  React.useEffect(() => {
+    const handleClearAll = () => {
+      // 重置后端数据标记
+      hasReceivedBackendDataRef.current = false
+      // 重置分页
+      setCoordTablePage(0)
+      setSlopeTopPage(0)
+      setSlopeBottomPage(0)
+      // 重置所有表格数据和按钮状态到默认值
+      resetState()
+    }
+    const unsubscribe = eventBus.on('clearAllSceneArtifacts', handleClearAll)
+    return () => unsubscribe()
+  }, [resetState])
+
+  // 组件挂载时，检查是否已有后端数据（从持久化存储恢复）
+  React.useEffect(() => {
+    if (upperBoundaryData.length > 0 || lowerBoundaryData.length > 0) {
+      hasReceivedBackendDataRef.current = true
+      console.log('[BlastArea] 从持久化存储恢复后端数据标记')
+    }
+  }, []) // 只在组件挂载时执行一次
+
+  // 当有有效坐标数据或手动选点数据时，启用框选爆区绘图按钮
+  React.useEffect(() => {
+    const hasData = coordTableData.some(item => item.x !== 0 || item.y !== 0) || selectionPoints.length > 0
+    if (hasData) {
+      setBlastAreaDrawEnabled(true)
+    }
+  }, [coordTableData, selectionPoints])
 
   // 处理文件导入
   const handleFileImport = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -750,11 +822,11 @@ export default function BlastArea() {
               框选爆区平面范围
             </Block>
             
-            {/* 导入坐标按钮 - 满排显示 */}
-            <div style={{ marginBottom: "12px" }}>
+            {/* 导入坐标按钮 - 主按钮样式 */}
+            <div style={{ marginBottom: "8px" }}>
               <div
                 className={css({
-                  ...buttonBaseStyle,
+                  ...primaryButtonStyle,
                   position: "relative",
                   width: "100%",
                   flex: "none"
@@ -775,61 +847,33 @@ export default function BlastArea() {
                     zIndex: 1
                   }}
                 />
-                <div style={buttonTextStyle}>
+                <div style={primaryButtonTextStyle}>
                   导入坐标
                 </div>
               </div>
             </div>
 
-            {/* 手动添加坐标按钮 - 满排显示 */}
-            <div style={{ marginBottom: "8px" }}>
-              <div
-                onClick={addCoordData}
-                className={css({
-                  cursor: "pointer",
-                  padding: "8px",
-                  border: "1px solid #2855fc",
-                  backgroundColor: "transparent",
-                  borderRadius: "8px",
-                  transition: "all 0.2s",
-                  textAlign: "center",
-                  width: "100%",
-                  ":hover": {
-                    backgroundColor: "rgba(40, 85, 252, 0.05)",
-                    borderColor: "#1e3fd1"
-                  },
-                })}
-              >
-                <div style={{
-                  fontSize: "12px",
-                  fontWeight: "600",
-                  color: "#2855fc"
-                }}>
-                  手动添加坐标
-                </div>
-              </div>
-            </div>
-
-            {/* 坐标表格 - 常驻显示 */}
-            <div style={{ marginBottom: 8 }}>
-              <div style={tableContainerStyle}>
+            {/* 坐标表格 - 带分页 */}
+            <div style={{ marginBottom: 8, display: 'flex', alignItems: 'stretch' }}>
+              <div style={{ ...tableContainerStyle, flex: 1 }}>
                 <table style={tableStyle}>
                     <thead>
                       <tr>
-                      <th style={{...tableHeaderStyle, width: "25%"}}>ID</th>
-                      <th style={{...tableHeaderStyle, width: "25%"}}>X</th>
-                      <th style={{...tableHeaderStyle, width: "25%"}}>Y</th>
-                      <th style={{...tableHeaderStyle, width: "25%"}}>操作</th>
+                      <th style={{...tableHeaderStyle, width: "33%"}}>ID</th>
+                      <th style={{...tableHeaderStyle, width: "33%"}}>X</th>
+                      <th style={{...tableHeaderStyle, width: "34%"}}>Y</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {coordTableData.map((item, idx) => (
+                      {coordTableData
+                        .slice(coordTablePage * PAGE_SIZE, (coordTablePage + 1) * PAGE_SIZE)
+                        .map((item, idx) => (
                         <tr key={item.id}>
-                        <td style={tableCellStyle}>{idx + 1}</td>
+                        <td style={tableCellStyle}>{coordTablePage * PAGE_SIZE + idx + 1}</td>
                         <td style={tableCellStyle}>
                           <input
                             type="text"
-                              aria-label={`坐标点${idx + 1}的X值`}
+                              aria-label={`坐标点${coordTablePage * PAGE_SIZE + idx + 1}的X值`}
                               value={localInputs[`${item.id}-x`] !== undefined 
                                 ? localInputs[`${item.id}-x`] 
                                 : (item.x === Math.floor(item.x) ? item.x.toString() : item.x.toFixed(2))
@@ -862,7 +906,7 @@ export default function BlastArea() {
                         <td style={tableCellStyle}>
                           <input
                             type="text"
-                              aria-label={`坐标点${idx + 1}的Y值`}
+                              aria-label={`坐标点${coordTablePage * PAGE_SIZE + idx + 1}的Y值`}
                               value={localInputs[`${item.id}-y`] !== undefined 
                                 ? localInputs[`${item.id}-y`] 
                                 : (item.y === Math.floor(item.y) ? item.y.toString() : item.y.toFixed(2))
@@ -892,32 +936,83 @@ export default function BlastArea() {
                             style={tableInputStyle}
                             />
                           </td>
-                        <td style={tableCellStyle}>
-                          <button
-                              onClick={() => {
-                                setCoordTableData(coordTableData.filter(p => p.id !== item.id));
-                              }}
-                            style={tableDeleteButtonStyle}
-                            {...tableDeleteButtonHoverHandlers}
-                          >
-                            ×
-                          </button>
-                          </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
+              {/* 分页控制 - 右侧竖直排列，与表格样式统一 */}
+              {coordTableData.length > PAGE_SIZE && (
+                <div style={{ 
+                  display: 'flex', 
+                  flexDirection: 'column', 
+                  backgroundColor: 'rgba(248, 252, 255, 0.6)',
+                  backdropFilter: 'blur(25px) saturate(200%)',
+                  WebkitBackdropFilter: 'blur(25px) saturate(200%)',
+                  borderRadius: '8px',
+                  border: '1px solid rgba(255, 255, 255, 0.2)',
+                  boxShadow: '0 4px 12px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.4)',
+                  marginLeft: '4px',
+                  width: '22px',
+                  overflow: 'hidden'
+                }}>
+                  <div
+                    onClick={() => coordTablePage > 0 && setCoordTablePage(p => p - 1)}
+                    style={{
+                      flex: 1,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      borderBottom: '1px solid rgba(0, 0, 0, 0.1)',
+                      backgroundColor: 'transparent',
+                      color: coordTablePage === 0 ? '#ccc' : '#666',
+                      cursor: coordTablePage === 0 ? 'not-allowed' : 'pointer',
+                      fontSize: '10px',
+                      userSelect: 'none'
+                    }}
+                  >
+                    ∧
+                  </div>
+                  <div style={{ 
+                    flex: 1,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: '9px', 
+                    color: '#666',
+                    borderBottom: '1px solid rgba(0, 0, 0, 0.1)',
+                    userSelect: 'none'
+                  }}>
+                    {coordTablePage + 1}/{Math.ceil(coordTableData.length / PAGE_SIZE)}
+                  </div>
+                  <div
+                    onClick={() => coordTablePage < Math.ceil(coordTableData.length / PAGE_SIZE) - 1 && setCoordTablePage(p => p + 1)}
+                    style={{
+                      flex: 1,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      backgroundColor: 'transparent',
+                      color: coordTablePage >= Math.ceil(coordTableData.length / PAGE_SIZE) - 1 ? '#ccc' : '#666',
+                      cursor: coordTablePage >= Math.ceil(coordTableData.length / PAGE_SIZE) - 1 ? 'not-allowed' : 'pointer',
+                      fontSize: '10px',
+                      userSelect: 'none'
+                    }}
+                  >
+                    ∨
+                  </div>
+                </div>
+              )}
               </div>
 
-            {/* 确定并绘图按钮 - 常驻显示，无数据时置灰 */}
-            <div style={{ marginBottom: "0.5rem" }}>
+            {/* 确定并绘图按钮 - 辅助按钮样式 */}
+            <div style={{ marginTop: "16px", marginBottom: "0.5rem" }}>
               <div
                 onClick={handleDrawBlastArea}
-                className={css((hasValidCoordData || hasManualSelectionPoints) && !isProcessing ? confirmButtonStyle : disabledButtonStyle)}
-                style={{ cursor: (hasValidCoordData || hasManualSelectionPoints) && !isProcessing ? 'pointer' : 'not-allowed' }}
+                className={css(blastAreaDrawEnabled ? auxiliaryButtonStyle : auxiliaryDisabledStyle)}
+                style={{ cursor: blastAreaDrawEnabled && !isProcessing ? 'pointer' : 'not-allowed' }}
               >
-                <div style={(hasValidCoordData || hasManualSelectionPoints) && !isProcessing ? buttonTextStyle : disabledButtonTextStyle}>
+                <div style={blastAreaDrawEnabled ? auxiliaryButtonTextStyle : disabledTextStyle}>
                   {isProcessing ? '处理中...' : '确定并绘图'}
                 </div>
               </div>
@@ -954,26 +1049,27 @@ export default function BlastArea() {
               </div>
             </Block>
             
-            {/* 坡顶点表格 - 常驻显示 */}
-            <div style={{ marginBottom: 6 }}>
-              <div style={tableContainerStyle}>
+            {/* 坡顶点表格 - 带分页 */}
+            <div style={{ marginBottom: 6, display: 'flex', alignItems: 'stretch' }}>
+              <div style={{ ...tableContainerStyle, flex: 1 }}>
                 <table style={tableStyle}>
                   <thead>
                     <tr>
-                      <th style={{...tableHeaderStyle, width: "25%"}}>坡顶点</th>
-                      <th style={{...tableHeaderStyle, width: "25%"}}>X</th>
-                      <th style={{...tableHeaderStyle, width: "25%"}}>Y</th>
-                      <th style={{...tableHeaderStyle, width: "25%"}}>操作</th>
+                      <th style={{...tableHeaderStyle, width: "33%"}}>坡顶点</th>
+                      <th style={{...tableHeaderStyle, width: "33%"}}>X</th>
+                      <th style={{...tableHeaderStyle, width: "34%"}}>Y</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {slopeTopData.map((item, idx) => (
+                    {slopeTopData
+                      .slice(slopeTopPage * PAGE_SIZE, (slopeTopPage + 1) * PAGE_SIZE)
+                      .map((item, idx) => (
                       <tr key={`top-${item.id}`}>
-                        <td style={tableCellStyle}>{idx + 1}</td>
+                        <td style={tableCellStyle}>{slopeTopPage * PAGE_SIZE + idx + 1}</td>
                         <td style={tableCellStyle}>
                           <input
                             type="text"
-                            aria-label={`坡顶点${idx + 1}的X值`}
+                            aria-label={`坡顶点${slopeTopPage * PAGE_SIZE + idx + 1}的X值`}
                             value={localInputs[`slopeTop-${item.id}-x`] !== undefined 
                               ? localInputs[`slopeTop-${item.id}-x`] 
                               : (item.x === Math.floor(item.x) ? item.x.toString() : item.x.toFixed(2))
@@ -1006,7 +1102,7 @@ export default function BlastArea() {
                         <td style={tableCellStyle}>
                           <input
                             type="text"
-                            aria-label={`坡顶点${idx + 1}的Y值`}
+                            aria-label={`坡顶点${slopeTopPage * PAGE_SIZE + idx + 1}的Y值`}
                             value={localInputs[`slopeTop-${item.id}-y`] !== undefined 
                               ? localInputs[`slopeTop-${item.id}-y`] 
                               : (item.y === Math.floor(item.y) ? item.y.toString() : item.y.toFixed(2))
@@ -1036,44 +1132,96 @@ export default function BlastArea() {
                             style={tableInputStyle}
                           />
                         </td>
-                        <td style={tableCellStyle}>
-                          <button
-                            onClick={() => {
-                              setSlopeTopData(slopeTopData.filter(p => p.id !== item.id));
-                            }}
-                            style={tableDeleteButtonStyle}
-                            {...tableDeleteButtonHoverHandlers}
-                          >
-                            ×
-                          </button>
-                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
+              {/* 分页控制 - 右侧竖直排列，与表格样式统一 */}
+              {slopeTopData.length > PAGE_SIZE && (
+                <div style={{ 
+                  display: 'flex', 
+                  flexDirection: 'column', 
+                  backgroundColor: 'rgba(248, 252, 255, 0.6)',
+                  backdropFilter: 'blur(25px) saturate(200%)',
+                  WebkitBackdropFilter: 'blur(25px) saturate(200%)',
+                  borderRadius: '8px',
+                  border: '1px solid rgba(255, 255, 255, 0.2)',
+                  boxShadow: '0 4px 12px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.4)',
+                  marginLeft: '4px',
+                  width: '22px',
+                  overflow: 'hidden'
+                }}>
+                  <div
+                    onClick={() => slopeTopPage > 0 && setSlopeTopPage(p => p - 1)}
+                    style={{
+                      flex: 1,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      borderBottom: '1px solid rgba(0, 0, 0, 0.1)',
+                      backgroundColor: 'transparent',
+                      color: slopeTopPage === 0 ? '#ccc' : '#666',
+                      cursor: slopeTopPage === 0 ? 'not-allowed' : 'pointer',
+                      fontSize: '10px',
+                      userSelect: 'none'
+                    }}
+                  >
+                    ∧
+                  </div>
+                  <div style={{ 
+                    flex: 1,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: '9px', 
+                    color: '#666',
+                    borderBottom: '1px solid rgba(0, 0, 0, 0.1)',
+                    userSelect: 'none'
+                  }}>
+                    {slopeTopPage + 1}/{Math.ceil(slopeTopData.length / PAGE_SIZE)}
+                  </div>
+                  <div
+                    onClick={() => slopeTopPage < Math.ceil(slopeTopData.length / PAGE_SIZE) - 1 && setSlopeTopPage(p => p + 1)}
+                    style={{
+                      flex: 1,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      backgroundColor: 'transparent',
+                      color: slopeTopPage >= Math.ceil(slopeTopData.length / PAGE_SIZE) - 1 ? '#ccc' : '#666',
+                      cursor: slopeTopPage >= Math.ceil(slopeTopData.length / PAGE_SIZE) - 1 ? 'not-allowed' : 'pointer',
+                      fontSize: '10px',
+                      userSelect: 'none'
+                    }}
+                  >
+                    ∨
+                  </div>
+                </div>
+              )}
             </div>
 
-            {/* 坡脚点表格 - 常驻显示 */}
-            <div style={{ marginBottom: 8 }}>
-              <div style={tableContainerStyle}>
+            {/* 坡脚点表格 - 带分页 */}
+            <div style={{ marginBottom: 8, display: 'flex', alignItems: 'stretch' }}>
+              <div style={{ ...tableContainerStyle, flex: 1 }}>
                 <table style={tableStyle}>
                   <thead>
                     <tr>
-                      <th style={{...tableHeaderStyle, width: "25%"}}>坡脚点</th>
-                      <th style={{...tableHeaderStyle, width: "25%"}}>X</th>
-                      <th style={{...tableHeaderStyle, width: "25%"}}>Y</th>
-                      <th style={{...tableHeaderStyle, width: "25%"}}>操作</th>
+                      <th style={{...tableHeaderStyle, width: "33%"}}>坡脚点</th>
+                      <th style={{...tableHeaderStyle, width: "33%"}}>X</th>
+                      <th style={{...tableHeaderStyle, width: "34%"}}>Y</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {slopeBottomData.map((item, idx) => (
+                    {slopeBottomData
+                      .slice(slopeBottomPage * PAGE_SIZE, (slopeBottomPage + 1) * PAGE_SIZE)
+                      .map((item, idx) => (
                       <tr key={`bottom-${item.id}`}>
-                        <td style={tableCellStyle}>{idx + 1}</td>
+                        <td style={tableCellStyle}>{slopeBottomPage * PAGE_SIZE + idx + 1}</td>
                         <td style={tableCellStyle}>
                           <input
                             type="text"
-                            aria-label={`坡脚点${idx + 1}的X值`}
+                            aria-label={`坡脚点${slopeBottomPage * PAGE_SIZE + idx + 1}的X值`}
                             value={localInputs[`slopeBottom-${item.id}-x`] !== undefined 
                               ? localInputs[`slopeBottom-${item.id}-x`] 
                               : (item.x === Math.floor(item.x) ? item.x.toString() : item.x.toFixed(2))
@@ -1106,7 +1254,7 @@ export default function BlastArea() {
                         <td style={tableCellStyle}>
                           <input
                             type="text"
-                            aria-label={`坡脚点${idx + 1}的Y值`}
+                            aria-label={`坡脚点${slopeBottomPage * PAGE_SIZE + idx + 1}的Y值`}
                             value={localInputs[`slopeBottom-${item.id}-y`] !== undefined 
                               ? localInputs[`slopeBottom-${item.id}-y`] 
                               : (item.y === Math.floor(item.y) ? item.y.toString() : item.y.toFixed(2))
@@ -1136,32 +1284,83 @@ export default function BlastArea() {
                             style={tableInputStyle}
                           />
                         </td>
-                        <td style={tableCellStyle}>
-                          <button
-                            onClick={() => {
-                              setSlopeBottomData(slopeBottomData.filter(p => p.id !== item.id));
-                            }}
-                            style={tableDeleteButtonStyle}
-                            {...tableDeleteButtonHoverHandlers}
-                          >
-                            ×
-                          </button>
-                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
+              {/* 分页控制 - 右侧竖直排列，与表格样式统一 */}
+              {slopeBottomData.length > PAGE_SIZE && (
+                <div style={{ 
+                  display: 'flex', 
+                  flexDirection: 'column', 
+                  backgroundColor: 'rgba(248, 252, 255, 0.6)',
+                  backdropFilter: 'blur(25px) saturate(200%)',
+                  WebkitBackdropFilter: 'blur(25px) saturate(200%)',
+                  borderRadius: '8px',
+                  border: '1px solid rgba(255, 255, 255, 0.2)',
+                  boxShadow: '0 4px 12px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.4)',
+                  marginLeft: '4px',
+                  width: '22px',
+                  overflow: 'hidden'
+                }}>
+                  <div
+                    onClick={() => slopeBottomPage > 0 && setSlopeBottomPage(p => p - 1)}
+                    style={{
+                      flex: 1,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      borderBottom: '1px solid rgba(0, 0, 0, 0.1)',
+                      backgroundColor: 'transparent',
+                      color: slopeBottomPage === 0 ? '#ccc' : '#666',
+                      cursor: slopeBottomPage === 0 ? 'not-allowed' : 'pointer',
+                      fontSize: '10px',
+                      userSelect: 'none'
+                    }}
+                  >
+                    ∧
+                  </div>
+                  <div style={{ 
+                    flex: 1,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: '9px', 
+                    color: '#666',
+                    borderBottom: '1px solid rgba(0, 0, 0, 0.1)',
+                    userSelect: 'none'
+                  }}>
+                    {slopeBottomPage + 1}/{Math.ceil(slopeBottomData.length / PAGE_SIZE)}
+                  </div>
+                  <div
+                    onClick={() => slopeBottomPage < Math.ceil(slopeBottomData.length / PAGE_SIZE) - 1 && setSlopeBottomPage(p => p + 1)}
+                    style={{
+                      flex: 1,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      backgroundColor: 'transparent',
+                      color: slopeBottomPage >= Math.ceil(slopeBottomData.length / PAGE_SIZE) - 1 ? '#ccc' : '#666',
+                      cursor: slopeBottomPage >= Math.ceil(slopeBottomData.length / PAGE_SIZE) - 1 ? 'not-allowed' : 'pointer',
+                      fontSize: '10px',
+                      userSelect: 'none'
+                    }}
+                  >
+                    ∨
+                  </div>
+                </div>
+              )}
             </div>
 
-            {/* 确定并绘图按钮 - 有边界线数据时可用 */}
-            <div style={{ marginBottom: "0.5rem" }}>
+            {/* 确定并绘图按钮 - 辅助按钮样式 */}
+            <div style={{ marginTop: "16px", marginBottom: "0.5rem" }}>
               <div
                 onClick={handleDrawSlopeLine}
-                className={css(hasBoundaryData ? confirmButtonStyle : disabledButtonStyle)}
-                style={{ cursor: hasBoundaryData ? 'pointer' : 'not-allowed' }}
+                className={css(slopeDrawEnabled ? auxiliaryButtonStyle : auxiliaryDisabledStyle)}
+                style={{ cursor: slopeDrawEnabled ? 'pointer' : 'not-allowed' }}
               >
-                <div style={hasBoundaryData ? buttonTextStyle : disabledButtonTextStyle}>
+                <div style={slopeDrawEnabled ? auxiliaryButtonTextStyle : disabledTextStyle}>
                   确定并绘图
                 </div>
                 </div>
@@ -1274,13 +1473,16 @@ export default function BlastArea() {
               </Block>
             </div>
 
-            {/* 保存数据按钮 - 只在有数据时显示 */}
-            <div
-              onClick={() => handleSelectionModeChange("saveData", "save")}
-              className={css(hasValidParamData ? confirmButtonStyle : disabledButtonStyle)}
-            >
-              <div style={hasValidParamData ? buttonTextStyle : disabledButtonTextStyle}>
-              保存数据
+            {/* 保存数据按钮 - 辅助按钮样式 */}
+            <div style={{ marginTop: "12px" }}>
+              <div
+                onClick={() => handleSelectionModeChange("saveData", "save")}
+                className={css(hasValidParamData ? auxiliaryButtonStyle : auxiliaryDisabledStyle)}
+                style={{ cursor: hasValidParamData ? 'pointer' : 'not-allowed' }}
+              >
+                <div style={hasValidParamData ? auxiliaryButtonTextStyle : disabledTextStyle}>
+                保存数据
+                </div>
               </div>
             </div>
           </Block>

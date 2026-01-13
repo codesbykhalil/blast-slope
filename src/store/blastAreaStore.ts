@@ -35,6 +35,9 @@ interface BlastAreaState {
   lowerBoundaryData: CoordPoint3D[];
   // 爆区参数
   paramValues: BlastParams;
+  // 按钮激活状态
+  blastAreaDrawEnabled: boolean;
+  slopeDrawEnabled: boolean;
   
   // 设置方法
   setCoordTableData: (data: CoordPoint[]) => void;
@@ -43,6 +46,8 @@ interface BlastAreaState {
   setUpperBoundaryData: (data: CoordPoint3D[]) => void;
   setLowerBoundaryData: (data: CoordPoint3D[]) => void;
   setParamValues: (params: BlastParams) => void;
+  setBlastAreaDrawEnabled: (enabled: boolean) => void;
+  setSlopeDrawEnabled: (enabled: boolean) => void;
   
   // 重置方法
   resetState: () => void;
@@ -57,11 +62,13 @@ const defaultCoordTableData: CoordPoint[] = [
 ];
 
 const defaultSlopeTopData: CoordPoint[] = [
-  { id: 1, x: 0, y: 0 }
+  { id: 1, x: 0, y: 0 },
+  { id: 2, x: 0, y: 0 }
 ];
 
 const defaultSlopeBottomData: CoordPoint[] = [
-  { id: 1, x: 0, y: 0 }
+  { id: 1, x: 0, y: 0 },
+  { id: 2, x: 0, y: 0 }
 ];
 
 const defaultUpperBoundaryData: CoordPoint3D[] = [];
@@ -82,6 +89,8 @@ export const useBlastAreaStore = create<BlastAreaState>()(
       upperBoundaryData: defaultUpperBoundaryData,
       lowerBoundaryData: defaultLowerBoundaryData,
       paramValues: defaultParamValues,
+      blastAreaDrawEnabled: false,
+      slopeDrawEnabled: false,
       
       setCoordTableData: (data) => set({ coordTableData: data }),
       setSlopeTopData: (data) => set({ slopeTopData: data }),
@@ -89,6 +98,8 @@ export const useBlastAreaStore = create<BlastAreaState>()(
       setUpperBoundaryData: (data) => set({ upperBoundaryData: data }),
       setLowerBoundaryData: (data) => set({ lowerBoundaryData: data }),
       setParamValues: (params) => set({ paramValues: params }),
+      setBlastAreaDrawEnabled: (enabled) => set({ blastAreaDrawEnabled: enabled }),
+      setSlopeDrawEnabled: (enabled) => set({ slopeDrawEnabled: enabled }),
       
       resetState: () => set({
         coordTableData: defaultCoordTableData,
@@ -96,7 +107,9 @@ export const useBlastAreaStore = create<BlastAreaState>()(
         slopeBottomData: defaultSlopeBottomData,
         upperBoundaryData: defaultUpperBoundaryData,
         lowerBoundaryData: defaultLowerBoundaryData,
-        paramValues: defaultParamValues
+        paramValues: defaultParamValues,
+        blastAreaDrawEnabled: false,
+        slopeDrawEnabled: false
       })
     }),
     {

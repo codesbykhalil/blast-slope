@@ -19,102 +19,55 @@ export default function RockStructure({ size = 24, isActive = false }: RockStruc
         filter: isActive ? 'drop-shadow(0 4px 8px rgba(40, 85, 252, 0.3))' : 'none'
       }}
     >
-      {/* 岩体结构 - 边坡分层结构示意 */}
-      {/* 边坡轮廓线 - 从左上到右下的斜坡 */}
+      {/* 岩体结构 - 两级斜阶梯状边坡 */}
+      {/* 整体轮廓 - 斜向阶梯 */}
       <path
-        d="M3 6L12 3L21 8"
+        d="M2 20L2 14L6 12L6 8L10 6L10 3L22 3L22 20Z"
         stroke={isActive ? "#2855fc" : "currentColor"}
         strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"
         fill="none"
       />
-      {/* 第一层岩层 */}
+      {/* 第一级斜坡面 */}
       <path
-        d="M4 9L11 6.5L20 10.5"
+        d="M10 3L6 8"
         stroke={isActive ? "#2855fc" : "currentColor"}
-        strokeWidth="1.5"
+        strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"
         fill="none"
       />
-      {/* 第二层岩层 */}
+      {/* 第二级斜坡面 */}
       <path
-        d="M5 12L10 10L19 13"
+        d="M6 12L2 14"
         stroke={isActive ? "#2855fc" : "currentColor"}
-        strokeWidth="1.5"
+        strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"
         fill="none"
       />
-      {/* 第三层岩层 */}
+      {/* 台阶面纹理 */}
       <path
-        d="M6 15L9 13.5L18 16"
-        stroke={isActive ? "#2855fc" : "currentColor"}
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        fill="none"
-      />
-      {/* 底部基岩 */}
-      <path
-        d="M3 21H21"
-        stroke={isActive ? "#2855fc" : "currentColor"}
-        strokeWidth="2"
-        strokeLinecap="round"
-        fill="none"
-      />
-      {/* 左侧边坡面 */}
-      <path
-        d="M3 6V21"
-        stroke={isActive ? "#2855fc" : "currentColor"}
-        strokeWidth="2"
-        strokeLinecap="round"
-        fill="none"
-      />
-      {/* 右侧边坡面 */}
-      <path
-        d="M21 8V21"
-        stroke={isActive ? "#2855fc" : "currentColor"}
-        strokeWidth="2"
-        strokeLinecap="round"
-        fill="none"
-      />
-      {/* 岩层节理/裂隙标记 - 小竖线 */}
-      <path
-        d="M8 7.5V9.5"
+        d="M12 5H18"
         stroke={isActive ? "#2855fc" : "currentColor"}
         strokeWidth="1"
         strokeLinecap="round"
-        fill="none"
+        opacity="0.5"
       />
       <path
-        d="M14 5.5V7.5"
+        d="M8 10H18"
         stroke={isActive ? "#2855fc" : "currentColor"}
         strokeWidth="1"
         strokeLinecap="round"
-        fill="none"
+        opacity="0.5"
       />
       <path
-        d="M16 9V11"
+        d="M4 17H18"
         stroke={isActive ? "#2855fc" : "currentColor"}
         strokeWidth="1"
         strokeLinecap="round"
-        fill="none"
-      />
-      <path
-        d="M12 11V13"
-        stroke={isActive ? "#2855fc" : "currentColor"}
-        strokeWidth="1"
-        strokeLinecap="round"
-        fill="none"
-      />
-      <path
-        d="M15 14V16"
-        stroke={isActive ? "#2855fc" : "currentColor"}
-        strokeWidth="1"
-        strokeLinecap="round"
-        fill="none"
+        opacity="0.5"
       />
     </svg>
   )

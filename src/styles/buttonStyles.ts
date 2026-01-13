@@ -1,34 +1,163 @@
 // 按钮相关样式定义
 export const buttonColors = {
+  // 品牌主色
   primary: '#2855fc',
-  background: '#2855fc',
-  backgroundHover: '#1e3fd1',
+  primaryHover: '#1D4ED8',
+  // 文字颜色
   text: '#ffffff',
+  textPrimary: '#2855fc',
+  textDisabled: '#9CA3AF',
+  // 背景颜色
+  secondaryBg: '#ffffff',
+  secondaryHoverBg: '#EFF6FF',
+  auxiliaryBg: '#F5F7FA',
+  auxiliaryHoverBg: '#E5E7EB',
+  disabledBg: '#E5E7EB',
+  // 边框颜色
+  secondaryBorder: '#2855fc',
+  secondaryHoverBorder: '#1D4ED8',
+  disabledBorder: '#D1D5DB',
+  // 危险色
   danger: '#ff4d4f',
   dangerHover: '#ff7875'
 }
 
-// 按钮基础样式
-export const buttonBaseStyle = {
+// ==================== 主按钮样式====================
+// 蓝色填充 + 白色文字 + 阴影，视觉权重最高
+export const primaryButtonStyle = {
   cursor: "pointer",
   padding: "8px",
-  border: "1px solid " + buttonColors.background,
-  backgroundColor: buttonColors.background,
+  border: "1px solid " + buttonColors.primary,
+  backgroundColor: buttonColors.primary,
   borderRadius: "8px",
   transition: "all 0.2s",
-  textAlign: "center",
-  flex: "1",
+  textAlign: "center" as const,
+  width: "100%",
+  boxShadow: "0 2px 4px rgba(40, 85, 252, 0.3)",
   ":hover": {
-    backgroundColor: buttonColors.backgroundHover,
-    borderColor: buttonColors.backgroundHover,
+    backgroundColor: buttonColors.primaryHover,
+    borderColor: buttonColors.primaryHover,
+    boxShadow: "0 4px 8px rgba(40, 85, 252, 0.4)",
   },
 }
 
-// 按钮文字样式
-export const buttonTextStyle = {
+export const primaryButtonTextStyle = {
   fontSize: "12px",
   fontWeight: "600",
   color: buttonColors.text
+}
+
+// ==================== 次按钮样式====================
+// 白色背景 + 蓝色边框 + 蓝色文字，降低视觉权重
+export const secondaryButtonStyle = {
+  cursor: "pointer",
+  padding: "8px",
+  border: "1px solid " + buttonColors.secondaryBorder,
+  backgroundColor: buttonColors.secondaryBg,
+  borderRadius: "8px",
+  transition: "all 0.2s",
+  textAlign: "center" as const,
+  width: "100%",
+  ":hover": {
+    backgroundColor: buttonColors.secondaryHoverBg,
+    borderColor: buttonColors.secondaryHoverBorder,
+  },
+}
+
+export const secondaryButtonTextStyle = {
+  fontSize: "12px",
+  fontWeight: "600",
+  color: buttonColors.textPrimary
+}
+
+// ==================== 辅助按钮样式====================
+// 淡蓝背景 + 蓝色文字，弱化非核心操作
+export const auxiliaryButtonStyle = {
+  cursor: "pointer",
+  padding: "8px",
+  border: "none",
+  backgroundColor: buttonColors.secondaryHoverBg, // 淡蓝色常态 #EFF6FF
+  borderRadius: "8px",
+  transition: "all 0.2s",
+  textAlign: "center" as const,
+  width: "100%",
+  ":hover": {
+    backgroundColor: "#DBEAFE", // 淡蓝色悬停
+  },
+}
+
+export const auxiliaryButtonTextStyle = {
+  fontSize: "12px",
+  fontWeight: "600",
+  color: buttonColors.textPrimary
+}
+
+// ==================== 禁用状态样式 ====================
+// 主按钮禁用
+export const primaryDisabledStyle = {
+  cursor: "not-allowed",
+  padding: "8px",
+  border: "1px solid " + buttonColors.disabledBg,
+  backgroundColor: buttonColors.disabledBg,
+  borderRadius: "8px",
+  transition: "all 0.2s",
+  textAlign: "center" as const,
+  width: "100%",
+  boxShadow: "none",
+}
+
+// 次按钮禁用
+export const secondaryDisabledStyle = {
+  cursor: "not-allowed",
+  padding: "8px",
+  border: "1px solid " + buttonColors.disabledBorder,
+  backgroundColor: buttonColors.secondaryBg,
+  borderRadius: "8px",
+  transition: "all 0.2s",
+  textAlign: "center" as const,
+  width: "100%",
+}
+
+// 辅助按钮禁用
+export const auxiliaryDisabledStyle = {
+  cursor: "not-allowed",
+  padding: "8px",
+  border: "none",
+  backgroundColor: "#E0E4EA", // 加深的灰色
+  borderRadius: "8px",
+  transition: "all 0.2s",
+  textAlign: "center" as const,
+  width: "100%",
+}
+
+export const disabledTextStyle = {
+  fontSize: "12px",
+  fontWeight: "600",
+  color: buttonColors.textDisabled
+}
+
+// ==================== 兼容旧代码的导出 ====================
+// 按钮基础样式（兼容旧代码，映射到次按钮样式）
+export const buttonBaseStyle = {
+  cursor: "pointer",
+  padding: "8px",
+  border: "1px solid " + buttonColors.secondaryBorder,
+  backgroundColor: buttonColors.secondaryBg,
+  borderRadius: "8px",
+  transition: "all 0.2s",
+  textAlign: "center" as const,
+  flex: "1",
+  ":hover": {
+    backgroundColor: buttonColors.secondaryHoverBg,
+    borderColor: buttonColors.secondaryHoverBorder,
+  },
+}
+
+// 按钮文字样式（兼容旧代码，映射到次按钮文字样式）
+export const buttonTextStyle = {
+  fontSize: "12px",
+  fontWeight: "600",
+  color: buttonColors.textPrimary
 }
 
 // 按钮容器样式
@@ -39,36 +168,13 @@ export const buttonContainerStyle = {
   gap: "8px"
 }
 
-// 确定并绘图按钮样式
-export const confirmButtonStyle = {
-  cursor: "default",
-  padding: "8px",
-  border: "1px solid " + buttonColors.background,
-  backgroundColor: buttonColors.background,
-  borderRadius: "8px",
-  transition: "all 0.2s",
-  textAlign: "center",
-  width: "100%",
-  ":hover": {
-    backgroundColor: buttonColors.backgroundHover,
-    borderColor: buttonColors.backgroundHover,
-  },
-}
+// 确定并绘图按钮样式（映射到主按钮样式）
+export const confirmButtonStyle = primaryButtonStyle
 
-// 保存数据按钮样式
+// 保存数据按钮样式（映射到辅助按钮样式）
 export const saveButtonStyle = {
-  cursor: "pointer",
-  padding: "8px",
-  border: "1px solid " + buttonColors.background,
-  backgroundColor: buttonColors.background,
-  borderRadius: "8px",
-  transition: "all 0.2s",
-  textAlign: "center",
+  ...auxiliaryButtonStyle,
   marginBottom: "16px",
-  ":hover": {
-    backgroundColor: buttonColors.backgroundHover,
-    borderColor: buttonColors.backgroundHover,
-  },
 }
 
 // 删除按钮样式
@@ -96,22 +202,8 @@ export const deleteButtonHoverHandlers = {
   }
 }
 
-// 置灰按钮样式 - 用于无数据时的禁用状态
-export const disabledButtonStyle = {
-  cursor: "not-allowed",
-  padding: "8px",
-  border: "1px solid #e5e5e5",
-  backgroundColor: "#e5e5e5",
-  borderRadius: "8px",
-  transition: "all 0.2s",
-  textAlign: "center",
-  width: "100%",
-  opacity: 0.8
-}
+// 置灰按钮样式（兼容旧代码）
+export const disabledButtonStyle = primaryDisabledStyle
 
-// 置灰按钮文字样式
-export const disabledButtonTextStyle = {
-  fontSize: "12px",
-  fontWeight: "600",
-  color: "#666666",
-}
+// 置灰按钮文字样式（兼容旧代码）
+export const disabledButtonTextStyle = disabledTextStyle
