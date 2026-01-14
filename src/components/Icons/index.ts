@@ -1,5 +1,5 @@
 // 侧边栏图标
-import { Import, BlastArea, RockSpecies, Strength, RockStructure, RockStructureFace, BlastLevel, Network, Reference, Cost } from './sidebar'
+import { Import, BlastArea, RockSpecies, Strength, RockStructure, RockStructureFace, BlastLevel, SiteCondition, AutoHole, Network, DrillPath, Reference, Cost } from './sidebar'
 
 // 工具栏图标
 import { Undo, Redo, Delete, Duplicate, Search, Download, Compress, Expand, Refresh, Add, CopyStyle } from './toolbar'
@@ -23,7 +23,10 @@ class Icons {
   static RockStructure = RockStructure
   static RockStructureFace = RockStructureFace
   static BlastLevel = BlastLevel
+  static SiteCondition = SiteCondition
+  static AutoHole = AutoHole
   static Network = Network
+  static DrillPath = DrillPath
   static Reference = Reference
   static Cost = Cost
   

@@ -57,7 +57,7 @@ function PanelListItem({ label, icon, activePanel, name }: any) {
       onMouseLeave={() => setIsHovered(false)}
       $style={{
         width: "60px",
-        height: "60px",
+        height: "46px",
         backgroundColor: "transparent",
         display: "flex",
         alignItems: "center",
@@ -67,9 +67,9 @@ function PanelListItem({ label, icon, activePanel, name }: any) {
         fontWeight: 500,
         fontSize: "0.7rem",
         userSelect: "none",
-        padding: "12px 0",
+        padding: "0",
         transition: "all 0.2s ease",
-        gap: "5px",
+        gap: "0",
         position: "relative",
         borderRadius: "12px",
         cursor: "pointer",
@@ -89,7 +89,7 @@ function PanelListItem({ label, icon, activePanel, name }: any) {
           color: isActive ? "#2855fc" : "#8E8E8E", // 未激活时使用淡灰色
         }}
       >
-        <Icon size={20} isActive={isActive} />
+        <Icon size={24} isActive={isActive} />
       </Block>
       <Block
         $style={{

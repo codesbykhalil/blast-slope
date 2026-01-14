@@ -6,7 +6,10 @@ export const BASE_ITEMS = [
   { id: "rockStructure", name: "RockStructure" }, // 岩体结构
   { id: "rockStructureFace", name: "RockStructureFace" }, // 岩石结构面
   { id: "blastLevel", name: "BlastLevel" },      // 岩石可爆性
+  { id: "siteCondition", name: "SiteCondition" }, // 现场工况与参数设计
+  { id: "autoHole", name: "AutoHole" },          // 一键布孔
   { id: "network", name: "Network" },            // 装药量与起爆网络设计
+  { id: "drillPath", name: "DrillPath" },        // 钻孔路径
   { id: "reference", name: "Reference" },        // 药量预估
   { id: "cost", name: "Cost" },                  // 爆破成本计算
 ]
@@ -19,7 +22,10 @@ export enum PanelType {
   ROCKSTRUCTURE = "RockStructure",
   ROCKSTRUCTUREFACE = "RockStructureFace",
   BLASTLEVEL = "BlastLevel",
+  SITECONDITION = "SiteCondition",
+  AUTOHOLE = "AutoHole",
   NETWORK = "Network",
+  DRILLPATH = "DrillPath",
   REFERENCE = "Reference",
   COST = "Cost",
 }

@@ -19,55 +19,22 @@ export default function RockStructure({ size = 24, isActive = false }: RockStruc
         filter: isActive ? 'drop-shadow(0 4px 8px rgba(40, 85, 252, 0.3))' : 'none'
       }}
     >
-      {/* 岩体结构 - 两级斜阶梯状边坡 */}
-      {/* 整体轮廓 - 斜向阶梯 */}
+      {/* 岩体结构 - 两级台阶状边坡 */}
+      {/* 主轮廓：左下起点 → 斜坡上升 → 第一级平台 → 斜坡上升 → 第二级平台 → 斜坡下降 → 右下终点 */}
       <path
-        d="M2 20L2 14L6 12L6 8L10 6L10 3L22 3L22 20Z"
+        d="M2 20L5 14L9 14L11 8L16 8L19 5L22 12L22 20Z"
         stroke={isActive ? "#2855fc" : "currentColor"}
         strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"
         fill="none"
       />
-      {/* 第一级斜坡面 */}
+      {/* 底部地面线 */}
       <path
-        d="M10 3L6 8"
+        d="M2 20H22"
         stroke={isActive ? "#2855fc" : "currentColor"}
         strokeWidth="2"
         strokeLinecap="round"
-        strokeLinejoin="round"
-        fill="none"
-      />
-      {/* 第二级斜坡面 */}
-      <path
-        d="M6 12L2 14"
-        stroke={isActive ? "#2855fc" : "currentColor"}
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        fill="none"
-      />
-      {/* 台阶面纹理 */}
-      <path
-        d="M12 5H18"
-        stroke={isActive ? "#2855fc" : "currentColor"}
-        strokeWidth="1"
-        strokeLinecap="round"
-        opacity="0.5"
-      />
-      <path
-        d="M8 10H18"
-        stroke={isActive ? "#2855fc" : "currentColor"}
-        strokeWidth="1"
-        strokeLinecap="round"
-        opacity="0.5"
-      />
-      <path
-        d="M4 17H18"
-        stroke={isActive ? "#2855fc" : "currentColor"}
-        strokeWidth="1"
-        strokeLinecap="round"
-        opacity="0.5"
       />
     </svg>
   )

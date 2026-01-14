@@ -70,7 +70,7 @@ export const secondaryButtonTextStyle = {
   color: buttonColors.textPrimary
 }
 
-// ==================== 辅助按钮样式====================
+// ==================== 次按钮样式二====================
 // 淡蓝背景 + 蓝色文字，弱化非核心操作
 export const auxiliaryButtonStyle = {
   cursor: "pointer",
@@ -118,7 +118,7 @@ export const secondaryDisabledStyle = {
   width: "100%",
 }
 
-// 辅助按钮禁用
+// 次按钮二禁用
 export const auxiliaryDisabledStyle = {
   cursor: "not-allowed",
   padding: "8px",
