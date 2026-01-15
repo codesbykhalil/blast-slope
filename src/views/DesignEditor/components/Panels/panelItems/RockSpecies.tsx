@@ -13,15 +13,15 @@ import { Trash, UploadCloud } from "lucide-react"
 import Search from "~/components/Icons/toolbar/Search"
 import { Modal } from "baseui/modal"
 
-// API 基础路径 - 使用全局request直接访问后端（不使用代理）
-const ROCK_TYPE_API = '/rockType/all'
+// API 基础路径 - 使用生产环境接口
+const ROCK_TYPE_API = 'http://119.45.235.102:8089/rockType/all'
 
 interface SelectOption {
   label: string;
   id?: string | number;
 }
 
-// 下拉菜单通用样式 - 与爆区规划输入框样式一致
+// 下拉菜单通用样式
 const selectOverrides = {
   ControlContainer: {
     style: {
@@ -230,13 +230,10 @@ export default function () {
     }
   }
 
-  // 获取岩石种类选项 - 使用全局request
+  // 获取岩石种类选项 - 使用生产环境接口
   const fetchOptions = React.useCallback(async () => {
     try {
-      const response = await request({
-        url: ROCK_TYPE_API,
-        method: 'get'
-      })
+      const response = await axios.get(ROCK_TYPE_API)
       if (response.data && response.data.code === 1 && response.data.data) {
         const data = response.data.data
         const igneous = data.filter((item: any) => item.type_code === '002002').map((item: any) => ({ label: `${item.name} (${item.foreign_name})`, id: item.id }))

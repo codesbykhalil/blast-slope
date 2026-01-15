@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from "react"
+import React, { useState, useCallback, useEffect } from "react"
 import { Block } from "baseui/block"
 import { useStyletron } from "baseui"
 import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft"
@@ -30,6 +30,16 @@ export default function AutoHole() {
   // upper_boundary: 上边界线（后端识别返回的）
   const slopeTopPoints = selectionPoints.filter((p) => p.type === "top")
   const hasValidData = upperBoundaryData.length >= 2 && slopeTopPoints.length >= 3
+
+  // 监听一键清除事件，重置布孔结果状态
+  useEffect(() => {
+    const handleClearAll = () => {
+      setResult(null)
+      setIsProcessing(false)
+    }
+    const unsubscribe = eventBus.on('clearAllSceneArtifacts', handleClearAll)
+    return () => unsubscribe()
+  }, [])
 
   // 一键布孔处理函数
   const handleAutoHole = useCallback(async () => {
