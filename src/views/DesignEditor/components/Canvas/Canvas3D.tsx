@@ -105,6 +105,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
   const closedLoopRef = useRef<Line2 | null>(null); // 使用Line2支持粗线条
   const slopeLinesRef = useRef<Line2[]>([]); // 坡顶线和坡脚线，使用Line2
   const coordMarkersRef = useRef<THREE.Mesh[]>([]);
+  const holeMarkersRef = useRef<THREE.Mesh[]>([]); // 炮孔标记点
   const lastSelectedIndicesRef = useRef<number[]>([]);
   const modelReadyRef = useRef<boolean>(false);
   
@@ -1818,6 +1819,61 @@ const generateMeshBoundaryLines = useCallback(async () => {
   }
 }, [clearMeshBoundaryLines, displayMeshBoundaryLines, generatePLYContent])
 
+  // 显示炮孔标记点
+  const displayHoles = useCallback((data: { holes: Array<[number, number]>, color?: number[] }) => {
+    if (!sceneRef.current) {
+      console.warn('[Canvas3D] displayHoles: sceneRef为空')
+      return
+    }
+
+    // 清除之前的炮孔标记
+    holeMarkersRef.current.forEach((marker) => {
+      sceneRef.current?.remove(marker)
+      marker.geometry.dispose()
+      if (marker.material instanceof THREE.Material) {
+        marker.material.dispose()
+      }
+    })
+    holeMarkersRef.current = []
+
+    const { holes, color = [0, 1, 0] } = data
+    if (!holes || holes.length === 0) {
+      console.log('[Canvas3D] displayHoles: 没有炮孔数据')
+      return
+    }
+
+    console.log(`[Canvas3D] 显示 ${holes.length} 个炮孔`)
+
+    // 获取模型的z坐标范围，用于确定炮孔的z位置
+    let defaultZ = 0
+    if (plyMeshRef.current) {
+      const boundingBox = new THREE.Box3().setFromObject(plyMeshRef.current)
+      defaultZ = boundingBox.max.z + 0.1 // 稍微高于模型表面
+    }
+
+    // 创建炮孔标记
+    const holeColor = new THREE.Color(color[0], color[1], color[2])
+    
+    holes.forEach((hole, index) => {
+      const [x, y] = hole
+      
+      // 创建绿色圆柱体标记（模拟炮孔）
+      const geometry = new THREE.CylinderGeometry(0.05, 0.05, 0.2, 16)
+      const material = new THREE.MeshBasicMaterial({ color: holeColor })
+      const marker = new THREE.Mesh(geometry, material)
+      
+      // 旋转圆柱体使其垂直于地面（沿Z轴）
+      marker.rotation.x = Math.PI / 2
+      marker.position.set(x, y, defaultZ)
+      
+      sceneRef.current?.add(marker)
+      holeMarkersRef.current.push(marker)
+    })
+
+    console.log(`[Canvas3D] 成功创建 ${holeMarkersRef.current.length} 个炮孔标记`)
+    needsUpdateRef.current = true
+  }, [])
+
   const clearAllSceneArtifacts = useCallback(() => {
     console.log('[Canvas3D] 一键清除触发')
     slopePointMarkersRef.current.forEach((marker) => {
@@ -1845,6 +1901,16 @@ const generateMeshBoundaryLines = useCallback(async () => {
       }
     })
     coordMarkersRef.current = []
+
+    // 清除炮孔标记
+    holeMarkersRef.current.forEach((marker) => {
+      sceneRef.current?.remove(marker)
+      marker.geometry.dispose()
+      if (marker.material instanceof THREE.Material) {
+        marker.material.dispose()
+      }
+    })
+    holeMarkersRef.current = []
 
     clearSlopeBoundaryLines()
     clearMeshBoundaryLines()
@@ -2185,6 +2251,12 @@ const generateMeshBoundaryLines = useCallback(async () => {
       console.log('[Canvas3D] 已禁用坡顶坡底选点模式');
     });
 
+    // 监听显示炮孔事件（来自AutoHole组件）
+    const displayHolesSub = eventBus.on('displayHoles', (data: { holes: Array<[number, number]>, color?: number[] }) => {
+      console.log('[Canvas3D] 收到displayHoles事件，炮孔数量:', data.holes?.length || 0);
+      displayHoles(data);
+    });
+
     return () => {
       markPointsSub();
       generateBoundarySub();
@@ -2198,8 +2270,9 @@ const generateMeshBoundaryLines = useCallback(async () => {
       enableSlopePointSelectionSub();
       updateSlopePointSelectionTypeSub();
       disableSlopePointSelectionSub();
+      displayHolesSub();
     };
-  }, [clearAllSceneArtifacts, clearMeshBoundaryLines, clearSlopeLines, clearSlopeBoundaryLines, displayMeshBoundaryLines, displaySlopeBoundaryLines, drawSlopeLines, expandSelectionRegion, generateBoundaryLines, generateMeshBoundaryLines, generatePLYContent, markPointByCoordinates, restoreOriginalVertexColors, setSelectionData]);
+  }, [clearAllSceneArtifacts, clearMeshBoundaryLines, clearSlopeLines, clearSlopeBoundaryLines, displayHoles, displayMeshBoundaryLines, displaySlopeBoundaryLines, drawSlopeLines, expandSelectionRegion, generateBoundaryLines, generateMeshBoundaryLines, generatePLYContent, markPointByCoordinates, restoreOriginalVertexColors, setSelectionData]);
 
   // 初始化和清理
   useEffect(() => {

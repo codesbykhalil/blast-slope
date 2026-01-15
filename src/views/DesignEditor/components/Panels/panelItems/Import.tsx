@@ -222,7 +222,7 @@ export default function Import() {
           {/* 文件导入区域 */}
           <Block marginBottom="2rem">
             <div className={css({
-              marginTop: "8px" // 下移，避免顶部遮挡
+              marginTop: "0" // 与标题间距由标题 padding-bottom 控制
             })}>
               <div
                 onClick={() => {

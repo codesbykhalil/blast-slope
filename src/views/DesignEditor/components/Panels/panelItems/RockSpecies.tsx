@@ -345,7 +345,7 @@ export default function () {
                 minHeight: "60px",
               }}
             >
-              {/* 上传岩样图片识别按钮 - 与导入地形中导入文件按钮样式一致 */}
+              {/* 上传岩样图片识别按钮 - 点击直接触发本地文件选择 */}
               <input
                 type="file"
                 ref={inputFileRef}
@@ -385,7 +385,7 @@ export default function () {
                 </div>
               </div>
 
-              {/* 拖拽区域 - 与导入地形中拖拽区域样式一致 */}
+              {/* 拖拽区域 + 云端导入快捷入口 */}
               <div
                 onDragOver={handleDragOver}
                 onDragLeave={handleDragLeave}

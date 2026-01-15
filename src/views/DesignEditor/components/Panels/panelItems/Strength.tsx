@@ -85,10 +85,10 @@ export default function () {
   const setIsSidebarOpen = useSetIsSidebarOpen()
   const [isUploading, setIsUploading] = useState(false)
   const [countdown, setCountdown] = useState(0)
-  const [showUploadModal, setShowUploadModal] = useState(false)
   const [showCloudFileModal, setShowCloudFileModal] = useState(false)
   const [cloudFileList, setCloudFileList] = useState<MwdSimpleVO[]>([])
   const [isLoadingCloudFiles, setIsLoadingCloudFiles] = useState(false)
+  const [expandedIndex, setExpandedIndex] = useState<number | null>(null) // 折叠式设计：展开的选项索引
   const fileInputRef = React.useRef<HTMLInputElement>(null)
   // 用于标记是否是从输入框触发的更新，避免循环更新
   const isFromInputRef = React.useRef(false)
@@ -316,14 +316,13 @@ export default function () {
     }
   }
 
-  // 显示上传选择弹窗
+  // 直接触发本地文件选择（智能默认）
   const triggerFileInput = () => {
-    setShowUploadModal(true)
+    fileInputRef.current?.click()
   }
 
-  // 处理本地文件选择
+  // 处理本地文件选择（保留兼容性）
   const handleLocalFile = () => {
-    setShowUploadModal(false)
     fileInputRef.current?.click()
   }
 
@@ -579,7 +578,7 @@ export default function () {
         alignItems: "center",
         fontWeight: 500,
         justifyContent: "space-between",
-        padding: "1.4rem 1.5rem",
+        padding: "1.4rem 1.5rem 0.6rem",
       }}>
         <Block $style={{
           fontSize: "18px",
@@ -613,131 +612,162 @@ export default function () {
       </Block>
 
       <Scrollable>
-        <div style={{ padding: "0.05rem 1.5rem" }}>
-          {/* 强度范围表格 */}
+        <div style={{ padding: "0 1.5rem" }}>
+          {/* 强度范围表格 - 折叠式设计 */}
           <Block $style={{
             marginBottom: "0.75rem",
             backgroundColor: "#f8f9fa",
             borderRadius: "8px",
             overflow: "hidden"
           }}>
-            {strengthRanges.map((range, index) => (
-              <Block 
-                key={index} 
-                onClick={() => {
-                  // ✅ 使用新的复合方法 selectFromRange
-                  // 自动更新: ucs, selectedStrength, selectedRangeIndex, ucsOrigin
-                  const { selectFromRange } = useRockStrengthStore.getState();
-                  selectFromRange(index, range.midValue);
+            {strengthRanges.map((range, index) => {
+              const isExpanded = expandedIndex === index || selectedRange === index;
+              const isSelected = selectedRange === index;
+              
+              return (
+                <Block 
+                  key={index} 
+                  onClick={() => {
+                    // 点击时选中并展开
+                    const { selectFromRange } = useRockStrengthStore.getState();
+                    selectFromRange(index, range.midValue);
+                    
+                    const formattedValue = `${range.midValue} MPa`;
+                    setSelectedRange(index);
+                    setSelectedStrength(formattedValue);
+                    setExpandedIndex(index);
+                    
+                    setOldSelectedRange(index);
+                    setOldSelectedStrength(formattedValue);
+                  }}
+                  onMouseEnter={() => setExpandedIndex(index)}
+                  onMouseLeave={() => {
+                    // 鼠标离开时，如果不是选中项则收起
+                    if (selectedRange !== index) {
+                      setExpandedIndex(null);
+                    }
+                  }}
+                  $style={{
+                    padding: "0.6rem 0.75rem",
+                    borderBottom: index < strengthRanges.length - 1 ? "1px solid #e9ecef" : "none",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "0.25rem",
+                    cursor: "pointer",
+                    backgroundColor: isSelected ? `${range.color}15` : "transparent",
+                    transition: "all 0.3s ease-out",
+                    position: "relative",
+                    overflow: "hidden",
+                    ':hover': {
+                      backgroundColor: `${range.color}10`,
+                      transform: "scale(1.02)",
+                      boxShadow: "0 2px 8px rgba(0,0,0,0.1)"
+                    }
+                  }}>
+                  {/* 动态边框动画效果 - 只在选中时显示 */}
+                  {isSelected && (
+                    <>
+                      <span style={{
+                        position: "absolute",
+                        top: 0,
+                        left: 0,
+                        width: "100%",
+                        height: "2px",
+                        backgroundImage: `linear-gradient(to right, transparent, ${range.color})`,
+                        animation: "move1 2s linear infinite"
+                      }}></span>
+                      <span style={{
+                        position: "absolute",
+                        top: 0,
+                        right: 0,
+                        width: "2px",
+                        height: "100%",
+                        transform: "translateY(-100%)",
+                        backgroundImage: `linear-gradient(to bottom, transparent, ${range.color})`,
+                        animation: "move2 2s linear infinite",
+                        animationDelay: "1s"
+                      }}></span>
+                      <span style={{
+                        position: "absolute",
+                        left: 0,
+                        bottom: 0,
+                        width: "100%",
+                        height: "2px",
+                        backgroundImage: `linear-gradient(to left, transparent, ${range.color})`,
+                        animation: "move3 2s linear infinite"
+                      }}></span>
+                      <span style={{
+                        position: "absolute",
+                        top: 0,
+                        left: 0,
+                        width: "2px",
+                        height: "100%",
+                        transform: "translateY(100%)",
+                        backgroundImage: `linear-gradient(to top, transparent, ${range.color})`,
+                        animation: "move4 2s linear infinite",
+                        animationDelay: "1s"
+                      }}></span>
+                    </>
+                  )}
                   
-                  // 同步到本地状态（用于UI显示）
-                  const formattedValue = `${range.midValue} MPa`;
-                  setSelectedRange(index);
-                  setSelectedStrength(formattedValue);
+                  {/* 主行：MPa按钮 + 简短描述 */}
+                  <Block $style={{ 
+                    display: "flex", 
+                    justifyContent: "space-between", 
+                    alignItems: "flex-start",
+                    gap: "0.75rem"
+                  }}>
+                    <Block $style={{
+                      fontSize: "12px",
+                      color: "#1a1a1a",
+                      flex: 1,
+                      lineHeight: "1.4"
+                    }}>
+                      {range.description}
+                    </Block>
+                    {/* 强度范围按钮 */}
+                    <Block $style={{
+                      padding: "4px 8px",
+                      borderRadius: "4px",
+                      backgroundColor: range.color,
+                      color: "white",
+                      fontSize: "12px",
+                      fontWeight: 500,
+                      width: "90px",
+                      height: "28px",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      flexShrink: 0,
+                      transform: isSelected ? "scale(1.05)" : "scale(1)",
+                      transition: "all 0.3s ease",
+                      boxShadow: isSelected ? "0 2px 8px " + range.color + "80" : "none"
+                    }}>
+                      {range.range}
+                    </Block>
+                  </Block>
                   
-                  // 同步到旧的 store（兼容性）
-                  setOldSelectedRange(index);
-                  setOldSelectedStrength(formattedValue);
-                }}
-                $style={{
-                  padding: "0.5rem 0.75rem",
-                  borderBottom: index < strengthRanges.length - 1 ? "1px solid #e9ecef" : "none",
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: "0.5rem",
-                  cursor: "pointer",
-                  backgroundColor: selectedRange === index ? `${range.color}15` : "transparent",
-                  transition: "all 0.3s ease",
-                  position: "relative",
-                  overflow: "hidden",
-                  ':hover': {
-                    backgroundColor: `${range.color}10`,
-                    transform: "translateX(4px)"
-                  }
-                }}>
-                {/* 动态边框动画效果 - 只在选中时显示 */}
-                {selectedRange === index && (
-                  <>
-                    <span style={{
-                      position: "absolute",
-                      top: 0,
-                      left: 0,
-                      width: "100%",
-                      height: "2px",
-                      backgroundImage: `linear-gradient(to right, transparent, ${range.color})`,
-                      animation: "move1 2s linear infinite"
-                    }}></span>
-                    <span style={{
-                      position: "absolute",
-                      top: 0,
-                      right: 0,
-                      width: "2px",
-                      height: "100%",
-                      transform: "translateY(-100%)",
-                      backgroundImage: `linear-gradient(to bottom, transparent, ${range.color})`,
-                      animation: "move2 2s linear infinite",
-                      animationDelay: "1s"
-                    }}></span>
-                    <span style={{
-                      position: "absolute",
-                      left: 0,
-                      bottom: 0,
-                      width: "100%",
-                      height: "2px",
-                      backgroundImage: `linear-gradient(to left, transparent, ${range.color})`,
-                      animation: "move3 2s linear infinite"
-                    }}></span>
-                    <span style={{
-                      position: "absolute",
-                      top: 0,
-                      left: 0,
-                      width: "2px",
-                      height: "100%",
-                      transform: "translateY(100%)",
-                      backgroundImage: `linear-gradient(to top, transparent, ${range.color})`,
-                      animation: "move4 2s linear infinite",
-                      animationDelay: "1s"
-                    }}></span>
-                  </>
-                )}
-                <Block $style={{ flex: 1, minWidth: 0 }}>
+                  {/* 展开内容：示例岩石 */}
                   <Block $style={{
-                    fontSize: "12px",
-                    color: "#1a1a1a",
-                    marginBottom: "0.15rem",
-                    transition: "color 0.3s ease",
-                    fontWeight: selectedRange === index ? "500" : "normal"
-                  }}>{range.description}</Block>
-                  <Block $style={{
-                    fontSize: "11px",
-                    color: "#666",
-                    transition: "color 0.3s ease",
-                    lineHeight: "1.2"
-                  }}>{range.examples}</Block>
+                    maxHeight: isExpanded ? "60px" : "0",
+                    opacity: isExpanded ? 1 : 0,
+                    overflow: "hidden",
+                    transition: "all 0.2s ease",
+                    marginTop: isExpanded ? "0.25rem" : "0"
+                  }}>
+                    <Block $style={{
+                      fontSize: "11px",
+                      color: "#666",
+                      lineHeight: "1.3",
+                      paddingLeft: "0.25rem",
+                      borderLeft: `2px solid ${range.color}40`
+                    }}>
+                      {range.examples}
+                    </Block>
+                  </Block>
                 </Block>
-                {/* 强度范围 */}
-                <Block $style={{
-                  padding: "4px 4px",
-                  borderRadius: "4px",
-                  backgroundColor: range.color,
-                  color: "white",
-                  fontSize: "12px",
-                  fontWeight: 500,
-                  minWidth: "80px",
-                  height: "28px",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  flexShrink: 0,
-                  transform: selectedRange === index ? "scale(1.05)" : "scale(1)",
-                  transition: "all 0.3s ease",
-                  boxShadow: selectedRange === index ? "0 2px 8px " + range.color + "80" : "none"
-                }}>
-                  {range.range}
-                </Block>
-              </Block>
-            ))}
+              );
+            })}
           </Block>
 
           {/* 文件上传部分 */}
@@ -746,7 +776,7 @@ export default function () {
               display: "flex",
               alignItems: "center",
               gap: "6px",
-              marginBottom: "0.4rem"
+              marginBottom: "0.5rem"
             }}>
               <span style={{
                 width: "5px",
@@ -761,43 +791,61 @@ export default function () {
                 color: "#1a1a1a"
               }}>上传上一循环随钻参数</span>
             </Block>
-            <Block onClick={triggerFileInput} $style={{
-              padding: "0.6rem",
-              border: "2px dashed #ddd",
-              borderRadius: "8px",
-              cursor: "pointer",
-              backgroundColor: "#f8f9fa",
-              textAlign: "center",
-              transition: "all 0.2s ease",
-              userSelect: "none",
-              ':hover': {
-                borderColor: "#2196f3",
-                backgroundColor: "#f1f8fe"
-              },
-              ':active': {
-                borderColor: "#1976d2",
-                backgroundColor: "#e3f2fd",
-                transform: "scale(0.98)",
-                boxShadow: "inset 0 2px 4px rgba(0,0,0,0.1)"
-              }
-            }}>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".txt"
-                onChange={handleFileUpload}
-                style={{ display: 'none' }}
-              />
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".txt"
+              onChange={handleFileUpload}
+              style={{ display: 'none' }}
+            />
+            {/* 上传按钮 - 主按钮样式，与岩石种类按钮一致 */}
+            <Block 
+              onClick={triggerFileInput} 
+              $style={{
+                cursor: "pointer",
+                padding: "8px",
+                border: "1px solid #2855fc",
+                backgroundColor: "#2855fc",
+                borderRadius: "8px",
+                transition: "all 0.2s",
+                textAlign: "center",
+                ':hover': {
+                  backgroundColor: "#1e3fd1",
+                  borderColor: "#1e3fd1"
+                }
+              }}
+            >
               <Block $style={{
-                color: "#666",
-                fontSize: "12px"
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center"
               }}>
-                {isUploading ? (
-                  <>上传中...{countdown > 0 && `(${countdown}s)`}</>
-                ) : (
-                  <>点击此处上传文件</>
-                )}
+                <span style={{
+                  fontSize: "12px",
+                  fontWeight: "600",
+                  color: "#ffffff"
+                }}>
+                  {isUploading ? `上传中...${countdown > 0 ? `(${countdown}s)` : ''}` : '点击上传文件'}
+                </span>
               </Block>
+            </Block>
+            {/* 云端导入快捷入口 */}
+            <Block 
+              onClick={handleCloudFile}
+              $style={{
+                marginTop: "0.5rem",
+                textAlign: "center",
+                cursor: "pointer"
+              }}
+            >
+              <span style={{
+                fontSize: "12px",
+                color: "#2196f3",
+                textDecoration: "underline",
+                transition: "color 0.2s ease"
+              }}>
+                或从云端导入
+              </span>
             </Block>
           </Block>
 
@@ -820,7 +868,7 @@ export default function () {
                 fontSize: "16px",
                 fontWeight: 500,
                 color: "#1a1a1a"
-              }}>您判定的岩石单轴抗压强度：</span>
+              }}>您判定的岩石单轴抗压强度</span>
             </Block>
             <Block $style={{ 
               position: "relative", 
@@ -830,15 +878,21 @@ export default function () {
             }}>
               <Input
                 value={inputValue}
-                onChange={(e) => handleStrengthChange(e.target.value)}
+                onChange={(e) => {
+                  const value = e.target.value
+                  // 严格数字验证：只允许数字、小数点和负号（负号只能在开头）
+                  if (value === '' || value === '-' || /^-?\d*\.?\d*$/.test(value)) {
+                    handleStrengthChange(value)
+                  }
+                }}
                 placeholder="请输入强度值"
                 overrides={{
                   Root: {
                     style: {
                       width: "100%",
-                      borderRadius: "999px",
+                      borderRadius: "8px",
                       backgroundColor: "#E9E9EC",
-                      border: "none",
+                      border: "1px solid #E9E9EC",
                       boxShadow: "none",
                       margin: "0"
                     }
@@ -847,11 +901,14 @@ export default function () {
                     style: {
                       border: "none",
                       width: "100%",
-                      height: "44px",
+                      height: "36px",
                       fontSize: "12px",
+                      fontWeight: "600",
                       backgroundColor: "#E9E9EC",
-                      borderRadius: "999px",
+                      borderRadius: "8px",
                       paddingRight: "50px",
+                      paddingTop: "0",
+                      paddingBottom: "0",
                       color: "#000000",
                       textAlign: "center",
                       "::placeholder": {
@@ -863,7 +920,7 @@ export default function () {
                     style: {
                       width: "100%",
                       backgroundColor: "#E9E9EC",
-                      borderRadius: "999px",
+                      borderRadius: "8px",
                       border: "none"
                     }
                   }
@@ -880,84 +937,6 @@ export default function () {
           </Block>
         </div>
       </Scrollable>
-
-      {/* 上传文件选择弹窗 */}
-      <Modal
-        onClose={() => setShowUploadModal(false)}
-        isOpen={showUploadModal}
-        animate
-        autoFocus
-        size={SIZE.default}
-        role={ROLE.dialog}
-        overrides={{
-          Dialog: {
-            style: {
-              width: '400px',
-              borderRadius: '8px'
-            }
-          }
-        }}
-      >
-        <Block padding="2rem">
-          <Block marginBottom="2rem">
-            <h2 style={{ textAlign: 'center', margin: 0, fontSize: '18px', fontWeight: 'bold' }}>选择文件来源</h2>
-          </Block>
-          
-          <Block display="flex" justifyContent="center" $style={{ gap: '1rem', flexDirection: 'column' }}>
-            <Button
-              onClick={handleLocalFile}
-              overrides={{
-                Root: {
-                  style: {
-                    width: '100%',
-                    height: '48px',
-                    fontSize: '16px',
-                    backgroundColor: '#2196f3',
-                    color: '#fff',
-                    transition: 'all 0.2s ease',
-                    ':hover': {
-                      backgroundColor: '#1976d2'
-                    },
-                    ':active': {
-                      backgroundColor: '#1565c0',
-                      transform: 'scale(0.98)',
-                      boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.2)'
-                    }
-                  }
-                }
-              }}
-            >
-              本地文件
-            </Button>
-            <Button
-              onClick={handleCloudFile}
-              kind="secondary"
-              overrides={{
-                Root: {
-                  style: {
-                    width: '100%',
-                    height: '48px',
-                    fontSize: '16px',
-                    backgroundColor: '#f5f5f5',
-                    color: '#666',
-                    transition: 'all 0.2s ease',
-                    ':hover': {
-                      backgroundColor: '#e0e0e0'
-                    },
-                    ':active': {
-                      backgroundColor: '#d0d0d0',
-                      transform: 'scale(0.98)',
-                      boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.1)'
-                    }
-                  }
-                }
-              }}
-            >
-              云端文件
-            </Button>
-          </Block>
-        </Block>
-      </Modal>
 
       {/* 云端文件列表弹窗 */}
       <Modal

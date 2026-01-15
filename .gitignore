@@ -26,3 +26,6 @@ dist-ssr
 build
 dist
 .env.local
+
+# Backend static files
+public/static

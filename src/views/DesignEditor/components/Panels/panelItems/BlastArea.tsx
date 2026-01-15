@@ -800,7 +800,7 @@ export default function BlastArea() {
         <Block padding={"0 1.5rem 0"}>
           
           {/* 框选爆区平面范围 */}
-          <Block marginBottom="0.5rem">
+          <Block marginBottom="0.5rem" marginTop="0">
             <Block
               $style={{
                 fontSize: "16px",
