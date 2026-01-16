@@ -803,20 +803,20 @@ export default function BlastArea() {
           <Block marginBottom="0.5rem" marginTop="0">
             <Block
               $style={{
-                fontSize: "16px",
-                fontWeight: 500,
+                fontSize: "14px",
+                fontWeight: 600,
                 marginBottom: "8px",
-                color: "#000",
+                color: "#333",
                 display: 'flex',
                 alignItems: 'center',
-                gap: '8px'
+                gap: '6px'
               }}
             >
               <span style={{
-                width: "6px",
-                height: "16px",
+                width: "4px",
+                height: "14px",
                 backgroundColor: "rgb(41, 49, 55)",
-                borderRadius: "3px",
+                borderRadius: "2px",
                 display: "inline-block"
               }}></span>
               框选爆区平面范围
@@ -1023,20 +1023,20 @@ export default function BlastArea() {
           <Block marginBottom="0.75rem">
             <Block
               $style={{
-                fontSize: "16px",
-                fontWeight: 500,
+                fontSize: "14px",
+                fontWeight: 600,
                 marginBottom: "8px",
-                color: "#000",
+                color: "#333",
                 display: 'flex',
                 alignItems: 'center',
-                gap: '8px'
+                gap: '6px'
               }}
             >
               <span style={{
-                width: "6px",
-                height: "16px",
+                width: "4px",
+                height: "14px",
                 backgroundColor: "rgb(41, 49, 55)",
-                borderRadius: "3px",
+                borderRadius: "2px",
                 display: "inline-block"
               }}></span>
               智能识别坡顶坡脚线
@@ -1370,20 +1370,20 @@ export default function BlastArea() {
             <Block marginBottom="0.5rem">
               <Block
                 $style={{
-                  fontSize: "16px",
-                  fontWeight: 500,
+                  fontSize: "14px",
+                  fontWeight: 600,
                   marginBottom: "8px",
-                  color: "#000",
+                  color: "#333",
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '8px'
+                  gap: '6px'
                 }}
               >
                 <span style={{
-                  width: "6px",
-                  height: "16px",
+                  width: "4px",
+                  height: "14px",
                   backgroundColor: "rgb(41, 49, 55)",
-                  borderRadius: "3px",
+                  borderRadius: "2px",
                   display: "inline-block"
                 }}></span>
                 爆区参数
@@ -1395,7 +1395,7 @@ export default function BlastArea() {
               {/* 超深 */}
               <Block $style={{ marginBottom: "6px" }}>
                 <Block $style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
-                  <Block $style={{ fontSize: "12px", fontWeight: "400", color: "#000", minWidth: "80px" }}>
+                  <Block $style={{ fontSize: "12px", fontWeight: "400", color: "#666", minWidth: "80px" }}>
                     超深(m)
                 </Block>
                 <Input
@@ -1435,7 +1435,7 @@ export default function BlastArea() {
               {/* 开挖面倾角 */}
               <Block $style={{ marginBottom: "0px" }}>
                 <Block $style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
-                  <Block $style={{ fontSize: "12px", fontWeight: "400", color: "#000", minWidth: "80px" }}>
+                  <Block $style={{ fontSize: "12px", fontWeight: "400", color: "#666", minWidth: "80px" }}>
                     开挖面倾角(°)
                 </Block>
                 <Input

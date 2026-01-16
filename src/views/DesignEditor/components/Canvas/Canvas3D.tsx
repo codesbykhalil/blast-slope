@@ -1820,7 +1820,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
 }, [clearMeshBoundaryLines, displayMeshBoundaryLines, generatePLYContent])
 
   // 显示炮孔标记点
-  const displayHoles = useCallback((data: { holes: Array<[number, number]>, color?: number[] }) => {
+  const displayHoles = useCallback((data: { holes: Array<any>, color?: number[], is3D?: boolean }) => {
     if (!sceneRef.current) {
       console.warn('[Canvas3D] displayHoles: sceneRef为空')
       return
@@ -1836,15 +1836,15 @@ const generateMeshBoundaryLines = useCallback(async () => {
     })
     holeMarkersRef.current = []
 
-    const { holes, color = [0, 1, 0] } = data
+    const { holes, color = [0, 1, 0], is3D = false } = data
     if (!holes || holes.length === 0) {
       console.log('[Canvas3D] displayHoles: 没有炮孔数据')
       return
     }
 
-    console.log(`[Canvas3D] 显示 ${holes.length} 个炮孔`)
+    console.log(`[Canvas3D] 显示 ${holes.length} 个炮孔，格式: ${is3D ? '3D' : '2D'}`)
 
-    // 获取模型的z坐标范围，用于确定炮孔的z位置
+    // 获取模型的z坐标范围，用于确定炮孔的z位置（2D模式使用）
     let defaultZ = 0
     if (plyMeshRef.current) {
       const boundingBox = new THREE.Box3().setFromObject(plyMeshRef.current)
@@ -1855,7 +1855,23 @@ const generateMeshBoundaryLines = useCallback(async () => {
     const holeColor = new THREE.Color(color[0], color[1], color[2])
     
     holes.forEach((hole, index) => {
-      const [x, y] = hole
+      let x: number, y: number, z: number
+      
+      // 支持多种数据格式
+      if (Array.isArray(hole)) {
+        // 数组格式: [x, y] 或 [x, y, z]
+        x = hole[0]
+        y = hole[1]
+        z = hole.length > 2 ? hole[2] : defaultZ
+      } else if (typeof hole === 'object' && hole !== null) {
+        // 对象格式: {x, y, z} 或 {x, y}
+        x = hole.x ?? hole[0] ?? 0
+        y = hole.y ?? hole[1] ?? 0
+        z = hole.z ?? hole[2] ?? defaultZ
+      } else {
+        console.warn(`[Canvas3D] 炮孔 ${index} 格式无效:`, hole)
+        return
+      }
       
       // 创建绿色圆柱体标记（模拟炮孔）
       const geometry = new THREE.CylinderGeometry(0.05, 0.05, 0.2, 16)
@@ -1864,7 +1880,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
       
       // 旋转圆柱体使其垂直于地面（沿Z轴）
       marker.rotation.x = Math.PI / 2
-      marker.position.set(x, y, defaultZ)
+      marker.position.set(x, y, z)
       
       sceneRef.current?.add(marker)
       holeMarkersRef.current.push(marker)

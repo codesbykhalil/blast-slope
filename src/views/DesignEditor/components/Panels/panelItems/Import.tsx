@@ -8,6 +8,12 @@ import Scrollable from "~/components/Scrollable"
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
 import { useModelStore, FileType } from "~/store/modelStore"
 import eventBus from "~/utils/eventBus"
+import {
+  panelTitleStyle,
+  panelTitleContainerStyle,
+  panelTitleNumberStyle,
+  hintStyle
+} from "~/styles/typographyStyles"
 
 // 文件类型选项（移除图片类型：仅 3D / 点云）
 const fileTypeOptions = [
@@ -185,29 +191,12 @@ export default function Import() {
           }}
         >
           <Block $style={{
-            fontSize: "18px",
-            color: "#1a1a1a", 
+            ...panelTitleContainerStyle,
             paddingBottom: "7px",
-            marginBottom: "0px",
-            display: "flex",
-            alignItems: "center",
-            gap: "8px"
+            marginBottom: "0px"
           }}>
-            <span style={{
-              background: "rgb(41, 49, 55)",
-              color: "white",
-              width: "24px",
-              height: "24px",
-              borderRadius: "50%",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              fontSize: "14px",
-            }}>1</span>
-            <span style={{
-              fontSize: "20px",
-              fontWeight: "bold",
-            }}>导入地形</span>
+            <span style={panelTitleNumberStyle}>1</span>
+            <span style={panelTitleStyle}>导入地形</span>
           </Block>
           <Block onClick={() => setIsSidebarOpen(false)} $style={{ cursor: "pointer", display: "flex" }}>
             <AngleDoubleLeft size={18} />
@@ -284,8 +273,8 @@ export default function Import() {
               })}
             >
               <div style={{
-                color: isDragOver ? "#2855fc" : "#666",
-                fontSize: "12px",
+                ...hintStyle,
+                color: isDragOver ? "#2855fc" : "#999",
                 fontWeight: "500",
                 lineHeight: "1.4"
               }}>
@@ -347,7 +336,7 @@ export default function Import() {
                 </div>
                 {/* 文件名显示在卡片下方 */}
                 <div style={{ marginTop: '8px', padding: '0 4px' }}>
-                  <div style={{ fontSize: 12, color: '#000', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'center' }} title={plyFileName}>{plyFileName}</div>
+                  <div style={{ fontSize: 12, color: '#666', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'center' }} title={plyFileName}>{plyFileName}</div>
                 </div>
               </div>
             )}

@@ -14,6 +14,15 @@ import { useRockStrengthStore } from "~/store/rockStrengthStore"
 import request from "~/utils/request"
 import { ProjectManager } from "~/utils/projectManager"
 import "~/styles/Skey.css"
+import {
+  panelTitleStyle,
+  panelTitleContainerStyle,
+  panelTitleNumberStyle,
+  sectionTitleStyle,
+  sectionTitleContainerStyle,
+  sectionTitleBarStyle,
+  linkStyle
+} from "~/styles/typographyStyles"
 
 interface StrengthRange {
   description: string
@@ -581,30 +590,12 @@ export default function () {
         padding: "1.4rem 1.5rem 0.6rem",
       }}>
         <Block $style={{
-          fontSize: "18px",
-          color: "#1a1a1a",
-          // borderBottom: "2px solid rgb(41, 49, 55)", // 移除横线，风格统一
+          ...panelTitleContainerStyle,
           paddingBottom: "7px",
-          marginBottom: "0px",
-          display: "flex",
-          alignItems: "center",
-          gap: "8px"
+          marginBottom: "0px"
         }}>
-          <span style={{
-            background: "rgb(41, 49, 55)",
-            color: "white",
-            width: "24px",
-            height: "24px",
-            borderRadius: "50%",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            fontSize: "14px",
-          }}>4</span>
-          <span style={{
-            fontSize: "20px",
-            fontWeight: "bold",
-          }}>岩石强度</span>
+          <span style={panelTitleNumberStyle}>4</span>
+          <span style={panelTitleStyle}>岩石强度</span>
         </Block>
         <Block onClick={() => setIsSidebarOpen(false)} $style={{ cursor: "pointer", display: "flex" }}>
           <AngleDoubleLeft size={18} />
@@ -772,24 +763,9 @@ export default function () {
 
           {/* 文件上传部分 */}
           <Block $style={{ marginBottom: "0.75rem", marginTop: "0.75rem" }}>
-            <Block $style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "6px",
-              marginBottom: "0.5rem"
-            }}>
-              <span style={{
-                width: "5px",
-                height: "14px",
-                backgroundColor: "rgb(41, 49, 55)",
-                borderRadius: "2px",
-                display: "inline-block"
-              }}></span>
-              <span style={{
-                fontSize: "16px",
-                fontWeight: 500,
-                color: "#1a1a1a"
-              }}>上传上一循环随钻参数</span>
+            <Block $style={sectionTitleContainerStyle}>
+              <span style={sectionTitleBarStyle}></span>
+              <span style={sectionTitleStyle}>上传上一循环随钻参数</span>
             </Block>
             <input
               ref={fileInputRef}
@@ -838,12 +814,7 @@ export default function () {
                 cursor: "pointer"
               }}
             >
-              <span style={{
-                fontSize: "12px",
-                color: "#2196f3",
-                textDecoration: "underline",
-                transition: "color 0.2s ease"
-              }}>
+              <span style={linkStyle}>
                 或从云端导入
               </span>
             </Block>
@@ -851,24 +822,9 @@ export default function () {
 
           {/* 结果显示 */}
           <Block>
-            <Block $style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "8px",
-              marginBottom: "0.5rem"
-            }}>
-              <span style={{
-                width: "6px",
-                height: "16px",
-                backgroundColor: "rgb(41, 49, 55)",
-                borderRadius: "3px",
-                display: "inline-block"
-              }}></span>
-              <span style={{
-                fontSize: "16px",
-                fontWeight: 500,
-                color: "#1a1a1a"
-              }}>您判定的岩石单轴抗压强度</span>
+            <Block $style={sectionTitleContainerStyle}>
+              <span style={sectionTitleBarStyle}></span>
+              <span style={sectionTitleStyle}>您判定的岩石单轴抗压强度</span>
             </Block>
             <Block $style={{ 
               position: "relative", 

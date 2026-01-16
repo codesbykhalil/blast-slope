@@ -14,6 +14,18 @@ import {
   primaryDisabledStyle,
   disabledTextStyle
 } from "~/styles/buttonStyles"
+import {
+  panelTitleStyle,
+  panelTitleContainerStyle,
+  panelTitleNumberStyle,
+  successTextStyle,
+  errorTextStyle,
+  successBoxStyle,
+  errorBoxStyle,
+  sectionTitleStyle,
+  sectionTitleContainerStyle,
+  sectionTitleBarStyle
+} from "~/styles/typographyStyles"
 
 export default function AutoHole() {
   const [css] = useStyletron()
@@ -21,8 +33,9 @@ export default function AutoHole() {
   const [isProcessing, setIsProcessing] = useState(false)
   const [result, setResult] = useState<string | null>(null)
 
-  // 从 store 获取数据
+  // 从 store 获取数据和重置方法
   const upperBoundaryData = useBlastAreaStore((state) => state.upperBoundaryData)
+  const resetBlastAreaState = useBlastAreaStore((state) => state.resetState)
   const selectionPoints = useSelectionStore((state) => state.points)
 
   // 检查是否有足够的数据进行布孔
@@ -31,15 +44,17 @@ export default function AutoHole() {
   const slopeTopPoints = selectionPoints.filter((p) => p.type === "top")
   const hasValidData = upperBoundaryData.length >= 2 && slopeTopPoints.length >= 3
 
-  // 监听一键清除事件，重置布孔结果状态
+  // 监听一键清除事件，重置布孔结果状态和store数据
   useEffect(() => {
     const handleClearAll = () => {
       setResult(null)
       setIsProcessing(false)
+      // 重置 blastAreaStore 中的数据（包括 upperBoundaryData）
+      resetBlastAreaState()
     }
     const unsubscribe = eventBus.on('clearAllSceneArtifacts', handleClearAll)
     return () => unsubscribe()
-  }, [])
+  }, [resetBlastAreaState])
 
   // 一键布孔处理函数
   const handleAutoHole = useCallback(async () => {
@@ -58,11 +73,13 @@ export default function AutoHole() {
       const requestData = {
         upper_boundary: upperBoundaryData.map((pt) => ({
           x: pt.x,
-          y: pt.y
+          y: pt.y,
+          z: pt.z || 0
         })),
         upper_slope: slopeTopPoints.map((pt) => ({
           x: pt.x,
-          y: pt.y
+          y: pt.y,
+          z: pt.z || 0
         })),
         hole_spacing: 1.0  // 孔间距，后续可以做成可配置
       }
@@ -92,16 +109,30 @@ export default function AutoHole() {
       console.log("[AutoHole] 后端返回数据:", data)
 
       if (data.success) {
-        const holes = data.result?.holes || []
-        console.log("[AutoHole] 解析到炮孔数量:", holes.length)
-        setResult(`布孔成功！共生成 ${holes.length} 个炮孔`)
+        // 优先使用3D炮孔坐标，如果没有则使用2D坐标
+        const holes3d = data.result?.holes_3d || []
+        const holes2d = data.result?.holes || []
+        const holes = holes3d.length > 0 ? holes3d : holes2d
+        const is3D = holes3d.length > 0
+        
+        console.log("[AutoHole] 解析到炮孔数量:", holes.length, is3D ? "(3D坐标)" : "(2D坐标)")
+        
+        // 显示详细结果信息
+        const counts = data.counts || {}
+        const rejectResult = data.result?.reject || {}
+        let resultMsg = `布孔成功！共生成 ${holes.length} 个炮孔`
+        if (rejectResult.holes_csv_path) {
+          resultMsg += `\n炮孔数据已导出`
+        }
+        setResult(resultMsg)
         
         // 通知 Canvas3D 显示炮孔
         if (holes.length > 0) {
-          console.log("[AutoHole] 发送 displayHoles 事件")
+          console.log("[AutoHole] 发送 displayHoles 事件，数据格式:", is3D ? "3D" : "2D")
           eventBus.emit('displayHoles', {
             holes: holes,
-            color: [0, 1, 0]  // 绿色
+            color: [0, 1, 0],  // 绿色
+            is3D: is3D
           })
         }
       } else {
@@ -128,35 +159,12 @@ export default function AutoHole() {
           padding: "1.4rem 1.5rem",
         }}
       >
-        <Block
-          $style={{
-            fontSize: "18px",
-            color: "#1a1a1a",
-            paddingBottom: "7px",
-            marginBottom: "0px",
-            display: "flex",
-            alignItems: "center",
-            gap: "8px",
-          }}
-        >
-          <span
-            style={{
-              background: "rgb(41, 49, 55)",
-              color: "white",
-              width: "24px",
-              height: "24px",
-              borderRadius: "50%",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              fontSize: "14px",
-            }}
-          >
-            9
-          </span>
-          <span style={{ fontSize: "20px", fontWeight: "bold" }}>
-            一键布孔
-          </span>
+        <Block $style={{
+          ...panelTitleContainerStyle,
+          paddingBottom: "7px",
+        }}>
+          <span style={panelTitleNumberStyle}>9</span>
+          <span style={panelTitleStyle}>一键布孔</span>
         </Block>
         <Block
           onClick={() => setIsSidebarOpen(false)}
@@ -170,15 +178,13 @@ export default function AutoHole() {
           {/* 数据状态提示 - 简化显示 */}
           <Block marginBottom="1rem">
             <Block $style={{ 
-              fontSize: "12px", 
-              color: slopeTopPoints.length >= 3 ? "#28a745" : "#dc3545", 
+              ...slopeTopPoints.length >= 3 ? successTextStyle : errorTextStyle,
               marginBottom: "4px" 
             }}>
               坡顶标记点: {slopeTopPoints.length} 个 {slopeTopPoints.length >= 3 ? "✓" : "(需≥3个)"}
             </Block>
             <Block $style={{ 
-              fontSize: "12px", 
-              color: upperBoundaryData.length >= 2 ? "#28a745" : "#dc3545",
+              ...upperBoundaryData.length >= 2 ? successTextStyle : errorTextStyle,
               marginBottom: "8px"
             }}>
               上边界线点: {upperBoundaryData.length} 个 {upperBoundaryData.length >= 2 ? "✓" : "(需≥2个)"}
@@ -200,13 +206,7 @@ export default function AutoHole() {
           {result && (
             <Block
               marginTop="1rem"
-              $style={{
-                padding: "12px",
-                backgroundColor: result.includes("成功") ? "#f0fff4" : "#fff5f5",
-                borderRadius: "8px",
-                fontSize: "12px",
-                color: result.includes("成功") ? "#28a745" : "#dc3545"
-              }}
+              $style={result.includes("成功") ? successBoxStyle : errorBoxStyle}
             >
               {result}
             </Block>

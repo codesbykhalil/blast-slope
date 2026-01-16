@@ -12,6 +12,16 @@ import { useRockSpeciesStore } from "~/store/rockSpeciesStore"
 import { Trash, UploadCloud } from "lucide-react"
 import Search from "~/components/Icons/toolbar/Search"
 import { Modal } from "baseui/modal"
+import {
+  panelTitleStyle,
+  panelTitleContainerStyle,
+  panelTitleNumberStyle,
+  sectionTitleStyle,
+  sectionTitleContainerStyle,
+  sectionTitleBarStyle,
+  hintStyle,
+  resultBoxStyle
+} from "~/styles/typographyStyles"
 
 // API 基础路径 - 使用生产环境接口
 const ROCK_TYPE_API = 'http://119.45.235.102:8089/rockType/all'
@@ -270,30 +280,12 @@ export default function () {
         }}
       >
         <Block $style={{
-          fontSize: "18px",
-          color: "#1a1a1a", 
-          // borderBottom: "2px solid rgb(41, 49, 55)", // 移除横线，风格统一
+          ...panelTitleContainerStyle,
           paddingBottom: "7px",
-          marginBottom: "0px",
-          display: "flex",
-          alignItems: "center",
-          gap: "8px"
+          marginBottom: "0px"
         }}>
-          <span style={{
-            background: "rgb(41, 49, 55)",
-            color: "white",
-            width: "24px",
-            height: "24px",
-            borderRadius: "50%",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            fontSize: "14px",
-          }}>3</span>
-          <span style={{
-            fontSize: "20px",
-            fontWeight: "bold",
-          }}>岩石种类</span>
+          <span style={panelTitleNumberStyle}>3</span>
+          <span style={panelTitleStyle}>岩石种类</span>
         </Block>
         <Block onClick={() => setIsSidebarOpen(false)} $style={{ cursor: "pointer", display: "flex" }}>
           <AngleDoubleLeft size={18} />
@@ -404,8 +396,8 @@ export default function () {
                 onClick={handleUploadClick}
               >
                 <div style={{
-                  color: isDragOver ? "#2855fc" : "#666",
-                  fontSize: "12px",
+                  ...hintStyle,
+                  color: isDragOver ? "#2855fc" : "#999",
                   fontWeight: "500",
                   lineHeight: "1.4"
                 }}>
@@ -458,48 +450,20 @@ export default function () {
                   </div>
                   {/* 文件名显示在卡片下方 */}
                   <div style={{ marginTop: '8px', padding: '0 4px' }}>
-                    <div style={{ fontSize: 12, color: '#000', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'center' }} title={uploadedFileName}>{uploadedFileName}</div>
+                    <div style={{ fontSize: 12, color: '#666', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'center' }} title={uploadedFileName}>{uploadedFileName}</div>
                   </div>
                 </div>
               )}
 
               <Block $style={{ 
-                fontSize: "16px", 
-                fontWeight: 500,
-                marginBottom: "8px",
-                marginTop: "16px",
-                color: "#000000",
-                display: "flex",
-                alignItems: "center",
-                gap: "8px"
+                ...sectionTitleContainerStyle,
+                marginTop: "16px"
               }}>
-                <span style={{
-                  width: "6px",
-                  height: "16px",
-                  backgroundColor: "rgb(41, 49, 55)",
-                  borderRadius: "3px",
-                  display: "inline-block"
-                }}></span>
-                结果
+                <span style={sectionTitleBarStyle}></span>
+                <span style={sectionTitleStyle}>结果</span>
               </Block>
-              <Block
-                $style={{
-                  width: "100%",
-                  padding: "8px",
-                  fontSize: "12px",
-                  fontWeight: "600",
-                  backgroundColor: "#E9E9EC",
-                  borderRadius: "8px",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  color: "#000000",
-                  border: "1px solid #E9E9EC",
-                  boxSizing: "border-box",
-                  minHeight: "36px"
-                }}
-              >    
-               <span style={{ color: "#000000" }}>{selectedRockType || " "}</span>
+              <Block $style={resultBoxStyle}>    
+               <span style={{ color: "#333" }}>{selectedRockType || " "}</span>
               </Block>
             </Block>
           </Block>

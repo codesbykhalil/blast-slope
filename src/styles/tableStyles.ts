@@ -27,9 +27,9 @@ export const tableHeaderStyle: CSSProperties = {
   border: "1px solid rgba(255, 255, 255, 0.2)", // 恢复为白色边框，与单元格一致
   borderBottom: "1px solid rgba(0, 0, 0, 0.1)",
   backgroundColor: "rgba(248, 248, 251, 0.4)",
-  fontWeight: "500",
+  fontWeight: "600",
   fontSize: "11px",
-  color: "#333"
+  color: "#666"  // 表头用中灰色，区分数据
 }
 
 // 表格单元格样式 - 透明背景，让磨砂效果透过来
@@ -38,7 +38,8 @@ export const tableCellStyle: CSSProperties = {
   border: "1px solid rgba(255, 255, 255, 0.2)", // 恢复为白色边框，与最外圈一致
   textAlign: "center",
   backgroundColor: "transparent",
-  fontSize: "11px"
+  fontSize: "11px",
+  color: "#999"  // 数据用浅灰色，降低视觉权重
 }
 
 // 表格输入框样式 - 透明背景，无边框，超紧凑内边距
@@ -49,7 +50,7 @@ export const tableInputStyle: CSSProperties = {
   outline: "none",
   padding: "0px",
   backgroundColor: "transparent",
-  color: "#111827",
+  color: "#666",  // 输入数据用中灰色
   caretColor: "#2D3748",
   fontSize: "11px"
 }
