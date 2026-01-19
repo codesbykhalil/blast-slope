@@ -45,6 +45,9 @@ import {
   typeDotBottomStyle,
   typeDotHintStyle
 } from "~/styles/tableStyles"
+import {
+  containerSpacingStyle
+} from "~/styles/typographyStyles"
 
 
 export default function BlastArea() {
@@ -800,7 +803,7 @@ export default function BlastArea() {
         <Block padding={"0 1.5rem 0"}>
           
           {/* 框选爆区平面范围 */}
-          <Block marginBottom="0.5rem" marginTop="0">
+          <Block $style={containerSpacingStyle} marginTop="0">
             <Block
               $style={{
                 fontSize: "14px",
@@ -1020,7 +1023,7 @@ export default function BlastArea() {
           </Block>
 
           {/* 智能识别坡顶坡脚线 */}
-          <Block marginBottom="0.75rem">
+          <Block $style={containerSpacingStyle}>
             <Block
               $style={{
                 fontSize: "14px",
@@ -1367,7 +1370,7 @@ export default function BlastArea() {
               </div>
               
             {/* 爆区参数 */}
-            <Block marginBottom="0.5rem">
+            <Block $style={containerSpacingStyle}>
               <Block
                 $style={{
                   fontSize: "14px",

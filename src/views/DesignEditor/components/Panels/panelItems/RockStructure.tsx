@@ -2,47 +2,55 @@ import React from "react";
 import { useStyletron } from "baseui";
 import { Block } from "baseui/block";
 import { StatefulTooltip } from "baseui/tooltip";
-import { Select } from "baseui/select";
 import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft";
 import Scrollable from "~/components/Scrollable";
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen";
 import { useRockStructureStore } from "~/store/rockStructureStore";
+import {
+  panelTitleStyle,
+  panelTitleContainerStyle,
+  panelTitleNumberStyle,
+  sectionTitleStyle,
+  sectionTitleContainerStyle,
+  sectionTitleBarStyle,
+  resultBoxStyle
+} from "~/styles/typographyStyles";
 
-import imageA from "~/assets/images/structureA.jpg";
-import imageB from "~/assets/images/structureB.jpg";
-import imageC from "~/assets/images/structureC.jpg";
-import imageD from "~/assets/images/structureD.jpg";
-import imageE from "~/assets/images/structureE.jpg";
+import imageA from "~/assets/images/jiegou1.png";
+import imageB from "~/assets/images/jiegou2.png";
+import imageC from "~/assets/images/jiegou3.png";
+import imageD from "~/assets/images/jiegou4.png";
+import imageE from "~/assets/images/jiegou5.png";
 
 
 
 const rockStructures = [
   { 
-    label: "完整或巨厚层状结构(18-15)", 
+    label: "完整或巨厚层状结构", 
     value: "15-18", 
     description: "完整的岩石体本或具有少数间距较宽的不连续性的块状原岩",
     image: imageA
   },
   { 
-    label: "块状结构(15-12)", 
+    label: "块状结构", 
     value: "12-14", 
     description: "由三组不连续面交割形成立方体状岩块，岩块间啮合良好，岩体未受扰动，结构完整",
     image: imageB
   },
   { 
-    label: "较破碎结构(12-9)", 
+    label: "较破碎结构", 
     value: "9-11", 
     description: "由四组或更多组节理系形成多面棱角状岩块，岩块间仍具有一定啮合关系，岩体已受扰动",
     image: imageC
   },
   { 
-    label: "破碎/层状结构(9-6)", 
+    label: "破碎/层状结构", 
     value: "6-8", 
     description: "发育有大量相互交割的不连续面，岩体经历褶皱扰动",
     image: imageD
   },
   { 
-    label: "极破碎结构（6-3）", 
+    label: "极破碎结构", 
     value: "3-5", 
     description: "由棱角状及次圆状岩屑混杂组成，碎屑间几乎无啮合作用",
     image: imageE
@@ -121,9 +129,7 @@ export default function () {
 
   const activeType = useRockStructureStore(state => state.activeType)
   const selectedScore = useRockStructureStore(state => state.selectedScore)
-  const rockClassification = useRockStructureStore(state => state.rockClassification)
   const setStructure = useRockStructureStore(state => state.setStructure)
-  const setRockClassification = useRockStructureStore(state => state.setRockClassification)
   const resetStructure = useRockStructureStore(state => state.resetStructure)
 
   // 分值选择
@@ -145,46 +151,29 @@ export default function () {
           alignItems: "center",
           fontWeight: 500,
           justifyContent: "space-between",
-          padding: "1.4rem 1.5rem",
+          padding: "1.4rem 1.5rem 0.6rem",
         }}
       >
         <Block $style={{
-          fontSize: "18px",
-          color: "#1a1a1a",
+          ...panelTitleContainerStyle,
           paddingBottom: "7px",
-          marginBottom: "0px",
-          display: "flex",
-          alignItems: "center",
-          gap: "8px"
+          marginBottom: "0px"
         }}>
-          <span style={{
-            background: "rgb(41, 49, 55)",
-            color: "white",
-            width: "24px",
-            height: "24px",
-            borderRadius: "50%",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            fontSize: "14px",
-          }}>5</span>
-          <span style={{
-            fontSize: "20px",
-            fontWeight: "bold",
-          }}>岩体结构</span>
+          <span style={panelTitleNumberStyle}>5</span>
+          <span style={panelTitleStyle}>岩体结构</span>
         </Block>
         <Block onClick={() => setIsSidebarOpen(false)} $style={{ cursor: "pointer", display: "flex" }}>
           <AngleDoubleLeft size={18} />
         </Block>
       </Block>
       <Scrollable>
-      <Block padding={"0 1rem 0"}>
+      <Block padding={"0 1.5rem 0"}>
           {/* 左右分栏布局 */}
           <Block $style={{
             display: "flex",
-            gap: "0.8rem",
+            gap: "0.6rem",
             alignItems: "flex-start",
-            paddingLeft: "1rem",  // 额外的左间距，只影响图片和按钮区域
+            marginTop: "0",
           }}>
             
             {/* 左侧：所有图片 */}
@@ -192,7 +181,7 @@ export default function () {
               flex: 1,
               display: "flex",
               flexDirection: "column",
-              gap: "0.4rem",
+              gap: "0.3rem",
             }}>
               {rockStructures.map((structure, index) => (
                 <Block
@@ -205,7 +194,7 @@ export default function () {
                 >
                   <Block
                     $style={{
-                      padding: "5px",
+                      padding: "4px",
                       borderRadius: "6px",
                       border: `1px solid ${theme.colors.borderOpaque}`,
                       display: "flex",
@@ -252,7 +241,7 @@ export default function () {
                         src={structure.image}
                         className={css({
                           width: "100%",
-                          height: "110px",
+                          height: "95px",
                           objectFit: "contain",
                           cursor: "pointer",
                           borderRadius: "4px"
@@ -271,8 +260,7 @@ export default function () {
                     alignItems: "center",
                     justifyContent: "center",
                     textAlign: "center",
-                    fontWeight: 600,
-                    fontSize: "0.7rem",
+                    fontSize: "12px",
                   }}>
                     {(() => {
                       // 分离文字和数字部分（支持中文括号和英文括号）
@@ -303,7 +291,7 @@ export default function () {
               display: "flex",
               flexDirection: "column",
               alignItems: "center",
-              gap: "7px",
+              gap: "5px",
             }}>
               {rockStructures.map((structure, index) => {
                 const scoreButtons = generateScoreButtons(structure.value)
@@ -316,7 +304,7 @@ export default function () {
                     key={value}
                     $style={{
                       width: "62px",
-                      height: "40px",
+                      height: "35px",
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
@@ -351,173 +339,27 @@ export default function () {
           </Block>
 
           {/* 底部分值显示区域 */}
-          <Block marginBottom="1rem">
-            {/* 标题文字 */}
-            <Block
-              $style={{
-                fontSize: "14px",
-                fontWeight: "bold",
-                marginTop: "0.5rem",
-                marginBottom: "6px",
-                color: "#000000",
-                display: "flex",
-                alignItems: "center",
-                gap: "6px"
-              }}
-            >
-              <span style={{
-                width: "6px",
-                height: "16px",
-                backgroundColor: "rgb(41, 49, 55)",
-                borderRadius: "3px",
-                display: "inline-block"
-              }}></span>
-              判定的岩体结构分值：
+          <Block marginBottom="0.5rem">
+            <Block $style={{
+              ...sectionTitleContainerStyle,
+              marginTop: "0.5rem"
+            }}>
+              <span style={sectionTitleBarStyle}></span>
+              <span style={sectionTitleStyle}>岩体结构分值</span>
             </Block>
             
-            {/* 分值显示框 */}
+            {/* 分值显示框 - 与岩石种类一致的样式 */}
             <Block
               onClick={selectedScore ? handleReset : undefined}
               $style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                padding: "0.6rem",
-                backgroundColor: "#E9E9EC",
-                borderRadius: "999px",
-                border: "none",
+                ...resultBoxStyle,
                 cursor: selectedScore ? "pointer" : "default",
-                transition: "all 0.2s",
-                position: "relative"
               }}
             >
-              <span style={{
-                fontSize: "14px",
-                fontWeight: 'bold',
-                width: '60px',
-                textAlign: 'center',
-                margin: 'auto',
-                color: '#000000'
-              }}>
-                {selectedScore || "0"}
+              <span style={{ color: "#333" }}>
+                {selectedScore || " "}
               </span>
             </Block>
-          </Block>
-
-          {/* 围岩等级选择区域 */}
-          <Block marginBottom="1rem">
-            {/* 标题文字 */}
-            <Block
-              $style={{
-                fontSize: "14px",
-                fontWeight: "bold",
-                marginTop: "0.5rem",
-                marginBottom: "6px",
-                color: "#000000",
-                display: "flex",
-                alignItems: "center",
-                gap: "6px"
-              }}
-            >
-              <span style={{
-                width: "6px",
-                height: "16px",
-                backgroundColor: "rgb(41, 49, 55)",
-                borderRadius: "3px",
-                display: "inline-block"
-              }}></span>
-              围岩等级：
-            </Block>
-            
-            {/* 下拉菜单 */}
-            <Select
-              options={[
-                { id: "1", label: "1级" },
-                { id: "2", label: "2级" },
-                { id: "3", label: "3级" },
-                { id: "4", label: "4级" },
-                { id: "5", label: "5级" }
-              ]}
-              value={rockClassification ? [{ id: rockClassification, label: `${rockClassification}级` }] : []}
-              placeholder="请选择围岩等级"
-              onChange={({ value }) => {
-                if (value.length > 0) {
-                  setRockClassification(value[0].id as string)
-                } else {
-                  setRockClassification("")
-                }
-              }}
-              overrides={{
-                ControlContainer: {
-                  style: {
-                    backgroundColor: "#E9E9EC",
-                    borderRadius: "999px",
-                    border: "none",
-                    padding: "0.6rem",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    transition: "all 0.2s",
-                  },
-                },
-                ValueContainer: {
-                  style: {
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    padding: "0",
-                  },
-                },
-                SingleValue: {
-                  style: {
-                    fontSize: "14px",
-                    fontWeight: "bold",
-                    color: "#000000",
-                    textAlign: "center",
-                    width: "60px",
-                    margin: "auto",
-                  },
-                },
-                Placeholder: {
-                  style: {
-                    fontSize: "14px",
-                    fontWeight: "bold",
-                    color: "#000000",
-                    textAlign: "center",
-                    width: "60px",
-                    margin: "auto",
-                  },
-                },
-                InputContainer: {
-                  style: {
-                    margin: "0",
-                    padding: "0",
-                  },
-                },
-                Input: {
-                  style: {
-                    fontSize: "14px",
-                    fontWeight: "bold",
-                    color: "#000000",
-                    textAlign: "center",
-                  },
-                },
-                DropdownListItem: {
-                  style: {
-                    ':hover': {
-                      backgroundColor: '#1976d2'
-                    }
-                  }
-                },
-                OptionContent: {
-                  style: {
-                    ':hover': {
-                      color: '#ffffff'
-                    }
-                  }
-                }
-              }}
-            />
           </Block>
         </Block>
       </Scrollable>

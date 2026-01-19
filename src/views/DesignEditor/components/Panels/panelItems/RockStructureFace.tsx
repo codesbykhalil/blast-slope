@@ -6,8 +6,17 @@ import Expand from "~/components/Icons/toolbar/Expand"
 import Scrollable from "~/components/Scrollable"
 import { useEditor } from "@layerhub-io/react"
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
-import { StatefulTooltip } from "baseui/tooltip"
 import { Modal } from "baseui/modal"
+import {
+  panelTitleStyle,
+  panelTitleContainerStyle,
+  panelTitleNumberStyle,
+  sectionTitleStyle,
+  sectionTitleContainerStyle,
+  sectionTitleBarStyle,
+  resultBoxStyle,
+  containerSpacingStyle
+} from "~/styles/typographyStyles"
 
 import cucao1 from "~/assets/images/cucao1.png"
 import cucao2 from "~/assets/images/cucao2.png"
@@ -73,7 +82,7 @@ const commonStyles = {
     boxShadow: isSelected ? "none" : "0 0 0 1px #e0e0e0",
     borderRadius: "8px",
     opacity: isDisabled ? 0.5 : 1,
-    backgroundColor: isSelected ? "#90caf9" : "transparent",
+    backgroundColor: "transparent", // 卡片背景始终透明
     ":hover": {
       borderColor: isDisabled ? "transparent" : "#90caf9",
       backgroundColor: isDisabled ? "transparent" : "#f5f5f5",
@@ -83,14 +92,17 @@ const commonStyles = {
     width: "100%",
     height: "80px",
     objectFit: type === 'roughness' ? "contain" : "cover",
-    marginBottom: "4px",
+    marginBottom: "0", // 去掉底部边距，让填充色紧贴图片
     filter: isDisabled ? "#a6d8e2" : "none",
+    borderRadius: type === 'roughness' ? "0" : "8px 8px 0 0",
   }),
-  optionText: (isDisabled: boolean) => ({
+  optionText: (isDisabled: boolean, isSelected: boolean) => ({
     fontSize: "12px",
     textAlign: "center",
     color: isDisabled ? "#999" : "black",
-    padding: "0 4px 8px",
+    padding: "0 4px 4px",
+    backgroundColor: isSelected ? "#90caf9" : "transparent", // 选中时文字区域有背景色
+    transition: "background-color 0.2s",
   })
 }
 
@@ -102,7 +114,6 @@ const OptionCard = ({
   isDisabled,
   onClick,
   onZoomClick,
-  showTooltip,
   css
 }: {
   option: OptionItem
@@ -111,11 +122,10 @@ const OptionCard = ({
   isDisabled: boolean
   onClick: () => void
   onZoomClick: (image: string) => void
-  showTooltip: boolean
   css: (styles: any) => string
 }) => {
-  const card = (
-    <div
+  return (
+    <div 
       onClick={onClick}
       className={css(commonStyles.optionCard(isSelected, isDisabled))}
     >
@@ -154,18 +164,12 @@ const OptionCard = ({
         src={option.image}
         className={css(commonStyles.optionImage(isDisabled, type))}
       />
-      <div className={css(commonStyles.optionText(isDisabled))}>
+      {/* 名称文字区域 - 选中状态的背景色只显示在这里 */}
+      <div className={css(commonStyles.optionText(isDisabled, isSelected))}>
         {option.name}
       </div>
     </div>
   );
-
-  // 仅在粗糙程度部分显示提示
-  return showTooltip ? (
-    <StatefulTooltip content="判定范围:10cm" showArrow placement="top">
-      {card}
-    </StatefulTooltip>
-  ) : card;
 }
 
 export default function RockStructureFace() {
@@ -215,27 +219,11 @@ export default function RockStructureFace() {
     const isDisabled = () => false;
     
     return (
-      <Block marginBottom="1.5rem" paddingRight="0.2rem">
+      <Block $style={containerSpacingStyle} paddingRight="0.2rem">
         {/* 标题与分值部分 */}
-        <Block
-          $style={{
-            fontSize: "16px",
-            fontWeight: 500,
-            marginBottom: "0.5rem",
-            color: "#000",
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px'
-          }}
-        >
-          <span style={{
-            backgroundColor: '#e3f2fd',
-            borderRadius: '4px',
-            padding: '2px 6px'
-          }}>
-            {title}
-          </span>
-
+        <Block $style={sectionTitleContainerStyle}>
+          <span style={sectionTitleBarStyle}></span>
+          <span style={sectionTitleStyle}>{title}</span>
         </Block>
         
         {/* 选项列表 */}
@@ -253,7 +241,6 @@ export default function RockStructureFace() {
               isDisabled={isDisabled()}
               onClick={() => handleSelect(type, option)}
               onZoomClick={() => handleZoomClick(option.image)}
-              showTooltip={type === 'roughness'}
               css={css}
             />
           ))}
@@ -273,36 +260,16 @@ export default function RockStructureFace() {
             alignItems: "center",
             fontWeight: 500,
             justifyContent: "space-between",
-            padding: "1.4rem 1.5rem",
+            padding: "1.4rem 1.5rem 0.6rem",
           }}
         >
-          <Block
-            $style={{
-              fontSize: "18px",
-              color: "#1a1a1a",
-              // borderBottom: "2px solid rgb(41, 49, 55)", // 移除横线，风格统一
-              paddingBottom: "7px",
-              marginBottom: "0px",
-              display: "flex",
-              alignItems: "center",
-              gap: "8px"
-            }}
-          >
-            <span style={{
-              background: "rgb(41, 49, 55)",
-              color: "white",
-              width: "24px",
-              height: "24px",
-              borderRadius: "50%",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              fontSize: "14px",
-            }}>6</span>
-            <span style={{
-              fontSize: "20px",
-              fontWeight: "bold",
-            }}>岩石结构面</span>
+          <Block $style={{
+            ...panelTitleContainerStyle,
+            paddingBottom: "7px",
+            marginBottom: "0px"
+          }}>
+            <span style={panelTitleNumberStyle}>6</span>
+            <span style={panelTitleStyle}>岩石结构面</span>
           </Block>
           <Block onClick={() => setIsSidebarOpen(false)} $style={{ cursor: "pointer", display: "flex" }}>
             <AngleDoubleLeft size={18} />
@@ -318,52 +285,22 @@ export default function RockStructureFace() {
           <OptionSection title="风化程度" type="weathering" options={weatheringOptions} />
           <OptionSection title="胶结程度" type="cementing" options={cementingOptions} />
           {/* 底部总分显示区域 */}
-          <Block marginBottom="1.5rem">
-            {/* 标题文字 */}
-            <Block
-              $style={{
-                fontSize: "16px",
-                fontWeight: 500,
-                marginBottom: "8px",
-                color: "black",
-                display: "flex",
-                alignItems: "center",
-                gap: "8px"
-              }}
-            >
-              <span style={{
-                width: "6px",
-                height: "16px",
-                backgroundColor: "rgb(41, 49, 55)",
-                borderRadius: "3px",
-                display: "inline-block"
-              }}></span>
-              判定的岩体结构面分值：
+          <Block $style={containerSpacingStyle}>
+            <Block $style={sectionTitleContainerStyle}>
+              <span style={sectionTitleBarStyle}></span>
+              <span style={sectionTitleStyle}>岩石结构面分值</span>
             </Block>
-            {/* 分值显示框 */}
+            
+            {/* 分值显示框*/}
             <Block
               onClick={totalScore ? handleReset : undefined}
               $style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                padding: '1rem',
-                backgroundColor: '#E9E9EC',
-                borderRadius: '999px',
-                border: 'none',
+                ...resultBoxStyle,
                 cursor: totalScore ? 'pointer' : 'default',
-                transition: 'all 0.2s'
               }}
             >
-              <span style={{ 
-                fontSize: '12px', 
-                fontWeight: 500,
-                width: '60px',
-                textAlign: 'center',
-                margin: 'auto',
-                color: '#000000'
-              }}>
-                {totalScore || "0"}
+              <span style={{ color: "#333" }}>
+                {totalScore || " "}
               </span>
             </Block>
           </Block>

@@ -148,3 +148,10 @@ export const errorBoxStyle: CSSProperties = {
   fontSize: "12px",
   color: "#dc3545"
 }
+
+// ============ 容器间距样式 ============
+// 用于统一各个模块容器之间的垂直间距
+
+export const containerSpacingStyle: CSSProperties = {
+  marginBottom: "0.75rem"
+}
