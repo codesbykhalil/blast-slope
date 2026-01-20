@@ -10,7 +10,10 @@ import AutoHole from "./AutoHole"
 import Network from "./Network"
 import DrillPath from "./DrillPath"
 import Reference from "./Reference"
+import SafetyCheck from "./SafetyCheck"
 import Cost from "./Cost"
+import Export from "./Export"
+import Optimization from "./Optimization"
 
 export default {
   Import,
@@ -25,5 +28,8 @@ export default {
   Network,
   DrillPath,
   Reference,
+  SafetyCheck,
   Cost,
+  Export,
+  Optimization,
 }

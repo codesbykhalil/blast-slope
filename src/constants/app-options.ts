@@ -11,7 +11,10 @@ export const BASE_ITEMS = [
   { id: "network", name: "Network" },            // 装药量与起爆网络设计
   { id: "drillPath", name: "DrillPath" },        // 钻孔路径
   { id: "reference", name: "Reference" },        // 药量预估
+  { id: "safetyCheck", name: "SafetyCheck" },    // 安全校核
   { id: "cost", name: "Cost" },                  // 爆破成本计算
+  { id: "export", name: "Export" },              // 爆破方案导出
+  { id: "optimization", name: "Optimization" },  // 爆破方案优化
 ]
 
 export enum PanelType {
@@ -27,5 +30,8 @@ export enum PanelType {
   NETWORK = "Network",
   DRILLPATH = "DrillPath",
   REFERENCE = "Reference",
+  SAFETYCHECK = "SafetyCheck",
   COST = "Cost",
+  EXPORT = "Export",
+  OPTIMIZATION = "Optimization",
 }

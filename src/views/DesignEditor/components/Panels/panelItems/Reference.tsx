@@ -11,6 +11,15 @@ import useBlastHoleStore from "~/store/blastHoleStore"
 import { useRockStrengthStore } from "~/store/rockStrengthStore"
 import axios from 'axios'
 import request from "~/utils/request"
+import {
+  panelTitleStyle,
+  panelTitleContainerStyle,
+  panelTitleNumberStyle,
+  sectionTitleStyle,
+  sectionTitleContainerStyle,
+  sectionTitleBarStyle,
+  linkStyle
+} from "~/styles/typographyStyles"
 
 // 表格数据类型
 interface DosageEstimationData {
@@ -39,21 +48,7 @@ interface CloudFileListResponse {
   map: Record<string, any>
 }
 
-const UploadButton = styled('div', {
-  padding: '1rem',
-  border: '2px dashed #ddd',
-  borderRadius: '8px',
-  cursor: 'pointer',
-  backgroundColor: '#f8f9fa',
-  textAlign: 'center',
-  transition: 'all 0.3s ease',
-  margin: '0 6px',
-  position: 'relative',
-  ':hover': {
-    borderColor: '#2196f3',
-    backgroundColor: '#f1f8fe'
-  }
-})
+// 移除旧的 UploadButton 样式组件，改用公共样式
 
 export default function Reference() {
   const setIsSidebarOpen = useSetIsSidebarOpen()
@@ -62,7 +57,6 @@ export default function Reference() {
   const [countdown, setCountdown] = useState(0)
   const [fileName, setFileName] = useState("")
   const [showUploadSuccess, setShowUploadSuccess] = useState(false)
-  const [showUploadModal, setShowUploadModal] = useState(false)
   const [showCloudFileModal, setShowCloudFileModal] = useState(false)
   const [cloudFileList, setCloudFileList] = useState<MwdSimpleVO[]>([])
   const [isLoadingCloudFiles, setIsLoadingCloudFiles] = useState(false)
@@ -411,17 +405,13 @@ export default function Reference() {
 
   // 处理本地文件上传
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    // 确保弹窗已关闭
-    setShowUploadModal(false)
-    
     const file = event.target.files?.[0]
     if (!file) {
       toaster.negative('请选择一个文件')
       return
     }
 
-    setFileName(file.name)
-
+    // 重置文件输入
     if (event.target) {
       event.target.value = ''
     }
@@ -435,6 +425,8 @@ export default function Reference() {
 
   // 处理文件的通用函数（本地和云端都使用）
   const processFile = async (file: File) => {
+    // 设置文件名用于显示
+    setFileName(file.name)
 
     try {
       // 检查是否有炮孔数据
@@ -637,20 +629,13 @@ export default function Reference() {
     }
   }
 
-  // 显示上传选择弹窗
+  // 直接触发本地文件选择
   const triggerFileInput = () => {
-    setShowUploadModal(true)
-  }
-
-  // 处理本地文件选择
-  const handleLocalFile = () => {
-    setShowUploadModal(false)
     fileInputRef.current?.click()
   }
 
   // 处理云端文件选择
   const handleCloudFile = async () => {
-    setShowUploadModal(false)
     setShowCloudFileModal(true)
     setIsLoadingCloudFiles(true)
     
@@ -808,33 +793,16 @@ export default function Reference() {
           alignItems: "center",
           fontWeight: 500,
           justifyContent: "space-between",
-          padding: "1.4rem 1.5rem",
+          padding: "1.4rem 1.5rem 0.6rem",
         }}
       >
         <Block $style={{
-          fontSize: "18px",
-          color: "#1a1a1a",
+          ...panelTitleContainerStyle,
           paddingBottom: "7px",
-          marginBottom: "0px",
-          display: "flex",
-          alignItems: "center",
-          gap: "8px"
+          marginBottom: "0px"
         }}>
-          <span style={{
-            background: "rgb(41, 49, 55)",
-            color: "white",
-            width: "24px",
-            height: "24px",
-            borderRadius: "50%",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            fontSize: "14px",
-          }}>12</span>
-          <span style={{
-            fontSize: "20px",
-            fontWeight: "bold",
-          }}>药量预估</span>
+          <span style={panelTitleNumberStyle}>12</span>
+          <span style={panelTitleStyle}>药量预估</span>
         </Block>
         <Block onClick={() => setIsSidebarOpen(false)} $style={{ cursor: "pointer", display: "flex" }}>
           <AngleDoubleLeft size={18} />
@@ -842,27 +810,56 @@ export default function Reference() {
       </Block>
 
       <Scrollable>
-        <div style={{ padding: "0 1.5rem" }}>
-          <Block $style={{ marginBottom: "20px" }}>
-            <UploadButton onClick={triggerFileInput}>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".xlsx,.xls,.txt"
-                onChange={handleFileUpload}
-                style={{ display: 'none' }}
-              />
+        <Block padding={"0 1.5rem 0"}>
+          {/* 文件上传部分 */}
+          <Block $style={{ marginBottom: "0.75rem" }}>
+            <Block $style={sectionTitleContainerStyle}>
+              <span style={sectionTitleBarStyle}></span>
+              <span style={sectionTitleStyle}>上传本循环随钻参数并计算装药量</span>
+            </Block>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".xlsx,.xls,.txt"
+              onChange={handleFileUpload}
+              style={{ display: 'none' }}
+            />
+            {/* 上传按钮 - 主按钮样式，与导入地形按钮一致 */}
+            <Block 
+              onClick={triggerFileInput} 
+              $style={{
+                cursor: "pointer",
+                padding: "8px",
+                border: "1px solid #2855fc",
+                backgroundColor: "#2855fc",
+                borderRadius: "8px",
+                transition: "all 0.2s",
+                textAlign: "center",
+                position: "relative",
+                ':hover': {
+                  backgroundColor: "#1e3fd1",
+                  borderColor: "#1e3fd1"
+                }
+              }}
+            >
               <Block $style={{
-                color: "#666",
-                fontSize: "14px"
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center"
               }}>
-                {isUploading ? (
-                  <>上传中...{countdown > 0 && `(${countdown}s)`}</>
-                ) : fileName ? (
-                  fileName
-                ) : (
-                  "上传本循环随钻参数并计算装药量"
-                )}
+                <span style={{
+                  fontSize: "12px",
+                  fontWeight: "600",
+                  color: "#ffffff"
+                }}>
+                  {isUploading ? (
+                    <>上传中...{countdown > 0 && `(${countdown}s)`}</>
+                  ) : fileName ? (
+                    fileName
+                  ) : (
+                    "点击上传文件"
+                  )}
+                </span>
               </Block>
               {showUploadSuccess && (
                 <Block $style={{
@@ -881,7 +878,20 @@ export default function Reference() {
                   上传完成
                 </Block>
               )}
-            </UploadButton>
+            </Block>
+            {/* 云端导入快捷入口 */}
+            <Block 
+              onClick={handleCloudFile}
+              $style={{
+                marginTop: "0.5rem",
+                textAlign: "center",
+                cursor: "pointer"
+              }}
+            >
+              <span style={linkStyle}>
+                或从云端导入
+              </span>
+            </Block>
           </Block>
 
           {/* 炮孔药量调整表 */}
@@ -1153,86 +1163,8 @@ export default function Reference() {
             </div>
             </Block>
           )}
-        </div>
-      </Scrollable>
-
-      {/* 上传文件选择弹窗 */}
-      <Modal
-        onClose={() => setShowUploadModal(false)}
-        isOpen={showUploadModal}
-        animate
-        autoFocus
-        size={SIZE.default}
-        role={ROLE.dialog}
-        overrides={{
-          Dialog: {
-            style: {
-              width: '400px',
-              borderRadius: '8px'
-            }
-          }
-        }}
-      >
-        <Block padding="2rem">
-          <Block marginBottom="2rem">
-            <h2 style={{ textAlign: 'center', margin: 0, fontSize: '18px', fontWeight: 'bold' }}>选择文件来源</h2>
-          </Block>
-          
-          <Block display="flex" justifyContent="center" $style={{ gap: '1rem', flexDirection: 'column' }}>
-            <Button
-              onClick={handleLocalFile}
-              overrides={{
-                Root: {
-                  style: {
-                    width: '100%',
-                    height: '48px',
-                    fontSize: '16px',
-                    backgroundColor: '#2196f3',
-                    color: '#fff',
-                    transition: 'all 0.2s ease',
-                    ':hover': {
-                      backgroundColor: '#1976d2'
-                    },
-                    ':active': {
-                      backgroundColor: '#1565c0',
-                      transform: 'scale(0.98)',
-                      boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.2)'
-                    }
-                  }
-                }
-              }}
-            >
-              本地文件
-            </Button>
-            <Button
-              onClick={handleCloudFile}
-              kind="secondary"
-              overrides={{
-                Root: {
-                  style: {
-                    width: '100%',
-                    height: '48px',
-                    fontSize: '16px',
-                    backgroundColor: '#f5f5f5',
-                    color: '#666',
-                    transition: 'all 0.2s ease',
-                    ':hover': {
-                      backgroundColor: '#e0e0e0'
-                    },
-                    ':active': {
-                      backgroundColor: '#d0d0d0',
-                      transform: 'scale(0.98)',
-                      boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.1)'
-                    }
-                  }
-                }
-              }}
-            >
-              云端文件
-            </Button>
-          </Block>
         </Block>
-      </Modal>
+      </Scrollable>
 
       {/* 云端文件列表弹窗 */}
       <Modal
