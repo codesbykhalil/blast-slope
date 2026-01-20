@@ -23,7 +23,7 @@ export const buttonColors = {
 }
 
 // ==================== 主按钮样式====================
-// 蓝色填充 + 白色文字 + 阴影，视觉权重最高
+// 蓝色填充 + 白色文字，视觉权重最高
 export const primaryButtonStyle = {
   cursor: "pointer",
   padding: "8px",
@@ -33,11 +33,9 @@ export const primaryButtonStyle = {
   transition: "all 0.2s",
   textAlign: "center" as const,
   width: "100%",
-  boxShadow: "0 2px 4px rgba(40, 85, 252, 0.3)",
   ":hover": {
     backgroundColor: buttonColors.primaryHover,
     borderColor: buttonColors.primaryHover,
-    boxShadow: "0 4px 8px rgba(40, 85, 252, 0.4)",
   },
 }
 

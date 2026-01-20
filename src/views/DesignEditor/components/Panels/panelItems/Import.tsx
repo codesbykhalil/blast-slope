@@ -14,6 +14,10 @@ import {
   panelTitleNumberStyle,
   hintStyle
 } from "~/styles/typographyStyles"
+import {
+  primaryButtonStyle,
+  primaryButtonTextStyle
+} from "~/styles/buttonStyles"
 
 // 文件类型选项（移除图片类型：仅 3D / 点云）
 const fileTypeOptions = [
@@ -211,7 +215,7 @@ export default function Import() {
           {/* 文件导入区域 */}
           <Block marginBottom="2rem">
             <div className={css({
-              marginTop: "0" // 与标题间距由标题 padding-bottom 控制
+              marginTop: "0"
             })}>
               <div
                 onClick={() => {
@@ -222,32 +226,10 @@ export default function Import() {
                   // 触发文件选择
                   fileInputRef.current?.click()
                 }}
-                className={css({
-                  cursor: "pointer",
-                  padding: "8px",
-                  border: "1px solid #2855fc",
-                  backgroundColor: "#2855fc",
-                  borderRadius: "8px",
-                  transition: "all 0.2s",
-                  textAlign: "center",
-                  ":hover": {
-                    backgroundColor: "#1e3fd1",
-                    borderColor: "#1e3fd1",
-                  },
-                })}
+                className={css(primaryButtonStyle)}
               >
-                <div style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center"
-                }}>
-                  <span style={{ 
-                    fontSize: "12px",
-                    fontWeight: "600",
-                    color: "#ffffff"
-                  }}>
-                    导入文件
-                  </span>
+                <div style={primaryButtonTextStyle}>
+                  导入文件
                 </div>
               </div>
             </div>

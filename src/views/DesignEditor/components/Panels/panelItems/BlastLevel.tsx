@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import { Block } from "baseui/block";
+import { useStyletron } from "baseui";
 import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft";
 import Scrollable from "~/components/Scrollable";
 import { Button, SIZE as BUTTON_SIZE } from "baseui/button";
@@ -19,14 +20,27 @@ import { RadioGroup, Radio } from "baseui/radio";
 import { Input } from "baseui/input";
 import axios from "axios";
 import "~/styles/easyButton.css";
-// Alternative animation library (uncomment to use)
-// import { motion, AnimatePresence } from "framer-motion";
+import {
+  panelTitleStyle,
+  panelTitleContainerStyle,
+  panelTitleNumberStyle,
+  sectionTitleStyle,
+  sectionTitleContainerStyle,
+  sectionTitleBarStyle,
+  resultBoxStyle,
+  containerSpacingStyle
+} from "~/styles/typographyStyles";
+import {
+  primaryButtonStyle,
+  primaryButtonTextStyle
+} from "~/styles/buttonStyles";
 
 interface ImageState {
   imageList: string[];
 }
 
 export default function () {
+  const [css] = useStyletron();
   const inputFileRef = useRef<HTMLInputElement>(null);
   const [uploads, setUploads] = useState<any[]>([]);
   const [imageErrors, setImageErrors] = useState<{ [key: string]: boolean }>({});
@@ -320,33 +334,15 @@ export default function () {
           alignItems: "center",
           fontWeight: 500,
           justifyContent: "space-between",
-          padding: "1.5rem",
+          padding: "1.4rem 1.5rem 0.6rem",
         }}>
           <Block $style={{
-            fontSize: "18px",
-            color: "#1a1a1a",
-            // borderBottom: "2px solid rgb(41, 49, 55)", // 移除横线，风格统一
+            ...panelTitleContainerStyle,
             paddingBottom: "7px",
-            marginBottom: "0px",
-            display: "flex",
-            alignItems: "center",
-            gap: "8px"
+            marginBottom: "0px"
           }}>
-            <span style={{
-              background: "rgb(41, 49, 55)",
-              color: "white",
-              width: "24px",
-              height: "24px",
-              borderRadius: "50%",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              fontSize: "14px",
-            }}>8</span>
-            <span style={{
-              fontSize: "20px",
-              fontWeight: "bold",
-            }}>岩石可爆性</span>
+            <span style={panelTitleNumberStyle}>7</span>
+            <span style={panelTitleStyle}>岩石可爆性</span>
           </Block>
 
           <Block onClick={() => setIsSidebarOpen(false)} $style={{ cursor: "pointer", display: "flex" }}>
@@ -356,44 +352,16 @@ export default function () {
 
         <Scrollable>
           <Block padding={"0 1.5rem"}>
-            <Block>
-              <Block $style={{
-                fontSize: "19px",
-                fontWeight: "bold",
-                marginBottom: "8px",
-                color: "#000000",
-                display: "flex",
-                alignItems: "center",
-                gap: "8px"
-              }}>
-                <span style={{
-                  width: "6px",
-                  height: "16px",
-                  backgroundColor: "rgb(41, 49, 55)",
-                  borderRadius: "3px",
-                  display: "inline-block"
-                }}></span>
-                根据输入参数计算岩体可爆性等级：
+            <Block $style={containerSpacingStyle}>
+              <Block $style={sectionTitleContainerStyle}>
+                <span style={sectionTitleBarStyle}></span>
+                <span style={sectionTitleStyle}>根据输入参数计算岩体可爆性等级</span>
               </Block>
-              <input
-                type="text"
-                style={{
-                  display: "block",
-                  border: "none",
-                  padding: "0 20px",
-                  borderRadius: "999px",
-                  margin: "0 0 16px",
-                  width: "100%",
-                  height: "44px",
-                  boxSizing: "border-box",
-                  textAlign: "center",
-                  backgroundColor: "#E9E9EC",
-                  color: "#000000",
-                  fontSize: "15px"
-                }}
-                value={blastLevel}
-                readOnly
-              />
+              <Block $style={resultBoxStyle}>
+                <span style={{ color: "#333" }}>
+                  {blastLevel || " "}
+                </span>
+              </Block>
             </Block>
 
             {/* 暂时注释掉：根据随钻参数计算岩体可爆性指数功能 */}
@@ -470,18 +438,15 @@ export default function () {
               </Block>
             </Block> */}
 
-            <div style={{ margin: '30px 0' }}>
-              <button
+            <div style={{ marginTop: "0.75rem" }}>
+              <div
                 onClick={handleDrawerToggle}
-                className="btn btn-primary btn-3d btn-full-width"
-                style={{
-                  letterSpacing: '0.2em',
-                  fontWeight: 900,
-                  textTransform: 'uppercase',
-                }}
+                className={css(primaryButtonStyle)}
               >
-                {isModalOpen ? '关闭可爆性云图' : '绘制围岩可爆性三维云图'}
-              </button>
+                <div style={primaryButtonTextStyle}>
+                  {isModalOpen ? '关闭可爆性云图' : '绘制围岩可爆性三维云图'}
+                </div>
+              </div>
             </div>
           </Block>
         </Scrollable>
