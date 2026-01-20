@@ -118,11 +118,11 @@ export default function () {
         // 全局request返回axios响应格式：response.data 包含后端数据
         if (response && response.data) {
           // 检查响应状态码或响应数据
-          if (response.status === 200 || response.data.code === 1 || response.data.data !== undefined) {
+          if (response.status === 200 || response.data.code === 1) {
             console.log('岩石等级返回：', response.data)
-            // 尝试多种可能的数据路径
-            const level = response.data.data || response.data;
-            if (level !== undefined && level !== null) {
+            // 只从 response.data.data 中提取数值
+            const level = response.data.data;
+            if (level !== undefined && level !== null && typeof level === 'number') {
               setBlastLevel(level);
               // API 返回的可爆性等级保存到 sessionStorage
               try {
@@ -355,7 +355,7 @@ export default function () {
             <Block $style={containerSpacingStyle}>
               <Block $style={sectionTitleContainerStyle}>
                 <span style={sectionTitleBarStyle}></span>
-                <span style={sectionTitleStyle}>根据输入参数计算岩体可爆性等级</span>
+                <span style={sectionTitleStyle}>结果</span>
               </Block>
               <Block $style={resultBoxStyle}>
                 <span style={{ color: "#333" }}>
