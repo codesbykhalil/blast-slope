@@ -355,7 +355,7 @@ export default function () {
             <Block $style={containerSpacingStyle}>
               <Block $style={sectionTitleContainerStyle}>
                 <span style={sectionTitleBarStyle}></span>
-                <span style={sectionTitleStyle}>结果</span>
+                <span style={sectionTitleStyle}>可爆性等级</span>
               </Block>
               <Block $style={resultBoxStyle}>
                 <span style={{ color: "#333" }}>
@@ -438,16 +438,21 @@ export default function () {
               </Block>
             </Block> */}
 
-            <div style={{ marginTop: "0.75rem" }}>
+            {/* 绘制可爆性云图 */}
+            <Block $style={{ marginTop: "0.75rem" }}>
+              <Block $style={sectionTitleContainerStyle}>
+                <span style={sectionTitleBarStyle}></span>
+                <span style={sectionTitleStyle}>绘制围岩可爆性三维云图</span>
+              </Block>
               <div
                 onClick={handleDrawerToggle}
                 className={css(primaryButtonStyle)}
               >
                 <div style={primaryButtonTextStyle}>
-                  {isModalOpen ? '关闭可爆性云图' : '绘制围岩可爆性三维云图'}
+                  {isModalOpen ? '关闭云图' : '点击绘制'}
                 </div>
               </div>
-            </div>
+            </Block>
           </Block>
         </Scrollable>
 
