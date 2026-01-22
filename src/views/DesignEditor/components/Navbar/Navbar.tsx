@@ -24,6 +24,8 @@ import CloudFileModal from './CloudFileModal'
 import SaveFileModal from './SaveFileModal'
 import { mockSaveToCloudApi, saveToLocalFile, getCurrentProjectData } from '~/api/saveFile'
 import { toast } from 'react-toastify'
+// 导入菜单图标
+import { User, Folder, Settings, Book, LogOut } from '~/components/Icons/menu'
 
 const Container = styled<"div", {}, Theme>("div", ({ $theme }) => ({
   height: "60px",
@@ -268,11 +270,11 @@ function UserMenu({ onClose }: { onClose: () => void }) {
   }
 
   const menuItems = [
-    { label: "个人资料", icon: "👤" },
-    { label: "我的项目", icon: "📁" },
-    { label: "系统设置", icon: "⚙️" },
-    { label: "帮助文档", icon: "📚" },
-    { label: "退出登录", icon: "🚪" },
+    { label: "个人资料", icon: User },
+    { label: "我的项目", icon: Folder },
+    { label: "系统设置", icon: Settings },
+    { label: "帮助文档", icon: Book },
+    { label: "退出登录", icon: LogOut },
   ]
 
   return (
@@ -320,15 +322,20 @@ function UserMenu({ onClose }: { onClose: () => void }) {
           </Block>
         </MenuHeader>
 
-        {menuItems.map((item, index) => (
-          <React.Fragment key={index}>
-            <MenuItem onClick={() => handleMenuItemClick(item.label)}>
-              <span style={{ marginRight: "12px" }}>{item.icon}</span>
-              {item.label}
-            </MenuItem>
-            {index === 2 && <MenuDivider />}
-          </React.Fragment>
-        ))}
+        {menuItems.map((item, index) => {
+          const IconComponent = item.icon
+          return (
+            <React.Fragment key={index}>
+              <MenuItem onClick={() => handleMenuItemClick(item.label)}>
+                <span style={{ marginRight: "12px", display: "flex", alignItems: "center", color: "#6B7280" }}>
+                  <IconComponent size={18} />
+                </span>
+                {item.label}
+              </MenuItem>
+              {index === 2 && <MenuDivider />}
+            </React.Fragment>
+          )
+        })}
       </UserMenuContainer>
     </>
   )

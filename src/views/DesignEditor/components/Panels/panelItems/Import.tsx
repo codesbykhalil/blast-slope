@@ -4,6 +4,7 @@ import { Block } from "baseui/block"
 import { Button } from "baseui/button"
 import { StatefulPopover, PLACEMENT } from "baseui/popover"
 import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft"
+import { Cube, Cloud } from "~/components/Icons/common"
 import Scrollable from "~/components/Scrollable"
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
 import { useModelStore, FileType } from "~/store/modelStore"
@@ -21,8 +22,8 @@ import {
 
 // 文件类型选项（移除图片类型：仅 3D / 点云）
 const fileTypeOptions = [
-  { id: FileType.MODEL, name: "3D", description: "PLY 网格模型", icon: "📦", accept: ".ply" },
-  { id: FileType.POINT_CLOUD, name: "点云", description: "PLY 点云", icon: "☁️", accept: ".ply" }
+  { id: FileType.MODEL, name: "3D", description: "PLY 网格模型", icon: Cube, accept: ".ply" },
+  { id: FileType.POINT_CLOUD, name: "点云", description: "PLY 点云", icon: Cloud, accept: ".ply" }
 ]
 
 export default function Import() {
