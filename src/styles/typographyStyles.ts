@@ -1,17 +1,25 @@
 import { CSSProperties } from "react"
 
 /**
- * 字体层次样式系统
+ * 优化的字体层次样式系统
+ * 标准化字号、行高、字重，提升视觉层次和可读性
  * 层级：组件标题 > 子标题 > 标签 > 数据
  */
+
+// ============ 字体基础规范 ============
+// 字号：24px, 16px, 14px, 12px, 11px
+// 行高：标题 1.2, 正文 1.5
+// 字重：700 Bold, 600 SemiBold, 500 Medium, 400 Regular
 
 // ============ 组件标题样式 ============
 // 用于面板顶部的主标题
 
 export const panelTitleStyle: CSSProperties = {
   fontSize: "20px",
-  fontWeight: "bold",
-  color: "#1a1a1a"
+  fontWeight: 700,
+  lineHeight: 1.2,
+  color: "#1a1a1a",
+  letterSpacing: "-0.01em"
 }
 
 export const panelTitleContainerStyle: CSSProperties = {
@@ -22,14 +30,16 @@ export const panelTitleContainerStyle: CSSProperties = {
 
 export const panelTitleNumberStyle: CSSProperties = {
   background: "rgb(41, 49, 55)",
-  color: "white",
+  color: "#ffffff",
   width: "24px",
   height: "24px",
   borderRadius: "50%",
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
-  fontSize: "14px"
+  fontSize: "14px",
+  fontWeight: 600,
+  lineHeight: 1
 }
 
 // ============ 子标题样式 ============
@@ -38,7 +48,9 @@ export const panelTitleNumberStyle: CSSProperties = {
 export const sectionTitleStyle: CSSProperties = {
   fontSize: "14px",
   fontWeight: 600,
-  color: "#333"
+  lineHeight: 1.2,
+  color: "#333333",
+  letterSpacing: "-0.005em"
 }
 
 export const sectionTitleContainerStyle: CSSProperties = {
@@ -53,7 +65,8 @@ export const sectionTitleBarStyle: CSSProperties = {
   height: "14px",
   backgroundColor: "rgb(41, 49, 55)",
   borderRadius: "2px",
-  display: "inline-block"
+  display: "inline-block",
+  flexShrink: 0
 }
 
 // ============ 标签样式 ============
@@ -61,8 +74,9 @@ export const sectionTitleBarStyle: CSSProperties = {
 
 export const labelStyle: CSSProperties = {
   fontSize: "12px",
-  fontWeight: 400,
-  color: "#666"
+  fontWeight: 500,
+  lineHeight: 1.5,
+  color: "#666666"
 }
 
 // ============ 数据/内容样式 ============
@@ -70,25 +84,32 @@ export const labelStyle: CSSProperties = {
 
 export const dataStyle: CSSProperties = {
   fontSize: "11px",
-  color: "#999"
+  fontWeight: 400,
+  lineHeight: 1.5,
+  color: "#999999"
 }
 
 export const dataInputStyle: CSSProperties = {
   fontSize: "11px",
-  color: "#666"
+  fontWeight: 400,
+  lineHeight: 1.5,
+  color: "#666666"
 }
 
 // ============ 辅助文字样式 ============
 // 用于提示信息、说明文字等
 
 export const hintStyle: CSSProperties = {
-  fontSize: "11px",
-  color: "#999",
-  fontWeight: 400
+  fontSize: "12px",
+  fontWeight: 400,
+  lineHeight: 1.5,
+  color: "#999999"
 }
 
 export const linkStyle: CSSProperties = {
   fontSize: "12px",
+  fontWeight: 500,
+  lineHeight: 1.5,
   color: "#2196f3",
   textDecoration: "underline",
   cursor: "pointer"
@@ -99,17 +120,33 @@ export const linkStyle: CSSProperties = {
 
 export const successTextStyle: CSSProperties = {
   fontSize: "12px",
+  fontWeight: 500,
+  lineHeight: 1.5,
   color: "#28a745"
 }
 
 export const errorTextStyle: CSSProperties = {
   fontSize: "12px",
+  fontWeight: 500,
+  lineHeight: 1.5,
   color: "#dc3545"
 }
 
 export const warningTextStyle: CSSProperties = {
   fontSize: "12px",
+  fontWeight: 500,
+  lineHeight: 1.5,
   color: "#ffc107"
+}
+
+// ============ 文件名显示样式 ============
+// 用于显示导入的文件名
+
+export const fileNameStyle: CSSProperties = {
+  fontSize: "12px",
+  fontWeight: 500,
+  lineHeight: 1.5,
+  color: "#666666"
 }
 
 // ============ 结果显示框样式 ============
@@ -120,6 +157,7 @@ export const resultBoxStyle: CSSProperties = {
   padding: "8px",
   fontSize: "12px",
   fontWeight: 600,
+  lineHeight: 1.5,
   backgroundColor: "#E9E9EC",
   borderRadius: "8px",
   display: "flex",
@@ -138,6 +176,8 @@ export const successBoxStyle: CSSProperties = {
   backgroundColor: "#f0fff4",
   borderRadius: "8px",
   fontSize: "12px",
+  fontWeight: 500,
+  lineHeight: 1.5,
   color: "#28a745"
 }
 
@@ -146,6 +186,8 @@ export const errorBoxStyle: CSSProperties = {
   backgroundColor: "#fff5f5",
   borderRadius: "8px",
   fontSize: "12px",
+  fontWeight: 500,
+  lineHeight: 1.5,
   color: "#dc3545"
 }
 

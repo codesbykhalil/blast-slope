@@ -20,7 +20,8 @@ import {
   sectionTitleContainerStyle,
   sectionTitleBarStyle,
   hintStyle,
-  resultBoxStyle
+  resultBoxStyle,
+  fileNameStyle
 } from "~/styles/typographyStyles"
 
 // API 基础路径 - 使用生产环境接口
@@ -395,14 +396,12 @@ export default function () {
                 })}
                 onClick={handleUploadClick}
               >
-                <div style={{
-                  ...hintStyle,
-                  color: isDragOver ? "#2855fc" : "#999",
-                  fontWeight: "500",
-                  lineHeight: "1.4"
-                }}>
-                  不想上传？可直接将文件拖拽至此处
-                </div>
+              <div style={{
+                ...hintStyle,
+                color: isDragOver ? "#2855fc" : "#999999"
+              }}>
+                不想上传？可直接将文件拖拽至此处
+              </div>
               </div>
 
               {/* 已上传图片预览卡片 */}
@@ -450,7 +449,7 @@ export default function () {
                   </div>
                   {/* 文件名显示在卡片下方 */}
                   <div style={{ marginTop: '8px', padding: '0 4px' }}>
-                    <div style={{ fontSize: 12, color: '#666', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'center' }} title={uploadedFileName}>{uploadedFileName}</div>
+                    <div style={{ ...fileNameStyle, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'center' }} title={uploadedFileName}>{uploadedFileName}</div>
                   </div>
                 </div>
               )}

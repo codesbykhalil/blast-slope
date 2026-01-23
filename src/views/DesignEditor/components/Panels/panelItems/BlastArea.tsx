@@ -46,7 +46,14 @@ import {
   typeDotHintStyle
 } from "~/styles/tableStyles"
 import {
-  containerSpacingStyle
+  containerSpacingStyle,
+  panelTitleStyle,
+  panelTitleContainerStyle,
+  panelTitleNumberStyle,
+  sectionTitleStyle,
+  sectionTitleContainerStyle,
+  sectionTitleBarStyle,
+  labelStyle
 } from "~/styles/typographyStyles"
 
 
@@ -768,29 +775,12 @@ export default function BlastArea() {
           }}
         >
           <Block $style={{
-            fontSize: "18px",
-            color: "#1a1a1a", 
+            ...panelTitleContainerStyle,
             paddingBottom: "7px",
-            marginBottom: "0px",
-            display: "flex",
-            alignItems: "center",
-            gap: "8px"
+            marginBottom: "0px"
           }}>
-            <span style={{
-              background: "rgb(41, 49, 55)",
-              color: "white",
-              width: "24px",
-              height: "24px",
-              borderRadius: "50%",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              fontSize: "14px",
-            }}>2</span>
-            <span style={{
-              fontSize: "20px",
-              fontWeight: "bold",
-            }}>爆区规划</span>
+            <span style={panelTitleNumberStyle}>2</span>
+            <span style={panelTitleStyle}>爆区规划</span>
           </Block>
           <Block onClick={() => setIsSidebarOpen(false)} $style={{ cursor: "pointer", display: "flex" }}>
             <AngleDoubleLeft size={18} />
@@ -804,25 +794,9 @@ export default function BlastArea() {
           
           {/* 框选爆区平面范围 */}
           <Block $style={containerSpacingStyle} marginTop="0">
-            <Block
-              $style={{
-                fontSize: "14px",
-                fontWeight: 600,
-                marginBottom: "8px",
-                color: "#333",
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px'
-              }}
-            >
-              <span style={{
-                width: "4px",
-                height: "14px",
-                backgroundColor: "rgb(41, 49, 55)",
-                borderRadius: "2px",
-                display: "inline-block"
-              }}></span>
-              框选爆区平面范围
+            <Block $style={sectionTitleContainerStyle}>
+              <span style={sectionTitleBarStyle}></span>
+              <span style={sectionTitleStyle}>框选爆区平面范围</span>
             </Block>
             
             {/* 导入坐标按钮 - 主按钮样式 */}
@@ -1024,25 +998,9 @@ export default function BlastArea() {
 
           {/* 智能识别坡顶坡脚线 */}
           <Block $style={containerSpacingStyle}>
-            <Block
-              $style={{
-                fontSize: "14px",
-                fontWeight: 600,
-                marginBottom: "8px",
-                color: "#333",
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px'
-              }}
-            >
-              <span style={{
-                width: "4px",
-                height: "14px",
-                backgroundColor: "rgb(41, 49, 55)",
-                borderRadius: "2px",
-                display: "inline-block"
-              }}></span>
-              智能识别坡顶坡脚线
+            <Block $style={sectionTitleContainerStyle}>
+              <span style={sectionTitleBarStyle}></span>
+              <span style={sectionTitleStyle}>智能识别坡顶坡脚线</span>
               <div 
                 style={typeDotHintStyle} 
                 onMouseEnter={(e) => handleTooltipShow('slopeLineHint', e)}
@@ -1371,25 +1329,9 @@ export default function BlastArea() {
               
             {/* 爆区参数 */}
             <Block $style={containerSpacingStyle}>
-              <Block
-                $style={{
-                  fontSize: "14px",
-                  fontWeight: 600,
-                  marginBottom: "8px",
-                  color: "#333",
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px'
-                }}
-              >
-                <span style={{
-                  width: "4px",
-                  height: "14px",
-                  backgroundColor: "rgb(41, 49, 55)",
-                  borderRadius: "2px",
-                  display: "inline-block"
-                }}></span>
-                爆区参数
+              <Block $style={sectionTitleContainerStyle}>
+                <span style={sectionTitleBarStyle}></span>
+                <span style={sectionTitleStyle}>爆区参数</span>
               </Block>
             </Block>
 
@@ -1398,7 +1340,7 @@ export default function BlastArea() {
               {/* 超深 */}
               <Block $style={{ marginBottom: "6px" }}>
                 <Block $style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
-                  <Block $style={{ fontSize: "12px", fontWeight: "400", color: "#666", minWidth: "80px" }}>
+                  <Block $style={{ ...labelStyle, minWidth: "80px" }}>
                     超深(m)
                 </Block>
                 <Input
@@ -1438,7 +1380,7 @@ export default function BlastArea() {
               {/* 开挖面倾角 */}
               <Block $style={{ marginBottom: "0px" }}>
                 <Block $style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
-                  <Block $style={{ fontSize: "12px", fontWeight: "400", color: "#666", minWidth: "80px" }}>
+                  <Block $style={{ ...labelStyle, minWidth: "80px" }}>
                     开挖面倾角(°)
                 </Block>
                 <Input

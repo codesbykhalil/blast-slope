@@ -156,7 +156,7 @@ export default function AutoHole() {
           alignItems: "center",
           fontWeight: 500,
           justifyContent: "space-between",
-          padding: "1.4rem 1.5rem",
+          padding: "1.4rem 1.5rem 0.6rem",
         }}
       >
         <Block $style={{

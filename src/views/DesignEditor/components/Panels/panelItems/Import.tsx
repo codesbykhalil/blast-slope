@@ -13,7 +13,8 @@ import {
   panelTitleStyle,
   panelTitleContainerStyle,
   panelTitleNumberStyle,
-  hintStyle
+  hintStyle,
+  fileNameStyle
 } from "~/styles/typographyStyles"
 import {
   primaryButtonStyle,
@@ -257,9 +258,7 @@ export default function Import() {
             >
               <div style={{
                 ...hintStyle,
-                color: isDragOver ? "#2855fc" : "#999",
-                fontWeight: "500",
-                lineHeight: "1.4"
+                color: isDragOver ? "#2855fc" : "#999999"
               }}>
                 不想上传？可直接将文件拖拽至此处
               </div>
@@ -319,7 +318,7 @@ export default function Import() {
                 </div>
                 {/* 文件名显示在卡片下方 */}
                 <div style={{ marginTop: '8px', padding: '0 4px' }}>
-                  <div style={{ fontSize: 12, color: '#666', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'center' }} title={plyFileName}>{plyFileName}</div>
+                  <div style={{ ...fileNameStyle, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'center' }} title={plyFileName}>{plyFileName}</div>
                 </div>
               </div>
             )}
