@@ -35,12 +35,18 @@ interface SelectOption {
 // 下拉菜单通用样式
 const selectOverrides = {
   ControlContainer: {
-    style: {
+    style: ({ $isFocused, $disabled }: any) => ({
       backgroundColor: "#f8f8fb",
       borderRadius: "8px",
       minHeight: "auto",
       padding: "0",
-    },
+      ":hover": ($isFocused || $disabled) ? {} : {
+        borderLeftColor: "#000000",
+        borderRightColor: "#000000",
+        borderTopColor: "#000000",
+        borderBottomColor: "#000000"
+      }
+    })
   },
   ValueContainer: {
     style: {
@@ -57,20 +63,33 @@ const selectOverrides = {
       fontSize: "12px",
     },
   },
+  SelectArrow: {
+    component: ({ $isOpen }: any) => (
+      <svg
+        width="20"
+        height="20"
+        viewBox="0 0 20 20"
+        fill="currentColor"
+        style={{
+          transform: $isOpen ? "rotate(180deg)" : "rotate(0deg)",
+          transition: "transform 0.2s ease"
+        }}
+      >
+        <path d="M5 7l5 5 5-5H5z" />
+      </svg>
+    )
+  },
   DropdownListItem: {
     style: {
       fontSize: "12px",
       ':hover': {
-        backgroundColor: '#1976d2'
+        backgroundColor: '#f5f5f5'
       }
     }
   },
   OptionContent: {
     style: {
-      fontSize: "12px",
-      ':hover': {
-        color: '#ffffff'
-      }
+      fontSize: "12px"
     }
   }
 }

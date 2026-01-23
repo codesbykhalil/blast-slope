@@ -1,19 +1,31 @@
 import React, { useState, useEffect } from "react";
 import { Block } from "baseui/block";
 import { useStyletron } from "baseui";
-import Table from "@mui/material/Table";
-import TableBody from "@mui/material/TableBody";
-import TableCell from "@mui/material/TableCell";
-import TableContainer from "@mui/material/TableContainer";
-import TableHead from "@mui/material/TableHead";
-import TableRow from "@mui/material/TableRow";
-import Paper from "@mui/material/Paper";
 import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft";
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen";
 import Scrollable from "~/components/Scrollable";
 import { costApi, type BlastCostCalculationRequest } from "~/api/cost";
 import { updateProjectData } from "~/utils/projectDataManager";
-import "~/styles/easyButton.css";
+import {
+  panelTitleStyle,
+  panelTitleContainerStyle,
+  panelTitleNumberStyle,
+  sectionTitleStyle,
+  sectionTitleContainerStyle,
+  sectionTitleBarStyle,
+  containerSpacingStyle,
+} from "~/styles/typographyStyles";
+import {
+  primaryButtonStyle,
+  primaryButtonTextStyle,
+} from "~/styles/buttonStyles";
+import {
+  tableContainerStyle,
+  tableStyle,
+  tableHeaderStyle,
+  tableCellStyle,
+  tableInputStyle,
+} from "~/styles/tableStyles";
 
 // 成本计算表初始数据
 const initialData: CostTableRow[] = [
@@ -38,6 +50,7 @@ interface CostTableRow {
 
 // 成本计算表组件
 const CostTable: React.FC = () => {
+  const [css] = useStyletron();
   // 优先从 sessionStorage 读取数据，没有则用 initialData
   const [data, setData] = useState<CostTableRow[]>(() => {
     const storage = sessionStorage.getItem('costTableData');
@@ -359,213 +372,75 @@ const CostTable: React.FC = () => {
 
   return (
     <>
-      <div style={{ width: "100%", maxWidth: "900px", margin: "0 auto" }}>
-        <TableContainer
-          component={Paper}
-          style={{
-            borderRadius: "8px",
-            boxShadow: "0 2px 10px rgba(0, 0, 0, 0.08)",
-            overflow: "hidden"
-          }}
-        >
-          <Table
-            sx={{
-              minWidth: "auto",
-              tableLayout: "fixed",
-              width: "100%",
-              borderCollapse: "collapse"
-            }}
-            size="small"
-            aria-label="成本计算表"
-          >
-            <TableHead style={{ backgroundColor: "#f5f5f5" }}>
-              <TableRow>
-                {["项目", "计量单位", "单价(元)", "工作量或消耗量", "合价"].map((header, idx) => (
-                  <TableCell
-                    key={header}
-                    align="center"
-                    sx={{
-                      padding: "10px 6px",
-                      fontSize: "13px",
-                      fontWeight: 600,
-                      color: "#111827",
-                      borderRight: idx === 4 ? "none" : "1px solid #e0e0e0",
-                      borderBottom: "1px solid #e0e0e0",
-                      width: idx === 0 ? "22%" : idx === 1 ? "18%" : "20%"
-                    }}
-                  >
-                    {header}
-                  </TableCell>
-                ))}
-              </TableRow>
-            </TableHead>
-            <TableBody>
+      <div style={containerSpacingStyle}>
+        <div style={tableContainerStyle}>
+          <table style={tableStyle}>
+            <thead>
+              <tr>
+                <th style={{...tableHeaderStyle, width: "22%"}}>项目</th>
+                <th style={{...tableHeaderStyle, width: "18%"}}>计量单位</th>
+                <th style={{...tableHeaderStyle, width: "20%"}}>单价(元)</th>
+                <th style={{...tableHeaderStyle, width: "20%"}}>工作量或消耗量</th>
+                <th style={{...tableHeaderStyle, width: "20%"}}>合价</th>
+              </tr>
+            </thead>
+            <tbody>
               {data.map((row: CostTableRow, index: number) => (
-                <TableRow key={index}>
-                  <TableCell
-                    align="center"
-                    sx={{
-                      padding: "10px 8px",
-                      fontSize: "13px",
-                      fontWeight: 500,
-                      color: "#2c3e50",
-                      borderRight: "1px solid #e0e0e0",
-                      borderBottom: "1px solid #e0e0e0",
-                      backgroundColor: "#fff"
-                    }}
-                  >
-                    {row.item}
-                  </TableCell>
-                  <TableCell
-                    align="center"
-                    sx={{
-                      padding: "10px 6px",
-                      fontSize: "13px",
-                      borderRight: "1px solid #e0e0e0",
-                      borderBottom: "1px solid #e0e0e0",
-                      backgroundColor: "#fff"
-                    }}
-                  >
-                    {row.unit}
-                  </TableCell>
-                  <TableCell
-                    align="center"
-                    sx={{
-                      padding: 0,
-                      fontSize: "13px",
-                      borderRight: "1px solid #e0e0e0",
-                      borderBottom: "1px solid #e0e0e0",
-                      backgroundColor: "#fff"
-                    }}
-                  >
+                <tr key={index}>
+                  <td style={tableCellStyle}>{row.item}</td>
+                  <td style={tableCellStyle}>{row.unit}</td>
+                  <td style={tableCellStyle}>
                     <input
                       type="number"
                       value={row.price}
                       onChange={(e) => handleChange(index, "price", e.target.value)}
-                      style={{
-                        width: "100%",
-                        border: "none",
-                        textAlign: "center",
-                        fontSize: "13px",
-                        padding: "10px 0",
-                        outline: "none",
-                        backgroundColor: "transparent",
-                        color: "#111827"
-                      }}
+                      style={tableInputStyle}
                     />
-                  </TableCell>
-                  <TableCell
-                    align="center"
-                    sx={{
-                      padding: 0,
-                      fontSize: "13px",
-                      borderRight: "1px solid #e0e0e0",
-                      borderBottom: "1px solid #e0e0e0",
-                      backgroundColor: "#fff"
-                    }}
-                  >
+                  </td>
+                  <td style={tableCellStyle}>
                     <input
                       type="number"
                       value={row.quantity}
                       onChange={(e) => handleChange(index, "quantity", e.target.value)}
-                      style={{
-                        width: "100%",
-                        border: "none",
-                        textAlign: "center",
-                        fontSize: "13px",
-                        padding: "10px 0",
-                        outline: "none",
-                        backgroundColor: "transparent",
-                        color: "#111827"
-                      }}
+                      style={tableInputStyle}
                     />
-                  </TableCell>
-                  <TableCell
-                    align="center"
-                    sx={{
-                      padding: "10px 6px",
-                      fontSize: "13px",
-                      fontWeight: 600,
-                      color: "#111",
-                      borderBottom: "1px solid #e0e0e0",
-                      backgroundColor: "#fff"
-                    }}
-                  >
+                  </td>
+                  <td style={{...tableCellStyle, fontWeight: 600}}>
                     {row.total.toFixed(2)}
-                  </TableCell>
-                </TableRow>
+                  </td>
+                </tr>
               ))}
-              <TableRow sx={{ backgroundColor: "#f8f9fa" }}>
-                <TableCell
-                  colSpan={4}
-                  align="right"
-                  sx={{
-                    padding: "14px 15px",
-                    fontSize: "15px",
-                    fontWeight: 600,
-                    color: "#2c3e50",
-                    borderRight: "1px solid #e0e0e0",
-                    borderBottom: "1px solid #e0e0e0"
-                  }}
-                >
-                  成本合计：
-                </TableCell>
-                <TableCell
-                  align="center"
-                  sx={{
-                    padding: "14px 15px",
-                    fontSize: "15px",
-                    fontWeight: 700,
-                    color: "#111",
-                    borderBottom: "1px solid #e0e0e0"
-                  }}
-                >
+              <tr style={{ backgroundColor: "#f8f9fa" }}>
+                <td colSpan={4} style={{...tableCellStyle, textAlign: "right", fontWeight: 600, padding: "12px 15px"}}>
+                  成本合计
+                </td>
+                <td style={{...tableCellStyle, fontWeight: 700, padding: "12px 15px"}}>
                   {totalCost.toFixed(2)}
-                </TableCell>
-              </TableRow>
-              <TableRow sx={{ backgroundColor: "#f8f9fa" }}>
-                <TableCell
-                  colSpan={4}
-                  align="right"
-                  sx={{
-                    padding: "14px 15px",
-                    fontSize: "15px",
-                    fontWeight: 600,
-                    color: "#2c3e50",
-                    borderRight: "1px solid #e0e0e0"
-                  }}
-                >
-                  综合单价：
-                </TableCell>
-                <TableCell
-                  align="center"
-                  sx={{
-                    padding: "14px 15px",
-                    fontSize: "15px",
-                    fontWeight: 700,
-                    color: "#111"
-                  }}
-                >
+                </td>
+              </tr>
+              <tr style={{ backgroundColor: "#f8f9fa" }}>
+                <td colSpan={4} style={{...tableCellStyle, textAlign: "right", fontWeight: 600, padding: "12px 15px", borderBottom: "none"}}>
+                  综合单价
+                </td>
+                <td style={{...tableCellStyle, fontWeight: 700, padding: "12px 15px", borderBottom: "none"}}>
                   {avgPrice}
-                </TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
-        </TableContainer>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
       
       {/* 错误信息显示 */}
       {error && (
         <div style={{
-          width: "100%",
-          maxWidth: "900px",
-          margin: "16px auto 0 auto",
-          padding: "12px 16px",
-          backgroundColor: "#fee",
-          border: "1px solid #fcc",
+          marginTop: "12px",
+          padding: "10px 12px",
+          backgroundColor: "#FEE2E2",
+          border: "1px solid #FCA5A5",
           borderRadius: "6px",
-          color: "#c33",
-          fontSize: "14px",
+          color: "#991B1B",
+          fontSize: "12px",
           textAlign: "center"
         }}>
           {error}
@@ -575,136 +450,63 @@ const CostTable: React.FC = () => {
       {/* 加载状态显示 */}
       {loading && (
         <div style={{
-          width: "100%",
-          maxWidth: "900px",
-          margin: "16px auto 0 auto",
-          padding: "12px 16px",
-          backgroundColor: "#e8f4fd",
-          border: "1px solid #bee5eb",
+          marginTop: "12px",
+          padding: "10px 12px",
+          backgroundColor: "#DBEAFE",
+          border: "1px solid #93C5FD",
           borderRadius: "6px",
-          color: "#0c5460",
-          fontSize: "14px",
+          color: "#1E40AF",
+          fontSize: "12px",
           textAlign: "center"
         }}>
           正在计算成本，请稍候...
         </div>
       )}
-      <div style={{ margin: '30px 0', display: 'flex', justifyContent: 'center' }}>
-        <button
-          className={`btn btn-primary btn-3d btn-full-width${loading ? " btn-loading" : ""}`}
-          style={{
-            letterSpacing: '0.2em',
-            fontWeight: 900,
-            textTransform: 'uppercase',
-          }}
-          onClick={calculateCostFromServer}
-          disabled={loading}
+      
+      {/* 计算成本按钮 */}
+      <div style={{ marginTop: "16px" }}>
+        <div
+          className={css({
+            ...primaryButtonStyle,
+            opacity: loading ? 0.6 : 1,
+            cursor: loading ? "not-allowed" : "pointer"
+          })}
+          onClick={loading ? undefined : calculateCostFromServer}
         >
-          {loading ? '计算中...' : '计算成本'}
-        </button>
-        <button
-          className="btn btn-outline btn-outline-danger"
-          style={{
-            flex: "1 1 200px",
-            minWidth: "180px",
-            fontSize: "16px",
-            fontWeight: 600,
-            letterSpacing: "0.05em",
-            display: "none"
-          }}
-          onClick={() => {
-            const cleared = data.map((row: CostTableRow, idx: number) => {
-              if (typeof initialData[idx].price === 'number') {
-                return {
-                  ...row,
-                  price: initialData[idx].price as number,
-                  quantity: '0',
-                  total: 0
-                };
-              } else {
-                return {
-                  ...row,
-                  price: '0',
-                  quantity: '0',
-                  total: 0
-                };
-              }
-            });
-            setData(cleared);
-            // 新增：同步到 sessionStorage
-            sessionStorage.setItem('costTableData', JSON.stringify(cleared));
-          }}
-        >
-          清空表格
-        </button>
+          <div style={primaryButtonTextStyle}>
+            {loading ? "计算中..." : "计算成本"}
+          </div>
+        </div>
       </div>
     </>
   );
 };
 
-// 主组件保持不变
+// 主组件
 export default function () {
   const setIsSidebarOpen = useSetIsSidebarOpen();
   const [css] = useStyletron();
 
   return (
-    <Block
-      $style={{
-        flex: 1,
-        display: "flex",
-        flexDirection: "column",
-      }}
-    >
+    <Block $style={{ flex: 1, display: "flex", flexDirection: "column" }}>
       <Block
         $style={{
           display: "flex",
           alignItems: "center",
           fontWeight: 500,
           justifyContent: "space-between",
-          padding: "1.4rem 1.5rem",
+          padding: "1.4rem 1.5rem 0.6rem",
         }}
       >
-        <Block
-          $style={{
-            fontSize: "18px",
-            color: "#1a1a1a",
-            // borderBottom: "2px solid rgb(41, 49, 55)", // 移除横线，风格统一
-            paddingBottom: "7px",
-            marginBottom: "0px",
-            display: "flex",
-            alignItems: "center",
-            gap: "8px",
-          }}
-        >
-          <span
-            style={{
-              background: "rgb(41, 49, 55)",
-              color: "white",
-              width: "24px",
-              height: "24px",
-              borderRadius: "50%",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              fontSize: "14px",
-            }}
-          >
-            14
-          </span>
-          <span
-            style={{
-              fontSize: "20px",
-              fontWeight: "bold",
-            }}
-          >
-            爆破成本计算
-          </span>
+        <Block $style={{
+          ...panelTitleContainerStyle,
+          paddingBottom: "7px",
+          marginBottom: "0px"
+        }}>
+          <span style={panelTitleNumberStyle}>14</span>
+          <span style={panelTitleStyle}>爆破成本计算</span>
         </Block>
-
-        <Block
-          onClick={() => setIsSidebarOpen(false)}
-          $style={{ cursor: "pointer", display: "flex" }}
-        >
+        <Block onClick={() => setIsSidebarOpen(false)} $style={{ cursor: "pointer", display: "flex" }}>
           <AngleDoubleLeft size={18} />
         </Block>
       </Block>

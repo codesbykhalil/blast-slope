@@ -260,6 +260,16 @@ export default function SafetyCheck() {
                         height: "32px",
                         fontSize: "11px"
                       }
+                    },
+                    Root: {
+                      style: ({ $isFocused }: any) => ({
+                        ":hover": $isFocused ? {} : {
+                          borderLeftColor: "#000000",
+                          borderRightColor: "#000000",
+                          borderTopColor: "#000000",
+                          borderBottomColor: "#000000"
+                        }
+                      })
                     }
                   }}
                 />
@@ -300,6 +310,16 @@ export default function SafetyCheck() {
                         height: "32px",
                         fontSize: "11px"
                       }
+                    },
+                    Root: {
+                      style: ({ $isFocused }: any) => ({
+                        ":hover": $isFocused ? {} : {
+                          borderLeftColor: "#000000",
+                          borderRightColor: "#000000",
+                          borderTopColor: "#000000",
+                          borderBottomColor: "#000000"
+                        }
+                      })
                     }
                   }}
                 />
@@ -340,6 +360,16 @@ export default function SafetyCheck() {
                         height: "32px",
                         fontSize: "11px"
                       }
+                    },
+                    Root: {
+                      style: ({ $isFocused }: any) => ({
+                        ":hover": $isFocused ? {} : {
+                          borderLeftColor: "#000000",
+                          borderRightColor: "#000000",
+                          borderTopColor: "#000000",
+                          borderBottomColor: "#000000"
+                        }
+                      })
                     }
                   }}
                 />
