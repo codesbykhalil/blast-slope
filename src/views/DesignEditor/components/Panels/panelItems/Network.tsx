@@ -33,8 +33,47 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls";
 import { renderOutline, calculateArcParams } from "../../Canvas/CanvasOutline";
 
+import {
+  containerSpacingStyle,
+  panelTitleStyle,
+  panelTitleContainerStyle,
+  panelTitleNumberStyle,
+  sectionTitleStyle,
+  sectionTitleContainerStyle,
+  sectionTitleBarStyle,
+  labelStyle
+} from "~/styles/typographyStyles"
+
 // 导入按钮样式
 import "~/styles/easyButton.css";
+
+// 导入公共样式
+import {
+  primaryButtonStyle,
+  primaryButtonTextStyle,
+  secondaryButtonStyle,
+  secondaryButtonTextStyle,
+  auxiliaryButtonStyle,
+  auxiliaryButtonTextStyle,
+  auxiliaryDisabledStyle,
+  primaryDisabledStyle,
+  disabledTextStyle,
+  secondaryDisabledStyle,
+  buttonTextOverflowStyle
+} from "~/styles/buttonStyles";
+import {
+  tableContainerStyle,
+  tableStyle,
+  tableHeaderStyle,
+  tableCellStyle,
+  tableInputStyle
+} from "~/styles/tableStyles";
+import {
+  paramInputContainerStyle,
+  paramLabelStyle,
+  paramInputStyle,
+  paramInputOverrides
+} from "~/styles/paramInputStyles";
 
 // echarts库
 import * as echarts from 'echarts/core';
@@ -3455,13 +3494,8 @@ export default function () {
     handleZoomReset()
   }
 
-  // 🔧 修复：base64字符串不需要清理，移除URL.revokeObjectURL调用
-  // base64字符串是持久化的，不会过期，不需要像blob URL那样手动清理
-
-  // 🔧 修复：组件卸载时清理图表实例，防止内存泄漏
   React.useEffect(() => {
     return () => {
-      // 使用 ref 清理图表实例，避免闭包问题
       if (chartInstanceRef.current) {
         chartInstanceRef.current.dispose()
         chartInstanceRef.current = null
@@ -3471,175 +3505,124 @@ export default function () {
         orderChartInstanceRef.current = null
       }
     }
-  }, []) // 🔧 修复：不需要依赖，ref 始终是最新的
+  }, [])
 
   return (
-    <Block $style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-      {/* 侧边栏标题 */}
-      <Block $style={{
-          display: "flex",
-          alignItems: "center",
-          fontWeight: 500,
-          justifyContent: "space-between",
-          padding: "1.4rem 1.5rem",
-        }}>
+    <Block $style={{ flex: 1, display: "flex", flexDirection: "column" }}>
+      {/* 顶部标题区域 */}
+      <Block>
         <Block
           $style={{
-            fontSize: "18px",
-            color: "#1a1a1a",
-            // borderBottom: "2px solid rgb(41, 49, 55)", // 移除横线，风格统一
-            paddingBottom: "7px",
-            marginBottom: "0px",
             display: "flex",
             alignItems: "center",
-            gap: "8px"
+            fontWeight: 500,
+            justifyContent: "space-between",
+            padding: "1.4rem 1.5rem 0.6rem",
           }}
         >
-          <span style={{
-                background: "rgb(41, 49, 55)",
-                color: "white",
-                width: "24px",
-                height: "24px",
-                borderRadius: "50%",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontSize: "14px",
-          }}>11</span>
-          <span style={{
-                fontSize: "20px",
-                fontWeight: "bold",
-          }}>装药量与起爆网络设计</span>
+          <Block $style={{
+            ...panelTitleContainerStyle,
+            paddingBottom: "7px",
+            marginBottom: "0px"
+          }}>
+            <span style={panelTitleNumberStyle}>10</span>
+            <span style={panelTitleStyle}>装药量与起爆网络</span>
+          </Block>
+          <Block onClick={() => setIsSidebarOpen(false)} $style={{ cursor: "pointer", display: "flex" }}>
+            <AngleDoubleLeft size={18} />
+          </Block>
         </Block>
-        <Block onClick={() => setIsSidebarOpen(false)} $style={{ cursor: "pointer", display: "flex" }}>
-          <AngleDoubleLeft size={18} />
-        </Block>      
       </Block>
       {/* 内容滚动区 */}
       <Scrollable>
         <Block padding={"0 1.5rem 0"}>
           {/* 单响输入框 */}
-          <Block marginBottom="1rem">
-            <Block
-              $style={{
-                fontSize: '16px',
-                fontWeight: 'bold',
-                marginBottom: '8px',
-                color: '#000000',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px'
-              }}
-            >
-              <span style={{
-                width: '6px',
-                height: '16px',
-                backgroundColor: 'rgb(41, 49, 55)',
-                borderRadius: '3px',
-                display: 'inline-block'
-              }}></span>
-              最大单响药量:
+          <Block $style={containerSpacingStyle} marginTop="0">
+            <Block $style={sectionTitleContainerStyle}>
+              <span style={sectionTitleBarStyle}></span>
+              <span style={sectionTitleStyle}>最大单响药量</span>
             </Block>
             <Input
+              type="text"
               value={dosage?.toString() || ''}
               onChange={handleDosageChange}
               placeholder="请输入 (单位:kg)"
-              type="text"
               overrides={{
-                Root: {
-                  style: {
-                    borderRadius: '999px',
-                    border: 'none',
-                    backgroundColor: '#E9E9EC',
-                    width: '100%'
-                  }
-                },
                 Input: {
                   style: {
-                    backgroundColor: '#E9E9EC',
-                    borderRadius: '999px',
-                    border: 'none',
-                    textAlign: 'center',
-                    color: '#000000',
-                    fontSize: '15px',
-                    height: '44px',
-                    '::placeholder': {
-                      color: '#666666'
-                    }
+                    backgroundColor: "#ffffff",
+                    borderRadius: "4px",
+                    width: "100%",
+                    height: "32px",
+                    fontSize: "11px"
                   }
+                },
+                Root: {
+                  style: ({ $isFocused }: any) => ({
+                    width: "100%",
+                    ":hover": $isFocused ? {} : {
+                      borderLeftColor: "#000000",
+                      borderRightColor: "#000000",
+                      borderTopColor: "#000000",
+                      borderBottomColor: "#000000"
+                    }
+                  })
                 }
               }}
             />
           </Block>
           {/* 起爆顺序图按钮上方标题 */}
-          <Block
-            $style={{
-              fontSize: '16px',
-              fontWeight: 'bold',
-              marginBottom: '8px',
-              color: '#000000',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px'
-            }}
-          >
-            <span style={{
-              width: '6px',
-              height: '16px',
-              backgroundColor: 'rgb(41, 49, 55)',
-              borderRadius: '3px',
-              display: 'inline-block'
-            }}></span>
-            起爆顺序图
-          </Block>
-          {/* 起爆网络计算按钮和起爆顺序图按钮 - 并排显示 */}
-          <Block marginBottom="1rem">
-            <div style={{ 
-              display: 'flex', 
-              gap: '10px', 
-              width: '100%' 
-            }}>
-              {/* 计算起爆网络设计按钮 */}
-              <button
-                onClick={calculateNetworkDesign}
-                disabled={calculationStatus === NetworkCalculationStatus.CALCULATING}
-                className={`btn btn-primary${calculationStatus === NetworkCalculationStatus.CALCULATING ? ' btn-loading' : ''}`}
-                style={{
-                  flex: 1,
-                  fontSize: '14px',
-                  fontWeight: 900,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.15em',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  minWidth: 0,
-                }}
-              >
-                {calculationStatus === NetworkCalculationStatus.CALCULATING 
-                  ? '计算中...' 
-                  : '计算起爆网络设计'
-                }
-              </button>
-              {/* 显示/关闭起爆顺序图按钮 */}
-              <button
-                onClick={handleOrderChartToggle}
-                disabled={networkData.length === 0}
-                className="btn btn-outline btn-outline-primary"
-                style={{
-                  flex: 1,
-                  fontSize: '14px',
-                  fontWeight: 900,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.15em',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  minWidth: 0,
-                }}
-              >
-                {showOrderChart ? '关闭起爆顺序图' : '显示起爆顺序图'}
-              </button>
+          <Block $style={containerSpacingStyle}>
+            <Block $style={sectionTitleContainerStyle}>
+              <span style={sectionTitleBarStyle}></span>
+              <span style={sectionTitleStyle}>起爆顺序图</span>
+            </Block>
+            {/* 起爆网络计算按钮和起爆顺序图按钮 - 双排显示 */}
+            <div style={{ marginBottom: "8px" }}>
+              <div style={{ 
+                display: 'flex', 
+                flexDirection: 'column',
+                gap: '10px', 
+                width: '100%' 
+              }}>
+                {/* 计算起爆网络设计按钮 - 主按钮样式 */}
+                <div
+                  onClick={calculationStatus === NetworkCalculationStatus.CALCULATING ? undefined : calculateNetworkDesign}
+                  className={css({
+                    ...(calculationStatus === NetworkCalculationStatus.CALCULATING 
+                      ? primaryDisabledStyle 
+                      : primaryButtonStyle),
+                    ...buttonTextOverflowStyle,
+                  })}
+                  style={{ cursor: calculationStatus === NetworkCalculationStatus.CALCULATING ? 'not-allowed' : 'pointer' }}
+                >
+                  <div style={calculationStatus === NetworkCalculationStatus.CALCULATING 
+                    ? disabledTextStyle 
+                    : primaryButtonTextStyle}>
+                    {calculationStatus === NetworkCalculationStatus.CALCULATING 
+                      ? '计算中...' 
+                      : '点击计算起爆网络'
+                    }
+                  </div>
+                </div>
+                {/* 显示/关闭起爆顺序图按钮 - 次按钮样式 */}
+                <div
+                  onClick={networkData.length === 0 ? undefined : handleOrderChartToggle}
+                  className={css({
+                    ...(networkData.length === 0 
+                      ? secondaryDisabledStyle 
+                      : secondaryButtonStyle),
+                    ...buttonTextOverflowStyle,
+                  })}
+                  style={{ cursor: networkData.length === 0 ? 'not-allowed' : 'pointer' }}
+                >
+                  <div style={networkData.length === 0 
+                    ? disabledTextStyle 
+                    : secondaryButtonTextStyle}>
+                    {showOrderChart ? '关闭起爆顺序图' : '显示起爆顺序图'}
+                  </div>
+                </div>
+              </div>
             </div>
           </Block>
           
@@ -3682,199 +3665,126 @@ export default function () {
             </Block>
           )}
           {/* 炮孔参数表常驻显示 */}
-          <Block marginBottom="2rem">
-            <Block
-              $style={{
-                fontSize: '16px',
-                fontWeight: 'bold',
-                marginBottom: '8px',
-                color: '#000000',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px'
-              }}
-            >
-              <span style={{
-                width: '6px',
-                height: '16px',
-                backgroundColor: 'rgb(41, 49, 55)',
-                borderRadius: '3px',
-                display: 'inline-block'
-              }}></span>
-              起爆顺序参数表
+          <Block $style={containerSpacingStyle}>
+            <Block $style={sectionTitleContainerStyle}>
+              <span style={sectionTitleBarStyle}></span>
+              <span style={sectionTitleStyle}>起爆顺序参数表</span>
             </Block>
-            {/* 表格组件 */}
-            <TableContainer component={Paper} style={{ marginBottom: '20px' }}>
-              <Table sx={{ minWidth: 'auto', tableLayout: 'fixed', width: '100%', borderCollapse: 'collapse' }} size="small" aria-label="炮孔参数表">
-                <TableHead style={{ backgroundColor: '#f5f5f5' }}>
-                  <TableRow>
-                    <TableCell align="center" sx={{ padding: '6px 2px', fontSize: '13px', width: '40px', borderRight: '1px solid #e0e0e0' }}>序号</TableCell>
-                    <TableCell align="center" sx={{ padding: '6px 2px', fontSize: '13px', width: '60px', borderRight: '1px solid #e0e0e0' }}>类型</TableCell>
-                    <TableCell align="center" sx={{ padding: '6px 2px', fontSize: '13px', width: '40px', borderRight: '1px solid #e0e0e0' }}>孔数</TableCell>
-                    <TableCell align="center" sx={{ padding: '6px 2px', fontSize: '13px', width: '50px', borderRight: '1px solid #e0e0e0' }}>孔深(m)</TableCell>
-                    <TableCell align="center" sx={{ padding: '6px 2px', fontSize: '13px', width: '50px', borderRight: '1px solid #e0e0e0' }}>装药量(kg)</TableCell>
-                    <TableCell align="center" sx={{ padding: '6px 2px', fontSize: '13px', width: '60px', borderRight: '1px solid #e0e0e0' }}>药卷个数</TableCell>
-                    <TableCell align="center" sx={{ padding: '6px 2px', fontSize: '13px', width: '60px', borderRight: '1px solid #e0e0e0' }}>起爆时间(ms)</TableCell>
-                    <TableCell align="center" sx={{ padding: '6px 2px', fontSize: '13px', width: '60px' }}>起爆顺序</TableCell>
-                  </TableRow>
-                  
-                </TableHead>
-                <TableBody>
+            {/* 表格组件 - 使用公共表格样式 */}
+            <div style={{ ...tableContainerStyle, marginBottom: 8 }}>
+              <table style={tableStyle}>
+                <thead>
+                  <tr>
+                    <th style={{ ...tableHeaderStyle, width: '45px', lineHeight: '1.2' }}>序号</th>
+                    <th style={{ ...tableHeaderStyle, width: '55px', lineHeight: '1.2' }}>类型</th>
+                    <th style={{ ...tableHeaderStyle, width: '45px', lineHeight: '1.2' }}>孔数</th>
+                    <th style={{ ...tableHeaderStyle, width: '55px', lineHeight: '1.2' }}>孔深<br/>(m)</th>
+                    <th style={{ ...tableHeaderStyle, width: '55px', lineHeight: '1.2' }}>装药量<br/>(kg)</th>
+                    <th style={{ ...tableHeaderStyle, width: '55px', lineHeight: '1.2' }}>药卷<br/>个数</th>
+                    <th style={{ ...tableHeaderStyle, width: '60px', lineHeight: '1.2' }}>起爆<br/>时间</th>
+                    <th style={{ ...tableHeaderStyle, width: '55px', lineHeight: '1.2' }}>起爆<br/>顺序</th>
+                  </tr>
+                </thead>
+                <tbody>
                   {editableRows.length === 0 ? (
-                    <TableRow>
-                      <TableCell 
+                    <tr>
+                      <td 
                         colSpan={8} 
-                        align="center" 
-                        sx={{ 
+                        style={{ 
+                          ...tableCellStyle,
                           padding: '40px 20px', 
-                          fontSize: '14px', 
+                          fontSize: '12px', 
                           color: '#999',
                           fontStyle: 'italic'
                         }}
                       >
-                        请进行"起爆网络计算"
-                      </TableCell>
-                    </TableRow>
+                        请先点击计算起爆网络
+                      </td>
+                    </tr>
                   ) : (
                     editableRows.map((row, index) => (
-                      <TableRow
-                        key={row.serialNumber}
-                      >
-                        <TableCell align="center" sx={{ padding: '6px 2px', fontSize: '13px', borderRight: '1px solid #e0e0e0' }}>{row.serialNumber}</TableCell>
-                        <TableCell align="center" sx={{ padding: '6px 2px', fontSize: '13px', borderRight: '1px solid #e0e0e0' }}>{row.category}</TableCell>
-                        <TableCell align="center" sx={{ padding: '6px 2px', fontSize: '13px', borderRight: '1px solid #e0e0e0' }}>{row.count}</TableCell>
-                        <TableCell align="center" sx={{ padding: '6px 2px', fontSize: '13px', borderRight: '1px solid #e0e0e0' }}>
+                      <tr key={row.serialNumber}>
+                        <td style={tableCellStyle}>{row.serialNumber}</td>
+                        <td style={tableCellStyle}>{row.category}</td>
+                        <td style={tableCellStyle}>{row.count}</td>
+                        <td style={tableCellStyle}>
                           <input
                             type="number"
                             step="0.01"
                             value={row.holeLength ?? ''}
                             onChange={(e) => handleEditableRowChange(index, 'holeLength', e.target.value)}
-                            style={{
-                              width: '100%',
-                              border: 'none',
-                              textAlign: 'center',
-                              fontSize: '13px',
-                              padding: '2px',
-                              outline: 'none',
-                              backgroundColor: 'transparent'
-                            }}
+                            style={tableInputStyle}
                           />
-                        </TableCell>
-                        <TableCell align="center" sx={{ padding: '6px 2px', fontSize: '13px', borderRight: '1px solid #e0e0e0' }}>
+                        </td>
+                        <td style={tableCellStyle}>
                           <input
                             type="number"
                             step="0.01"
                             value={row.dosage ?? ''}
                             onChange={(e) => handleEditableRowChange(index, 'dosage', e.target.value)}
-                            style={{
-                              width: '100%',
-                              border: 'none',
-                              textAlign: 'center',
-                              fontSize: '13px',
-                              padding: '2px',
-                              outline: 'none',
-                              backgroundColor: 'transparent'
-                            }}
+                            style={tableInputStyle}
                           />
-                        </TableCell>
-                        <TableCell align="center" sx={{ padding: '6px 2px', fontSize: '13px', borderRight: '1px solid #e0e0e0' }}>
+                        </td>
+                        <td style={tableCellStyle}>
                           <input
                             type="number"
                             step="1"
                             value={row.cartridgeCount ?? ''}
                             onChange={(e) => handleEditableRowChange(index, 'cartridgeCount', e.target.value)}
-                            style={{
-                              width: '100%',
-                              border: 'none',
-                              textAlign: 'center',
-                              fontSize: '13px',
-                              padding: '2px',
-                              outline: 'none',
-                              backgroundColor: 'transparent'
-                            }}
+                            style={tableInputStyle}
                           />
-                        </TableCell>
-                        <TableCell align="center" sx={{ padding: '6px 2px', fontSize: '13px', borderRight: '1px solid #e0e0e0' }}>
+                        </td>
+                        <td style={tableCellStyle}>
                           <input
                             type="number"
                             step="1"
                             value={row.time ?? ''}
                             onChange={(e) => handleEditableRowChange(index, 'time', e.target.value)}
-                            style={{
-                              width: '100%',
-                              border: 'none',
-                              textAlign: 'center',
-                              fontSize: '13px',
-                              padding: '2px',
-                              outline: 'none',
-                              backgroundColor: 'transparent'
-                            }}
+                            style={tableInputStyle}
                           />
-                        </TableCell>
-                        <TableCell align="center" sx={{ padding: '6px 2px', fontSize: '13px' }}>
+                        </td>
+                        <td style={tableCellStyle}>
                           <input
                             type="number"
                             step="1"
                             value={row.order ?? ''}
                             onChange={(e) => handleEditableRowChange(index, 'order', e.target.value)}
-                            style={{
-                              width: '100%',
-                              border: 'none',
-                              textAlign: 'center',
-                              fontSize: '13px',
-                              padding: '2px',
-                              outline: 'none',
-                              backgroundColor: 'transparent'
-                            }}
+                            style={tableInputStyle}
                           />
-                        </TableCell>
-                      </TableRow>
+                        </td>
+                      </tr>
                     ))
                   )}
-                </TableBody>
-              </Table>
-            </TableContainer>
-            {/* 保存按钮 */}
-            <div style={{ margin: '30px 0' }}>
-              <button
-                onClick={handleSaveEditableRows}
-                disabled={isSaving || editableRows.length === 0}
-                className={`btn btn-primary btn-3d btn-full-width${isSaving ? ' btn-loading' : ''}`}
-                style={{
-                  letterSpacing: '0.2em',
-                  fontWeight: 900,
-                  textTransform: 'uppercase',
-                }}
+                </tbody>
+              </table>
+            </div>
+            {/* 保存按钮 - 次按钮样式二 */}
+            <div style={{ marginTop: "16px", marginBottom: "0.5rem" }}>
+              <div
+                onClick={(isSaving || editableRows.length === 0) ? undefined : handleSaveEditableRows}
+                className={css({
+                  ...(isSaving || editableRows.length === 0 
+                    ? auxiliaryDisabledStyle 
+                    : auxiliaryButtonStyle),
+                  ...buttonTextOverflowStyle,
+                })}
+                style={{ cursor: (isSaving || editableRows.length === 0) ? 'not-allowed' : 'pointer' }}
               >
-                {isSaving ? '保存中...' : '手动调整后请点击保存'}
-              </button>
+                <div style={isSaving || editableRows.length === 0 
+                  ? disabledTextStyle 
+                  : auxiliaryButtonTextStyle}>
+                  {isSaving ? '保存中...' : '手动调整后请点击保存'}
+                </div>
+              </div>
             </div>
           </Block>
 
 {/* 装药结构图 */}
 {chargingDiagramData && chargingDiagramData.length > 0 && (
-  <Block marginBottom="0.75rem">
-      <Block
-        $style={{
-          fontSize: "16px",
-          fontWeight: "bold",
-          marginBottom: "6px",
-          color: "#000000",
-          display: "flex",
-          alignItems: "center",
-          gap: "8px",
-        }}
-      >
-        <span
-          style={{
-            width: "6px",
-            height: "16px",
-            backgroundColor: "rgb(41, 49, 55)",
-            borderRadius: "3px",
-            display: "inline-block",
-          }}
-        ></span>
-        装药结构图
+  <Block $style={containerSpacingStyle}>
+      <Block $style={sectionTitleContainerStyle}>
+        <span style={sectionTitleBarStyle}></span>
+        <span style={sectionTitleStyle}>装药结构图</span>
       </Block>
       
       {/* 孔底装药量设置 */}
@@ -3950,7 +3860,7 @@ export default function () {
         {/* 周边孔2（下周边眼）的孔底装药量设置 */}
         {chargingDiagramData.some(d => d.isBottom === 1) && (
           <Block $style={{ flex: '1', minWidth: '200px' }}>
-            <Block $style={{ fontSize: '13px', color: '#666', marginBottom: '4px' }}>
+            <Block $style={{ ...labelStyle, marginBottom: '4px' }}>
               下周边眼孔底装药量(kg):
             </Block>
             <Input
@@ -4017,11 +3927,11 @@ export default function () {
       </Block>
       
       {/* 装药间隔设置 */}
-      <Block marginBottom="12px" $style={{ display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
+      <Block marginBottom="8px" $style={{ display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
         {/* 周边孔1（上周边眼）的装药间隔设置 */}
         {chargingDiagramData.some(d => d.isBottom === 0) && (
           <Block $style={{ flex: '1', minWidth: '200px' }}>
-            <Block $style={{ fontSize: '13px', color: '#666', marginBottom: '4px' }}>
+            <Block $style={{ ...labelStyle, marginBottom: '4px' }}>
               上周边眼装药间隔(cm):
             </Block>
             <Input
@@ -4090,7 +4000,7 @@ export default function () {
         {/* 周边孔2（下周边眼）的装药间隔设置 */}
         {chargingDiagramData.some(d => d.isBottom === 1) && (
           <Block $style={{ flex: '1', minWidth: '200px' }}>
-            <Block $style={{ fontSize: '13px', color: '#666', marginBottom: '4px' }}>
+            <Block $style={{ ...labelStyle, marginBottom: '4px' }}>
               下周边眼装药间隔(cm):
             </Block>
             <Input
@@ -4240,30 +4150,6 @@ export default function () {
 
 
 
-          {/* 饼图 */}
-          <Block marginBottom="1rem">
-            <Block
-              $style={{
-                fontSize: '16px',
-                fontWeight: 'bold',
-                marginBottom: '8px',
-                color: '#000000',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px'
-              }}
-            >
-              <span style={{
-                width: '6px',
-                height: '16px',
-                backgroundColor: 'rgb(41, 49, 55)',
-                borderRadius: '3px',
-                display: 'inline-block'
-              }}></span>
-              不同炮孔类型的装药量及炮孔数量
-            </Block>
-            <div ref={chartRef} style={{ width: '100%', height: '280px'}}></div>
-          </Block>          
         </Block>
       </Scrollable>
 

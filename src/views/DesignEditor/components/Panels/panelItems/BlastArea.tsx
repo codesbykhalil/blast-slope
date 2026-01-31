@@ -17,6 +17,7 @@ import {
   buttonTextStyle,
   buttonContainerStyle,
   primaryButtonStyle,
+  primaryButtonStyleWithPosition,
   primaryButtonTextStyle,
   secondaryButtonStyle,
   secondaryButtonTextStyle,
@@ -28,7 +29,10 @@ import {
   deleteButtonStyle,
   deleteButtonHoverHandlers,
   disabledButtonStyle,
-  disabledButtonTextStyle
+  disabledButtonTextStyle,
+  baseUIButtonOverrides,
+  baseUISelectedButtonOverrides,
+  baseUIDangerButtonOverrides
 } from "~/styles/buttonStyles"
 import {
   tableContainerStyle,
@@ -94,16 +98,8 @@ export default function BlastArea() {
   const [slopeBottomPage, setSlopeBottomPage] = useState(0)
   const PAGE_SIZE = 4
   
-  // 定义颜色主题
+  // 定义颜色主题（仅用于非按钮相关的样式）
   const colors = {
-    primary: '#3b82f6',
-    background: '#3b82f6',
-    backgroundHover: '#2563eb',
-    border: 'transparent',
-    text: '#ffffff',
-    textSelected: '#ffffff',
-    danger: '#ff4d4f',
-    dangerHover: '#ff7875',
     dangerBackground: '#fff2f0',
     success: '#28a745',
     successBackground: '#f0fff4',
@@ -115,66 +111,10 @@ export default function BlastArea() {
     inputCaret: '#2D3748'
   }
 
-  // 定义 BaseUI overrides
-  const buttonOverrides = {
-    BaseButton: {
-      style: {
-        cursor: "pointer",
-        padding: "12px",
-        border: "none",
-        borderRadius: "8px",
-        transition: "all 0.2s",
-        textAlign: "center",
-        fontSize: "12px",
-        fontWeight: "500",
-        backgroundColor: colors.background,
-        color: colors.text,
-        ":hover": {
-          backgroundColor: colors.backgroundHover,
-        },
-      }
-    }
-  }
-
-  const selectedButtonOverrides = {
-    BaseButton: {
-      style: {
-        cursor: "pointer",
-        padding: "12px",
-        border: "none",
-        borderRadius: "8px",
-        transition: "all 0.2s",
-        textAlign: "center",
-        fontSize: "12px",
-        fontWeight: "500",
-        backgroundColor: colors.primary,
-        color: colors.textSelected,
-        ":hover": {
-          backgroundColor: colors.backgroundHover,
-        },
-      }
-    }
-  }
-
-  const dangerButtonOverrides = {
-    BaseButton: {
-      style: {
-        cursor: "pointer",
-        padding: "12px",
-        border: "none",
-        borderRadius: "8px",
-        transition: "all 0.2s",
-        textAlign: "center",
-        fontSize: "12px",
-        fontWeight: "500",
-        backgroundColor: colors.background,
-        color: colors.text,
-        ":hover": {
-          backgroundColor: colors.backgroundHover,
-        },
-      }
-    }
-  }
+  // 使用公共样式中的BaseUI overrides
+  const buttonOverrides = baseUIButtonOverrides
+  const selectedButtonOverrides = baseUISelectedButtonOverrides
+  const dangerButtonOverrides = baseUIDangerButtonOverrides
 
   const inputOverrides = {
     Input: {
@@ -802,12 +742,7 @@ export default function BlastArea() {
             {/* 导入坐标按钮 - 主按钮样式 */}
             <div style={{ marginBottom: "8px" }}>
               <div
-                className={css({
-                  ...primaryButtonStyle,
-                  position: "relative",
-                  width: "100%",
-                  flex: "none"
-                })}
+                className={css(primaryButtonStyleWithPosition)}
               >
                 <input
                   type="file"

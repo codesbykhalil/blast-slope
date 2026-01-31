@@ -39,6 +39,13 @@ export const primaryButtonStyle = {
   },
 }
 
+// 主按钮样式 - 用于文件上传等需要相对定位的场景
+export const primaryButtonStyleWithPosition = {
+  ...primaryButtonStyle,
+  position: "relative" as const,
+  flex: "none" as const,
+}
+
 export const primaryButtonTextStyle = {
   fontSize: "12px",
   fontWeight: "600",
@@ -132,6 +139,78 @@ export const disabledTextStyle = {
   fontSize: "12px",
   fontWeight: "600",
   color: buttonColors.textDisabled
+}
+
+// ==================== 按钮文本溢出处理样式 ====================
+// 用于长文本按钮的文本溢出处理
+export const buttonTextOverflowStyle = {
+  whiteSpace: "nowrap" as const,
+  overflow: "hidden" as const,
+  textOverflow: "ellipsis" as const,
+}
+
+// ==================== BaseUI Button Overrides ====================
+// 用于BaseUI Button组件的overrides配置
+export const baseUIButtonOverrides = {
+  BaseButton: {
+    style: {
+      cursor: "pointer",
+      padding: "12px",
+      border: "none",
+      borderRadius: "8px",
+      transition: "all 0.2s",
+      textAlign: "center" as const,
+      fontSize: "12px",
+      fontWeight: "500",
+      backgroundColor: buttonColors.primary,
+      color: buttonColors.text,
+      ":hover": {
+        backgroundColor: buttonColors.primaryHover,
+      },
+    }
+  }
+}
+
+// BaseUI Button - 选中状态
+export const baseUISelectedButtonOverrides = {
+  BaseButton: {
+    style: {
+      cursor: "pointer",
+      padding: "12px",
+      border: "none",
+      borderRadius: "8px",
+      transition: "all 0.2s",
+      textAlign: "center" as const,
+      fontSize: "12px",
+      fontWeight: "500",
+      backgroundColor: buttonColors.primary,
+      color: buttonColors.text,
+      ":hover": {
+        backgroundColor: buttonColors.primaryHover,
+      },
+    }
+  }
+}
+
+// BaseUI Button - 危险状态
+export const baseUIDangerButtonOverrides = {
+  BaseButton: {
+    style: {
+      cursor: "pointer",
+      padding: "12px",
+      border: "none",
+      borderRadius: "8px",
+      transition: "all 0.2s",
+      textAlign: "center" as const,
+      fontSize: "12px",
+      fontWeight: "500",
+      backgroundColor: buttonColors.danger,
+      color: buttonColors.text,
+      ":hover": {
+        backgroundColor: buttonColors.dangerHover,
+      },
+    }
+  }
 }
 
 // ==================== 兼容旧代码的导出 ====================
