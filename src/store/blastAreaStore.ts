@@ -20,6 +20,9 @@ interface CoordPoint3D {
 interface BlastParams {
   superDepth: string;
   slopeAngle: string;
+  holeSpacing: string; // 孔距
+  rowSpacing: string; // 排距
+  minResistanceLine: string; // 最小抵抗线
 }
 
 interface BlastAreaState {
@@ -76,7 +79,10 @@ const defaultLowerBoundaryData: CoordPoint3D[] = [];
 
 const defaultParamValues: BlastParams = {
   superDepth: '',
-  slopeAngle: ''
+  slopeAngle: '',
+  holeSpacing: '',
+  rowSpacing: '',
+  minResistanceLine: ''
 };
 
 // 创建持久化的store

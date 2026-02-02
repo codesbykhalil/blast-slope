@@ -6,7 +6,8 @@ import { Button } from "baseui/button"
 import { useUserStore } from '~/store/userStore'
 import { userApi } from '~/api/user'
 import { toaster } from 'baseui/toast'
-import { LoginContainer, LoginCard, LoginTitle, LoginSubtitle, inputOverrides, buttonOverrides } from '~/styles/loginStyles'
+import { LoginContainer, LoginCard, LoginTitle, inputOverrides, buttonOverrides } from '~/styles/loginStyles'
+import { ChevronLeft } from 'baseui/icon'
 
 export default function Login() {
   const navigate = useNavigate()
@@ -15,6 +16,7 @@ export default function Login() {
   const [isLoading, setIsLoading] = useState(false)
   const setIsLoggedIn = useUserStore((state) => state.setIsLoggedIn)
   const setUserInfo = useUserStore((state) => state.setUserInfo)
+  const setStoredUsername = useUserStore((state) => state.setUsername)
 
   const handleLogin = async () => {
     if (!username || !password) {
@@ -38,6 +40,7 @@ export default function Login() {
         }
         setIsLoggedIn(true)
         setUserInfo(userInfo)
+        setStoredUsername(username)
         toaster.positive('登录成功')
         navigate('/')
       } else {
@@ -57,9 +60,42 @@ export default function Login() {
     }
   }
 
+  const handleBack = () => {
+    const previousPath = sessionStorage.getItem('previousPath')
+    if (previousPath) {
+      sessionStorage.removeItem('previousPath')
+      navigate(previousPath)
+    } else {
+      navigate('/')
+    }
+  }
+
   return (
     <LoginContainer>
       <LoginCard>
+        {/* 返回箭头 */}
+        <Block 
+          $style={{
+            position: 'absolute',
+            top: '20px',
+            left: '20px',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: '32px',
+            height: '32px',
+            borderRadius: '8px',
+            transition: 'all 0.2s',
+            ':hover': {
+              backgroundColor: '#F5F7FA',
+            }
+          }}
+          onClick={handleBack}
+        >
+          <ChevronLeft size={24} color="#666666" />
+        </Block>
+
         <LoginTitle>登录账号</LoginTitle>
         
         <Block marginBottom="1.25rem">

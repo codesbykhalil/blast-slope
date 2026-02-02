@@ -2,7 +2,6 @@ import React, { useState, useCallback, useRef } from "react"
 import { useStyletron } from "baseui"
 import { Block } from "baseui/block"
 import { Button } from "baseui/button"
-import { Input } from "baseui/input"
 import { createPortal } from "react-dom"
 import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft"
 import Scrollable from "~/components/Scrollable"
@@ -75,7 +74,6 @@ export default function BlastArea() {
     slopeBottomData,
     upperBoundaryData,
     lowerBoundaryData,
-    paramValues,
     blastAreaDrawEnabled,
     slopeDrawEnabled,
     setCoordTableData,
@@ -83,7 +81,6 @@ export default function BlastArea() {
     setSlopeBottomData,
     setUpperBoundaryData,
     setLowerBoundaryData,
-    setParamValues,
     setBlastAreaDrawEnabled,
     setSlopeDrawEnabled,
     resetState
@@ -128,27 +125,6 @@ export default function BlastArea() {
         color: colors.inputText,
         caretColor: colors.inputCaret,
         fontSize: "12px"
-      }
-    }
-  }
-
-  const numberInputOverrides = {
-    Input: {
-      style: {
-        flex: 1,
-        padding: "8px",
-        borderRadius: "1px",
-        border: "none",
-        fontSize: "12px",
-        backgroundColor: "#ffffff",
-        boxShadow: "none",
-        outline: "none"
-      }
-    },
-    InputContainer: {
-      style: {
-        border: "none",
-        boxShadow: "none"
       }
     }
   }
@@ -260,13 +236,7 @@ export default function BlastArea() {
     });
   }
 
-  // 处理参数变化
-  const handleParamChange = (paramName: string, value: string) => {
-    setParamValues({
-      ...paramValues,
-      [paramName]: value
-    });
-  };
+
 
   // Tooltip处理函数
   const handleTooltipShow = (tooltipId: string, event: React.MouseEvent) => {
@@ -307,8 +277,6 @@ export default function BlastArea() {
   // 检查表格中是否有有效的坡顶坡脚数据（用于显示）
   const hasValidSlopeData = slopeTopData.some(item => item.x !== 0 || item.y !== 0) || 
                            slopeBottomData.some(item => item.x !== 0 || item.y !== 0);
-  // 检查是否有有效的参数数据
-  const hasValidParamData = paramValues.superDepth !== '' && paramValues.slopeAngle !== '';
   
   // 检查是否有手动选点数据（用于触发后端API）
   const hasManualSelectionPoints = selectionPoints.length > 0;
@@ -1262,109 +1230,6 @@ export default function BlastArea() {
                 </div>
               </div>
               
-            {/* 爆区参数 */}
-            <Block $style={containerSpacingStyle}>
-              <Block $style={sectionTitleContainerStyle}>
-                <span style={sectionTitleBarStyle}></span>
-                <span style={sectionTitleStyle}>爆区参数</span>
-              </Block>
-            </Block>
-
-            {/* 三个参数 - 去掉背景框 */}
-            <div style={{ marginBottom: "8px" }}>
-              {/* 超深 */}
-              <Block $style={{ marginBottom: "6px" }}>
-                <Block $style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
-                  <Block $style={{ ...labelStyle, minWidth: "80px" }}>
-                    超深(m)
-                </Block>
-                <Input
-                  type="number"
-                  aria-label="超深"
-                  value={paramValues.superDepth}
-                    onChange={(e) => handleParamChange("superDepth", e.target.value)}
-                    overrides={{
-                      Input: {
-                        style: {
-                          backgroundColor: "#ffffff",
-                          borderRadius: "4px",
-                          flex: 1,
-                          height: "32px",
-                          fontSize: "11px"
-                        }
-                      }
-                    }}
-                  />
-                  <div 
-                    style={{ 
-                      position: "relative", 
-                      display: "inline-block",
-                      marginLeft: "4px",
-                      cursor: "pointer"
-                    }}
-                    onMouseEnter={(e) => handleTooltipShow('superDepth', e)}
-                    onMouseLeave={handleTooltipHide}
-                  >
-                    <div style={typeDotHintStyle}>
-                      i
-                    </div>
-                  </div>
-                </Block>
-              </Block>
-
-              {/* 开挖面倾角 */}
-              <Block $style={{ marginBottom: "0px" }}>
-                <Block $style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
-                  <Block $style={{ ...labelStyle, minWidth: "80px" }}>
-                    开挖面倾角(°)
-                </Block>
-                <Input
-                  type="number"
-                    aria-label="开挖面倾角"
-                  value={paramValues.slopeAngle}
-                    onChange={(e) => handleParamChange("slopeAngle", e.target.value)}
-                    overrides={{
-                      Input: {
-                        style: {
-                          backgroundColor: "#ffffff",
-                          borderRadius: "4px",
-                          flex: 1,
-                          height: "32px",
-                          fontSize: "11px"
-                        }
-                      }
-                    }}
-                  />
-                  <div 
-                    style={{ 
-                      position: "relative", 
-                      display: "inline-block",
-                      marginLeft: "4px",
-                      cursor: "pointer"
-                    }}
-                    onMouseEnter={(e) => handleTooltipShow('slopeAngle', e)}
-                    onMouseLeave={handleTooltipHide}
-                  >
-                    <div style={typeDotHintStyle}>
-                      i
-                    </div>
-                  </div>
-                </Block>
-              </Block>
-            </div>
-
-            {/* 保存数据按钮 - 辅助按钮样式 */}
-            <div style={{ marginTop: "12px" }}>
-              <div
-                onClick={() => handleSelectionModeChange("saveData", "save")}
-                className={css(hasValidParamData ? auxiliaryButtonStyle : auxiliaryDisabledStyle)}
-                style={{ cursor: hasValidParamData ? 'pointer' : 'not-allowed' }}
-              >
-                <div style={hasValidParamData ? auxiliaryButtonTextStyle : disabledTextStyle}>
-                保存数据
-                </div>
-              </div>
-            </div>
           </Block>
 
         </Block>
@@ -1391,8 +1256,6 @@ export default function BlastArea() {
             boxShadow: "0 4px 12px rgba(0, 0, 0, 0.3)"
           }}
         >
-          {activeTooltip === 'superDepth' && '超深是指炮孔的实际深度超出边坡台阶高度的部分'}
-          {activeTooltip === 'slopeAngle' && '开挖面倾角是指边坡坡面与水平面之间所形成的夹角'}
           {activeTooltip === 'slopeLineHint' && '可在3D模型上手动选点'}
         </div>,
         document.body

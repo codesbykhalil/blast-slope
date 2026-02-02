@@ -19,56 +19,51 @@ export default function DrillPath({ size = 24, isActive = false }: DrillPathProp
         filter: isActive ? 'drop-shadow(0 4px 8px rgba(40, 85, 252, 0.3))' : 'none'
       }}
     >
-      {/* 钻孔路径 - 在边坡上钻孔 */}
-      {/* 边坡轮廓 */}
+      {/* 法向孔钻孔路径 - 垂直于边坡面 */}
+      
+      {/* 边坡面 - 倾斜线 */}
       <path
-        d="M2 20L8 12L22 12L22 20Z"
+        d="M4 20L18 6"
+        stroke={isActive ? "#2855fc" : "currentColor"}
+        strokeWidth="2.5"
+        strokeLinecap="round"
+      />
+      
+      {/* 地面线 */}
+      <path
+        d="M2 21H20"
         stroke={isActive ? "#2855fc" : "currentColor"}
         strokeWidth="2"
         strokeLinecap="round"
-        strokeLinejoin="round"
-        fill="none"
       />
-      {/* 钻孔1 - 垂直钻入边坡 */}
+      
+      {/* 法向孔 - 垂直于边坡面（与边坡面成90度） */}
       <path
-        d="M12 8V18"
+        d="M12 20L18 14"
         stroke={isActive ? "#2855fc" : "currentColor"}
         strokeWidth="1.5"
         strokeLinecap="round"
         strokeDasharray="2 2"
       />
-      {/* 钻孔2 */}
-      <path
-        d="M17 8V18"
+      
+      {/* 钻头 - 圆形表示钻头 */}
+      <circle
+        cx="18"
+        cy="14"
+        r="1.5"
         stroke={isActive ? "#2855fc" : "currentColor"}
         strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeDasharray="2 2"
+        fill={isActive ? "#2855fc" : "none"}
       />
-      {/* 钻头1 */}
+      
+      {/* 直角符号 - 表示法向（垂直于边坡面） */}
       <path
-        d="M10.5 6L12 8L13.5 6L12 4Z"
+        d="M14 17L15 18L16 17"
         stroke={isActive ? "#2855fc" : "currentColor"}
-        strokeWidth="1.5"
+        strokeWidth="1"
         strokeLinecap="round"
         strokeLinejoin="round"
         fill="none"
-      />
-      {/* 钻头2 */}
-      <path
-        d="M15.5 6L17 8L18.5 6L17 4Z"
-        stroke={isActive ? "#2855fc" : "currentColor"}
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        fill="none"
-      />
-      {/* 底部地面线 */}
-      <path
-        d="M2 20H22"
-        stroke={isActive ? "#2855fc" : "currentColor"}
-        strokeWidth="2"
-        strokeLinecap="round"
       />
     </svg>
   )

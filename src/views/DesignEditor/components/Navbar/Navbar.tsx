@@ -4,13 +4,11 @@ import { Button } from "baseui/button"
 import { useEditor } from "@layerhub-io/react"
 import { Block } from "baseui/block"
 import { Theme } from "baseui/theme"
-import { Avatar } from "baseui/avatar"
 import { StatefulPopover, PLACEMENT } from "baseui/popover"
 import { ChevronDown } from "baseui/icon"
 import { useNavigate } from "react-router-dom"
 import { useUserStore } from "~/store/userStore"
 import useDesignEditorContext from "~/hooks/useDesignEditorContext"
-import avatarImage from "../../../../assets/images/avatar.jpg"
 import { userApi } from "~/api/user"
 import cookie from 'js-cookie'
 // 导入 useRockStore，用于操作岩石相关全局状态
@@ -28,7 +26,7 @@ import { toast } from 'react-toastify'
 import { User, Folder, Settings, Book, LogOut } from '~/components/Icons/menu'
 
 const Container = styled<"div", {}, Theme>("div", ({ $theme }) => ({
-  height: "60px",
+  height: "56px",
   background: "linear-gradient(to right, #3b82f6, #60a5fa)", // 进一步减淡的蓝色渐变
   width: "100%",
   display: "flex",
@@ -66,14 +64,14 @@ const NavButton = styled(Button, {
   color: "#ffffff !important",
   position: "relative",
   zIndex: 1001,
-  height: "36px !important",
+  height: "32px !important",
   minWidth: "auto",
   padding: "0 20px !important",
   fontSize: "12px !important",
   fontWeight: "600 !important",
   border: "none !important",
   boxShadow: "0 2px 8px rgba(0,0,0,0.2)",
-  borderRadius: "8px",
+  borderRadius: "18px",
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
@@ -231,14 +229,57 @@ const UserInfo = styled("div", {
   },
 })
 
+// 根据用户名生成颜色
+function generateColorFromName(name: string): string {
+  const colors = [
+    '#FF6B6B', '#4ECDC4', '#45B7D1', '#FFA07A', '#98D8C8',
+    '#F7DC6F', '#BB8FCE', '#85C1E2', '#F8B739', '#52B788',
+    '#E63946', '#F77F00', '#06AED5', '#8338EC', '#FB5607'
+  ]
+  
+  let hash = 0
+  for (let i = 0; i < name.length; i++) {
+    hash = name.charCodeAt(i) + ((hash << 5) - hash)
+  }
+  
+  return colors[Math.abs(hash) % colors.length]
+}
+
+// 用户名首字母头像组件
+function UserAvatar({ name, size = 36 }: { name: string; size?: number }) {
+  const firstChar = name.charAt(0).toUpperCase()
+  const bgColor = generateColorFromName(name)
+  
+  return (
+    <div style={{
+      width: `${size}px`,
+      height: `${size}px`,
+      borderRadius: '50%',
+      backgroundColor: bgColor,
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      color: '#ffffff',
+      fontSize: `${size * 0.45}px`, // 从0.5减小到0.45
+      fontWeight: 600,
+      userSelect: 'none',
+    }}>
+      {firstChar}
+    </div>
+  )
+}
+
 function UserMenu({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate()
   const { setEditorType } = useDesignEditorContext()
-  const { setIsLoggedIn, setUserInfo } = useUserStore()
+  const { setIsLoggedIn, setUserInfo, setUsername, userInfo, username: storedUsername } = useUserStore()
   // 这里直接用 useRockStore 获取岩石相关 setter，不会影响原有需求
   const { setSelectedRockType, setSelectedRockTypeId, setSelectedStrength, setSelectedRangeIndex } = useRockStore()
   const { resetValues } = useRockStructureFaceStore()
   const { resetStructure } = useRockStructureStore()
+  
+  // 获取用户名
+  const username = storedUsername || userInfo?.map?.username || userInfo?.map?.role || '用户'
   
   const handleMenuItemClick = async (label: string) => {
     // 退出登录
@@ -262,6 +303,7 @@ function UserMenu({ onClose }: { onClose: () => void }) {
         resetStructure()
         setIsLoggedIn(false)
         setUserInfo(null)
+        setUsername('')  // 清除用户名
         setEditorType('NONE')
         onClose()
         navigate('/login')
@@ -294,12 +336,8 @@ function UserMenu({ onClose }: { onClose: () => void }) {
         <MenuHeader>
           <Block display="flex" alignItems="center" justifyContent="space-between">
             <Block display="flex" alignItems="center">
-              <Avatar
-                name="特别周"
-                size="scale900"
-                src={avatarImage}
-              />
-              <UserName>特别周</UserName>
+              <UserAvatar name={username} size={40} />
+              <UserName>{username}</UserName>
             </Block>
             <Button
               onClick={onClose}
@@ -351,6 +389,10 @@ const Navbar = () => {
   const anchorRef = useRef<HTMLDivElement>(null)
   const fileButtonRef = useRef<HTMLDivElement>(null)
   const closeAllPanels = usePanelStore(state => state.closeAllPanels)
+  
+  // 获取用户信息 - 优先使用单独存储的用户名
+  const { userInfo, username: storedUsername } = useUserStore()
+  const username = storedUsername || userInfo?.map?.username || userInfo?.map?.role || '用户'
 
   const handleOpenFile = () => {
     closeAllPanels()
@@ -523,11 +565,7 @@ const Navbar = () => {
           closeAllPanels()
           setIsUserMenuOpen(true)
         }}>
-          <Avatar
-            name="特别周"
-            size="scale900"
-            src={avatarImage}
-          />
+          <UserAvatar name={username} size={36} />
         </UserInfo>
       </Block>
 

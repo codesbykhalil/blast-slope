@@ -23,6 +23,10 @@ import {
   sectionTitleBarStyle,
   linkStyle
 } from "~/styles/typographyStyles"
+import {
+  primaryButtonStyle,
+  primaryButtonTextStyle
+} from "~/styles/buttonStyles"
 
 interface StrengthRange {
   description: string
@@ -777,33 +781,11 @@ export default function () {
             {/* 上传按钮 - 主按钮样式，与岩石种类按钮一致 */}
             <Block 
               onClick={triggerFileInput} 
-              $style={{
-                cursor: "pointer",
-                padding: "8px",
-                border: "1px solid #2855fc",
-                backgroundColor: "#2855fc",
-                borderRadius: "8px",
-                transition: "all 0.2s",
-                textAlign: "center",
-                ':hover': {
-                  backgroundColor: "#1e3fd1",
-                  borderColor: "#1e3fd1"
-                }
-              }}
+              $style={primaryButtonStyle}
             >
-              <Block $style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center"
-              }}>
-                <span style={{
-                  fontSize: "12px",
-                  fontWeight: "600",
-                  color: "#ffffff"
-                }}>
-                  {isUploading ? `上传中...${countdown > 0 ? `(${countdown}s)` : ''}` : '点击上传文件'}
-                </span>
-              </Block>
+              <div style={primaryButtonTextStyle}>
+                {isUploading ? `上传中...${countdown > 0 ? `(${countdown}s)` : ''}` : '点击上传文件'}
+              </div>
             </Block>
             {/* 云端导入快捷入口 */}
             <Block 
@@ -824,7 +806,7 @@ export default function () {
           <Block>
             <Block $style={sectionTitleContainerStyle}>
               <span style={sectionTitleBarStyle}></span>
-              <span style={sectionTitleStyle}>您判定的岩石单轴抗压强度</span>
+              <span style={sectionTitleStyle}>判定的岩石单轴抗压强度</span>
             </Block>
             <Block $style={{ 
               position: "relative", 

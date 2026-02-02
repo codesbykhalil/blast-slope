@@ -1,8 +1,13 @@
-import React from "react"
+import React, { useState, useEffect } from "react"
+import { useStyletron } from "baseui"
 import { Block } from "baseui/block"
+import { Input } from "baseui/input"
+import { createPortal } from "react-dom"
 import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft"
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
 import Scrollable from "~/components/Scrollable"
+import eventBus from "~/utils/eventBus"
+import { useBlastAreaStore } from "~/store/blastAreaStore"
 import {
   containerSpacingStyle,
   panelTitleStyle,
@@ -13,9 +18,66 @@ import {
   sectionTitleBarStyle,
   labelStyle
 } from "~/styles/typographyStyles"
+import {
+  auxiliaryButtonStyle,
+  auxiliaryButtonTextStyle,
+  auxiliaryDisabledStyle,
+  disabledTextStyle
+} from "~/styles/buttonStyles"
+import { typeDotHintStyle } from "~/styles/tableStyles"
 
 export default function SiteCondition() {
+  const [css] = useStyletron()
   const setIsSidebarOpen = useSetIsSidebarOpen()
+  
+  // 从blastAreaStore获取参数值和设置方法
+  const { paramValues, setParamValues } = useBlastAreaStore()
+  
+  // Tooltip状态管理
+  const [activeTooltip, setActiveTooltip] = useState<string | null>(null)
+  const [tooltipPosition, setTooltipPosition] = useState<{x: number, y: number}>({x: 0, y: 0})
+
+  // 处理参数变化
+  const handleParamChange = (paramName: string, value: string) => {
+    setParamValues({
+      ...paramValues,
+      [paramName]: value
+    })
+  }
+
+  // Tooltip处理函数
+  const handleTooltipShow = (tooltipId: string, event: React.MouseEvent) => {
+    const rect = event.currentTarget.getBoundingClientRect()
+    setTooltipPosition({
+      x: rect.left + rect.width / 2,
+      y: rect.top - 10
+    })
+    setActiveTooltip(tooltipId)
+  }
+
+  const handleTooltipHide = () => {
+    setActiveTooltip(null)
+  }
+
+  // 检查是否有有效的参数数据
+  const hasValidParamData = paramValues.superDepth !== '' && paramValues.slopeAngle !== '' && 
+                            paramValues.holeSpacing !== '' && paramValues.rowSpacing !== '' && 
+                            paramValues.minResistanceLine !== ''
+
+  // 监听一键清除事件，重置参数值
+  useEffect(() => {
+    const handleClearAll = () => {
+      setParamValues({
+        superDepth: '',
+        slopeAngle: '',
+        holeSpacing: '',
+        rowSpacing: '',
+        minResistanceLine: ''
+      })
+    }
+    const unsubscribe = eventBus.on('clearAllSceneArtifacts', handleClearAll)
+    return () => unsubscribe()
+  }, [setParamValues])
 
   return (
     <Block $style={{ flex: 1, display: "flex", flexDirection: "column" }}>
@@ -44,7 +106,318 @@ export default function SiteCondition() {
         </Block>
       </Block>
       <Scrollable>
+        <Block padding={"0 1.5rem 0"}>
+          
+          {/* 爆区参数 */}
+          <Block $style={containerSpacingStyle} marginTop="0">
+            <Block $style={sectionTitleContainerStyle}>
+              <span style={sectionTitleBarStyle}></span>
+              <span style={sectionTitleStyle}>爆区参数</span>
+            </Block>
+          </Block>
+
+          {/* 参数输入 */}
+          <div style={{ marginBottom: "8px" }}>
+            {/* 超深 */}
+            <Block $style={{ marginBottom: "6px" }}>
+              <Block $style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
+                <Block $style={{ ...labelStyle, minWidth: "80px" }}>
+                  超深(m)
+                </Block>
+                <Input
+                  type="number"
+                  aria-label="超深"
+                  value={paramValues.superDepth}
+                  onChange={(e) => handleParamChange("superDepth", e.target.value)}
+                  overrides={{
+                    Input: {
+                      style: {
+                        backgroundColor: "#ffffff",
+                        borderRadius: "4px",
+                        flex: 1,
+                        height: "32px",
+                        fontSize: "11px"
+                      }
+                    },
+                    Root: {
+                      style: ({ $isFocused }: any) => ({
+                        ":hover": $isFocused ? {} : {
+                          borderLeftColor: "#000000",
+                          borderRightColor: "#000000",
+                          borderTopColor: "#000000",
+                          borderBottomColor: "#000000"
+                        }
+                      })
+                    }
+                  }}
+                />
+                <div 
+                  style={{ 
+                    position: "relative", 
+                    display: "inline-block",
+                    marginLeft: "4px",
+                    cursor: "pointer"
+                  }}
+                  onMouseEnter={(e) => handleTooltipShow('superDepth', e)}
+                  onMouseLeave={handleTooltipHide}
+                >
+                  <div style={typeDotHintStyle}>
+                    i
+                  </div>
+                </div>
+              </Block>
+            </Block>
+
+            {/* 开挖面倾角 */}
+            <Block $style={{ marginBottom: "6px" }}>
+              <Block $style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
+                <Block $style={{ ...labelStyle, minWidth: "80px" }}>
+                  开挖面倾角(°)
+                </Block>
+                <Input
+                  type="number"
+                  aria-label="开挖面倾角"
+                  value={paramValues.slopeAngle}
+                  onChange={(e) => handleParamChange("slopeAngle", e.target.value)}
+                  overrides={{
+                    Input: {
+                      style: {
+                        backgroundColor: "#ffffff",
+                        borderRadius: "4px",
+                        flex: 1,
+                        height: "32px",
+                        fontSize: "11px"
+                      }
+                    },
+                    Root: {
+                      style: ({ $isFocused }: any) => ({
+                        ":hover": $isFocused ? {} : {
+                          borderLeftColor: "#000000",
+                          borderRightColor: "#000000",
+                          borderTopColor: "#000000",
+                          borderBottomColor: "#000000"
+                        }
+                      })
+                    }
+                  }}
+                />
+                <div 
+                  style={{ 
+                    position: "relative", 
+                    display: "inline-block",
+                    marginLeft: "4px",
+                    cursor: "pointer"
+                  }}
+                  onMouseEnter={(e) => handleTooltipShow('slopeAngle', e)}
+                  onMouseLeave={handleTooltipHide}
+                >
+                  <div style={typeDotHintStyle}>
+                    i
+                  </div>
+                </div>
+              </Block>
+            </Block>
+
+            {/* 孔距 */}
+            <Block $style={{ marginBottom: "6px" }}>
+              <Block $style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
+                <Block $style={{ ...labelStyle, minWidth: "80px" }}>
+                  孔距(m)
+                </Block>
+                <Input
+                  type="number"
+                  aria-label="孔距"
+                  value={paramValues.holeSpacing}
+                  onChange={(e) => handleParamChange("holeSpacing", e.target.value)}
+                  overrides={{
+                    Input: {
+                      style: {
+                        backgroundColor: "#ffffff",
+                        borderRadius: "4px",
+                        flex: 1,
+                        height: "32px",
+                        fontSize: "11px"
+                      }
+                    },
+                    Root: {
+                      style: ({ $isFocused }: any) => ({
+                        ":hover": $isFocused ? {} : {
+                          borderLeftColor: "#000000",
+                          borderRightColor: "#000000",
+                          borderTopColor: "#000000",
+                          borderBottomColor: "#000000"
+                        }
+                      })
+                    }
+                  }}
+                />
+                <div 
+                  style={{ 
+                    position: "relative", 
+                    display: "inline-block",
+                    marginLeft: "4px",
+                    cursor: "pointer"
+                  }}
+                  onMouseEnter={(e) => handleTooltipShow('holeSpacing', e)}
+                  onMouseLeave={handleTooltipHide}
+                >
+                  <div style={typeDotHintStyle}>
+                    i
+                  </div>
+                </div>
+              </Block>
+            </Block>
+
+            {/* 排距 */}
+            <Block $style={{ marginBottom: "6px" }}>
+              <Block $style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
+                <Block $style={{ ...labelStyle, minWidth: "80px" }}>
+                  排距(m)
+                </Block>
+                <Input
+                  type="number"
+                  aria-label="排距"
+                  value={paramValues.rowSpacing}
+                  onChange={(e) => handleParamChange("rowSpacing", e.target.value)}
+                  overrides={{
+                    Input: {
+                      style: {
+                        backgroundColor: "#ffffff",
+                        borderRadius: "4px",
+                        flex: 1,
+                        height: "32px",
+                        fontSize: "11px"
+                      }
+                    },
+                    Root: {
+                      style: ({ $isFocused }: any) => ({
+                        ":hover": $isFocused ? {} : {
+                          borderLeftColor: "#000000",
+                          borderRightColor: "#000000",
+                          borderTopColor: "#000000",
+                          borderBottomColor: "#000000"
+                        }
+                      })
+                    }
+                  }}
+                />
+                <div 
+                  style={{ 
+                    position: "relative", 
+                    display: "inline-block",
+                    marginLeft: "4px",
+                    cursor: "pointer"
+                  }}
+                  onMouseEnter={(e) => handleTooltipShow('rowSpacing', e)}
+                  onMouseLeave={handleTooltipHide}
+                >
+                  <div style={typeDotHintStyle}>
+                    i
+                  </div>
+                </div>
+              </Block>
+            </Block>
+
+            {/* 最小抵抗线 */}
+            <Block $style={{ marginBottom: "0px" }}>
+              <Block $style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
+                <Block $style={{ ...labelStyle, minWidth: "80px" }}>
+                  最小抵抗线(m)
+                </Block>
+                <Input
+                  type="number"
+                  aria-label="最小抵抗线"
+                  value={paramValues.minResistanceLine}
+                  onChange={(e) => handleParamChange("minResistanceLine", e.target.value)}
+                  overrides={{
+                    Input: {
+                      style: {
+                        backgroundColor: "#ffffff",
+                        borderRadius: "4px",
+                        flex: 1,
+                        height: "32px",
+                        fontSize: "11px"
+                      }
+                    },
+                    Root: {
+                      style: ({ $isFocused }: any) => ({
+                        ":hover": $isFocused ? {} : {
+                          borderLeftColor: "#000000",
+                          borderRightColor: "#000000",
+                          borderTopColor: "#000000",
+                          borderBottomColor: "#000000"
+                        }
+                      })
+                    }
+                  }}
+                />
+                <div 
+                  style={{ 
+                    position: "relative", 
+                    display: "inline-block",
+                    marginLeft: "4px",
+                    cursor: "pointer"
+                  }}
+                  onMouseEnter={(e) => handleTooltipShow('minResistanceLine', e)}
+                  onMouseLeave={handleTooltipHide}
+                >
+                  <div style={typeDotHintStyle}>
+                    i
+                  </div>
+                </div>
+              </Block>
+            </Block>
+          </div>
+
+          {/* 保存数据按钮 */}
+          <div style={{ marginTop: "12px" }}>
+            <div
+              onClick={() => {
+                if (hasValidParamData) {
+                  console.log('[SiteCondition] 保存参数数据:', paramValues)
+                }
+              }}
+              className={css(hasValidParamData ? auxiliaryButtonStyle : auxiliaryDisabledStyle)}
+              style={{ cursor: hasValidParamData ? 'pointer' : 'not-allowed' }}
+            >
+              <div style={hasValidParamData ? auxiliaryButtonTextStyle : disabledTextStyle}>
+                保存数据
+              </div>
+            </div>
+          </div>
+
+        </Block>
       </Scrollable>
+      
+      {/* Portal Tooltip */}
+      {activeTooltip && createPortal(
+        <div
+          style={{
+            position: "fixed",
+            left: tooltipPosition.x,
+            top: tooltipPosition.y,
+            transform: "translateX(-50%)",
+            backgroundColor: "#333",
+            color: "white",
+            padding: "8px 12px",
+            borderRadius: "4px",
+            fontSize: "11px",
+            whiteSpace: "normal",
+            maxWidth: "300px",
+            wordWrap: "break-word",
+            zIndex: 9999,
+            pointerEvents: "none",
+            boxShadow: "0 4px 12px rgba(0, 0, 0, 0.3)"
+          }}
+        >
+          {activeTooltip === 'superDepth' && '超深是指炮孔的实际深度超出边坡台阶高度的部分'}
+          {activeTooltip === 'slopeAngle' && '开挖面倾角是指边坡坡面与水平面之间所形成的夹角'}
+          {activeTooltip === 'holeSpacing' && '孔距是指同一排相邻两个炮孔之间的距离'}
+          {activeTooltip === 'rowSpacing' && '排距是指相邻两排炮孔之间的距离'}
+          {activeTooltip === 'minResistanceLine' && '最小抵抗线是指从装药中心到自由面的最短距离'}
+        </div>,
+        document.body
+      )}
     </Block>
   )
 }

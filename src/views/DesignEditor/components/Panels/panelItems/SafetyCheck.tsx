@@ -16,9 +16,9 @@ import {
   containerSpacingStyle,
 } from "~/styles/typographyStyles";
 import {
-  auxiliaryButtonStyle,
-  auxiliaryButtonTextStyle,
-  auxiliaryDisabledStyle,
+  primaryButtonStyle,
+  primaryButtonTextStyle,
+  primaryDisabledStyle,
   disabledTextStyle,
 } from "~/styles/buttonStyles";
 import { typeDotHintStyle } from "~/styles/tableStyles";
@@ -395,10 +395,10 @@ export default function SafetyCheck() {
           <div style={{ marginTop: "12px" }}>
             <div
               onClick={handleSaveData}
-              className={css(hasValidData ? auxiliaryButtonStyle : auxiliaryDisabledStyle)}
+              className={css(hasValidData ? primaryButtonStyle : primaryDisabledStyle)}
               style={{ cursor: hasValidData ? 'pointer' : 'not-allowed' }}
             >
-              <div style={hasValidData ? auxiliaryButtonTextStyle : disabledTextStyle}>
+              <div style={hasValidData ? primaryButtonTextStyle : disabledTextStyle}>
                 保存数据
               </div>
             </div>

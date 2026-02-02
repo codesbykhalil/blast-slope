@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from "react"
 import { Block } from "baseui/block"
-import { styled } from "baseui"
+import { styled, useStyletron } from "baseui"
 import { Modal, SIZE, ROLE } from "baseui/modal"
 import { Button } from "baseui/button"
 import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft"
@@ -20,6 +20,10 @@ import {
   sectionTitleBarStyle,
   linkStyle
 } from "~/styles/typographyStyles"
+import {
+  primaryButtonStyle,
+  primaryButtonTextStyle
+} from "~/styles/buttonStyles"
 
 // 表格数据类型
 interface DosageEstimationData {
@@ -51,6 +55,7 @@ interface CloudFileListResponse {
 // 移除旧的 UploadButton 样式组件，改用公共样式
 
 export default function Reference() {
+  const [css] = useStyletron()
   const setIsSidebarOpen = useSetIsSidebarOpen()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [isUploading, setIsUploading] = useState(false)
@@ -824,34 +829,13 @@ export default function Reference() {
               onChange={handleFileUpload}
               style={{ display: 'none' }}
             />
-            {/* 上传按钮 - 主按钮样式，与导入地形按钮一致 */}
-            <Block 
-              onClick={triggerFileInput} 
-              $style={{
-                cursor: "pointer",
-                padding: "8px",
-                border: "1px solid #2855fc",
-                backgroundColor: "#2855fc",
-                borderRadius: "8px",
-                transition: "all 0.2s",
-                textAlign: "center",
-                position: "relative",
-                ':hover': {
-                  backgroundColor: "#1e3fd1",
-                  borderColor: "#1e3fd1"
-                }
-              }}
-            >
-              <Block $style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center"
-              }}>
-                <span style={{
-                  fontSize: "12px",
-                  fontWeight: "600",
-                  color: "#ffffff"
-                }}>
+            {/* 上传按钮 - 主按钮样式 */}
+            <div style={{ position: "relative" }}>
+              <div
+                className={css(primaryButtonStyle)}
+                onClick={triggerFileInput}
+              >
+                <div style={primaryButtonTextStyle}>
                   {isUploading ? (
                     <>上传中...{countdown > 0 && `(${countdown}s)`}</>
                   ) : fileName ? (
@@ -859,8 +843,8 @@ export default function Reference() {
                   ) : (
                     "点击上传文件"
                   )}
-                </span>
-              </Block>
+                </div>
+              </div>
               {showUploadSuccess && (
                 <Block $style={{
                   position: "absolute",
@@ -878,7 +862,7 @@ export default function Reference() {
                   上传完成
                 </Block>
               )}
-            </Block>
+            </div>
             {/* 云端导入快捷入口 */}
             <Block 
               onClick={handleCloudFile}

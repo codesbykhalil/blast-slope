@@ -6,9 +6,6 @@ import useLoginModal from "~/hooks/useLoginModal"
 import useDesignEditorContext from "~/hooks/useDesignEditorContext"
 import { DesignType } from "~/interfaces/DesignEditor"
 import tunnel1Icon from "~/assets/icons/slope-logo.png"
-import tunnel2Icon from "~/assets/icons/tunnel-2.png"
-import tunnel3Icon from "~/assets/icons/tunnel-3.png"
-import tunnel4Icon from "~/assets/icons/tunnel-4.png"
 import LoginModal from "~/components/LoginModal/LoginModal"
 import { useNavigate } from "react-router-dom"
 
@@ -155,8 +152,6 @@ function SelectModel() {
       
       <LoginModal isOpen={isOpen} onClose={() => setIsOpen(false)} />
 
-      {/* 删除一键设计模块按钮 */}
-
       <Grid style={{ 
         display: "flex", 
         justifyContent: "center" ,
@@ -176,7 +171,7 @@ function SelectModel() {
                   background: "rgba(130, 137, 197, 0.1)",
                   backdropFilter: "blur(10px)",
                   border: "1px solid rgba(255, 255, 255, 0.2)",
-                  maxWidth: "300px", // 限制卡片最大宽度
+                  maxWidth: "300px",
                   ":hover": {
                     background: "rgba(255,255,255,0.15)",
                     border: "1px solid rgba(255,255,255,0.3)",
@@ -205,3 +200,35 @@ function SelectModel() {
 }
 
 export default SelectModel
+
+
+/* ============================================
+ * 新版本首页（左右两栏布局 + 轮播图）
+ * 已注释保留，供团队评估后决定是否启用
+ * ============================================
+
+import React, { useState, useEffect } from "react"
+import { Block } from "baseui/block"
+import { Button } from "baseui/button"
+import { Input } from "baseui/input"
+import { styled } from "baseui"
+import { ChevronRight, ChevronLeft as ChevronLeftIcon } from "baseui/icon"
+import useDesignEditorContext from "~/hooks/useDesignEditorContext"
+import { DesignType } from "~/interfaces/DesignEditor"
+import { useNavigate } from "react-router-dom"
+import { useUserStore } from '~/store/userStore'
+import { userApi } from '~/api/user'
+import { toaster } from 'baseui/toast'
+import tunnel1Icon from "~/assets/icons/slope-logo.png"
+import { buttonColors, buttonSizes, buttonTypography, buttonEffects } from '~/styles/buttonStyles'
+
+// 导入轮播图片
+import carousel1 from "~/assets/images/carousel/carousel-1.jpg"
+import carousel2 from "~/assets/images/carousel/carousel-2.jpg"
+import carousel3 from "~/assets/images/carousel/carousel-3.jpg"
+
+// ... 新版本的完整代码在这里 ...
+// 包含左右两栏布局、轮播图、登录表单、切换账号等功能
+// 详见之前的实现
+
+============================================ */

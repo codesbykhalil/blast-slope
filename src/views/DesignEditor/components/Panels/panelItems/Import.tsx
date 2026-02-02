@@ -9,6 +9,7 @@ import Scrollable from "~/components/Scrollable"
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
 import { useModelStore, FileType } from "~/store/modelStore"
 import eventBus from "~/utils/eventBus"
+import InteractiveButton from "~/components/Button/InteractiveButton"
 import {
   panelTitleStyle,
   panelTitleContainerStyle,
@@ -17,11 +18,10 @@ import {
   fileNameStyle
 } from "~/styles/typographyStyles"
 import {
-  primaryButtonStyle,
   primaryButtonTextStyle
 } from "~/styles/buttonStyles"
 
-// 文件类型选项（移除图片类型：仅 3D / 点云）
+// 文件类型选项（3D / 点云）
 const fileTypeOptions = [
   { id: FileType.MODEL, name: "3D", description: "PLY 网格模型", icon: Cube, accept: ".ply" },
   { id: FileType.POINT_CLOUD, name: "点云", description: "PLY 点云", icon: Cloud, accept: ".ply" }
@@ -194,6 +194,8 @@ export default function Import() {
             fontWeight: 500,
             justifyContent: "space-between",
             padding: "1.4rem 1.5rem 0.6rem",
+            position: "relative",
+            zIndex: 0,  // 确保标题区域不会遮挡按钮
           }}
         >
           <Block $style={{
@@ -215,26 +217,22 @@ export default function Import() {
         <Block padding={"0 1.5rem 0"}>
           
           {/* 文件导入区域 */}
-          <Block marginBottom="2rem">
-            <div className={css({
-              marginTop: "0"
-            })}>
-              <div
-                onClick={() => {
-                  // 设置文件输入框的accept属性为所有支持的文件类型
-                  if (fileInputRef.current) {
-                    fileInputRef.current.accept = ".ply,.xyz,.pts,.csv,.pcd,.gltf,.json,.bin,.jpg,.jpeg,.png,.gif,.bmp"
-                  }
-                  // 触发文件选择
-                  fileInputRef.current?.click()
-                }}
-                className={css(primaryButtonStyle)}
-              >
-                <div style={primaryButtonTextStyle}>
-                  导入文件
-                </div>
+          <Block marginBottom="2rem" marginTop="0.5rem">
+            <InteractiveButton
+              variant="primary"
+              onClick={() => {
+                // 设置文件输入框的accept属性为所有支持的文件类型
+                if (fileInputRef.current) {
+                  fileInputRef.current.accept = ".ply,.xyz,.pts,.csv,.pcd,.gltf,.json,.bin,.jpg,.jpeg,.png,.gif,.bmp"
+                }
+                // 触发文件选择
+                fileInputRef.current?.click()
+              }}
+            >
+              <div style={primaryButtonTextStyle}>
+                导入文件
               </div>
-            </div>
+            </InteractiveButton>
             
             {/* 拖拽区域 */}
             <div

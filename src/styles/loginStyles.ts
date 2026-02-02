@@ -1,4 +1,5 @@
 import { styled } from 'baseui'
+import { buttonColors, buttonSizes, buttonTypography, buttonEffects } from './buttonStyles'
 
 export const LoginContainer = styled('div', {
   minHeight: '100vh',
@@ -12,17 +13,18 @@ export const LoginContainer = styled('div', {
 
 export const LoginCard = styled('div', {
   width: '400px',
-  padding: '2.5rem',
+  padding: '32px',
   backgroundColor: '#ffffff',
-  borderRadius: '12px',
-  boxShadow: '0 4px 20px rgba(0, 0, 0, 0.1)',
+  borderRadius: '16px',
+  boxShadow: '0 2px 8px rgba(0, 0, 0, 0.12)',
+  position: 'relative',
 })
 
 export const LoginTitle = styled('h1', {
   fontSize: '24px',
   textAlign: 'center',
   marginBottom: '2rem',
-  color: '#1a1a1a',
+  color: '#333333',
   fontWeight: '600',
 })
 
@@ -30,47 +32,62 @@ export const LoginSubtitle = styled('p', {
   fontSize: '14px',
   textAlign: 'center',
   marginBottom: '2rem',
-  color: '#666',
+  color: '#666666',
   fontWeight: '400',
 })
 
 export const inputOverrides = {
   Root: {
     style: {
-      borderRadius: '8px',
-      borderColor: '#e0e0e0',
+      borderRadius: '12px',
+      borderColor: '#E5E7EB',
+      backgroundColor: '#ffffff',
+      height: '48px',
+      transition: buttonEffects.transition,
+      ':hover': {
+        borderColor: '#000000',
+      },
       ':focus-within': {
-        borderColor: '#2855fc',
+        borderColor: buttonColors.primary,
       }
     }
   },
   Input: {
     style: {
       fontSize: '14px',
+      color: '#333333',
+      '::placeholder': {
+        color: '#999999',
+      }
     }
   }
 }
 
-// 主按钮样式 - 与爆区规划组件一致的蓝色
+// 主按钮样式 - 使用公共按钮样式
 export const buttonOverrides = {
   Root: {
     style: {
       width: '100%',
-      height: '44px',
-      color: '#ffffff',
-      backgroundColor: '#2855fc',
-      borderRadius: '8px',
+      height: '48px',
+      color: buttonColors.text,
+      backgroundColor: buttonColors.primary,
+      borderRadius: buttonSizes.borderRadius,
       fontSize: '14px',
-      fontWeight: '600',
-      border: '1px solid #2855fc',
-      transition: 'all 0.2s ease',
+      fontWeight: buttonTypography.fontWeight,
+      border: buttonSizes.borderWidth + ' solid ' + buttonColors.primary,
+      transition: buttonEffects.transition,
+      position: 'relative',
+      zIndex: buttonEffects.zIndexNormal,
       ':hover': {
-        backgroundColor: '#1e3fd1',
-        borderColor: '#1e3fd1',
+        backgroundColor: buttonColors.primaryHover,
+        borderColor: buttonColors.primaryHover,
+        transform: buttonEffects.hoverTransform,
+        boxShadow: buttonEffects.hoverShadow,
+        zIndex: buttonEffects.zIndexHover,
       },
       ':active': {
-        backgroundColor: '#1a36b8',
-        borderColor: '#1a36b8',
+        transform: buttonEffects.activeTransform,
+        zIndex: buttonEffects.zIndexHover,
       }
     }
   }

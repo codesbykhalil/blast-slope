@@ -19,38 +19,50 @@ export default function Optimization({ size = 24, isActive = false }: Optimizati
         filter: isActive ? 'drop-shadow(0 4px 8px rgba(40, 85, 252, 0.3))' : 'none'
       }}
     >
-      {/* 方案优化 - 齿轮+向上趋势箭头 */}
-      {/* 齿轮 */}
-      <circle
+      {/* 原子结构 - 中心核心 + 三个轨道椭圆 */}
+      
+      {/* 中心核心 - 六边形 */}
+      <path
+        d="M12 8L14.5 9.5L14.5 12.5L12 14L9.5 12.5L9.5 9.5L12 8Z"
+        stroke={isActive ? "#2855fc" : "currentColor"}
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        fill="none"
+      />
+      
+      {/* 轨道1 - 水平椭圆 */}
+      <ellipse
         cx="12"
-        cy="12"
-        r="3"
+        cy="11"
+        rx="9"
+        ry="4"
         stroke={isActive ? "#2855fc" : "currentColor"}
-        strokeWidth="2"
+        strokeWidth="1.5"
         fill="none"
       />
-      <path
-        d="M12 2V5M12 19V22M22 12H19M5 12H2M19.07 4.93L17 7M7 17L4.93 19.07M19.07 19.07L17 17M7 7L4.93 4.93"
+      
+      {/* 轨道2 - 倾斜椭圆（左上到右下） */}
+      <ellipse
+        cx="12"
+        cy="11"
+        rx="9"
+        ry="4"
+        transform="rotate(60 12 11)"
         stroke={isActive ? "#2855fc" : "currentColor"}
-        strokeWidth="2"
-        strokeLinecap="round"
+        strokeWidth="1.5"
         fill="none"
       />
-      {/* 向上趋势箭头 */}
-      <path
-        d="M16 8L20 4L16 4"
+      
+      {/* 轨道3 - 倾斜椭圆（右上到左下） */}
+      <ellipse
+        cx="12"
+        cy="11"
+        rx="9"
+        ry="4"
+        transform="rotate(-60 12 11)"
         stroke={isActive ? "#2855fc" : "currentColor"}
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        fill="none"
-      />
-      <path
-        d="M20 4L16 8"
-        stroke={isActive ? "#2855fc" : "currentColor"}
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
+        strokeWidth="1.5"
         fill="none"
       />
     </svg>

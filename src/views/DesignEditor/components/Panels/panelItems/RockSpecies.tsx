@@ -23,6 +23,10 @@ import {
   resultBoxStyle,
   fileNameStyle
 } from "~/styles/typographyStyles"
+import {
+  primaryButtonStyle,
+  primaryButtonTextStyle
+} from "~/styles/buttonStyles"
 
 // API 基础路径 - 使用生产环境接口
 const ROCK_TYPE_API = 'http://119.45.235.102:8089/rockType/all'
@@ -365,32 +369,10 @@ export default function () {
               <div
                 onClick={handleUploadClick}
                 title="AiBlast支持 .png，.jpg 和 .jpeg 的图片格式"
-                className={css({
-                  cursor: "pointer",
-                  padding: "8px",
-                  border: "1px solid #2855fc",
-                  backgroundColor: "#2855fc",
-                  borderRadius: "8px",
-                  transition: "all 0.2s",
-                  textAlign: "center",
-                  ":hover": {
-                    backgroundColor: "#1e3fd1",
-                    borderColor: "#1e3fd1",
-                  },
-                })}
+                className={css(primaryButtonStyle)}
               >
-                <div style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center"
-                }}>
-                  <span style={{ 
-                    fontSize: "12px",
-                    fontWeight: "600",
-                    color: "#ffffff"
-                  }}>
-                    点击上传岩样图片识别
-                  </span>
+                <div style={primaryButtonTextStyle}>
+                  点击上传岩样图片识别
                 </div>
               </div>
 

@@ -79,6 +79,16 @@ export const labelStyle: CSSProperties = {
   color: "#666666"
 }
 
+// ============ 列表项标题样式 ============
+// 用于列表中的项目标题，层级低于子标题
+
+export const listItemTitleStyle: CSSProperties = {
+  fontSize: "13px",
+  fontWeight: 500,
+  lineHeight: 1.5,
+  color: "#333333"
+}
+
 // ============ 数据/内容样式 ============
 // 用于表格数据、输入框内容等
 

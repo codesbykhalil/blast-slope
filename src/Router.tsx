@@ -10,6 +10,7 @@ import GraphicEditor from "~/views/DesignEditor/GraphicEditor"
  * 
  * 路径说明：
  * / - 首页，显示模板选择界面
+ * /login - 登录页面
  * /index - 全断面设计编辑器
  */
 function Router() {

@@ -2,7 +2,6 @@ import React , { useState, useEffect } from "react"
 import { useStyletron } from "baseui"
 import { Block } from "baseui/block"
 import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft"
-import Expand from "~/components/Icons/toolbar/Expand"
 import Scrollable from "~/components/Scrollable"
 import { useEditor } from "@layerhub-io/react"
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
@@ -18,20 +17,14 @@ import {
   containerSpacingStyle
 } from "~/styles/typographyStyles"
 
-import cucao1 from "~/assets/images/cucao1.png"
-import cucao2 from "~/assets/images/cucao2.png"
 import cucao3 from "~/assets/images/cucao3.png"
 import cucao4 from "~/assets/images/cucao4.png"
 import cucao5 from "~/assets/images/cucao5.png"
 
-import fenghua1 from "~/assets/images/fenghua1.png"
-import fenghua2 from "~/assets/images/fenghua2.png"
 import fenghua3 from "~/assets/images/fenghua3.png"
 import fenghua4 from "~/assets/images/fenghua4.png"
 import fenghua5 from "~/assets/images/fenghua5.png"
 
-import jiaojie1 from "~/assets/images/jiaojie1.png"
-import jiaojie2 from "~/assets/images/jiaojie2.png"
 import jiaojie3 from "~/assets/images/jiaojie3.png"
 import jiaojie4 from "~/assets/images/jiaojie4.png"
 import jiaojie5 from "~/assets/images/jiaojie5.png"
@@ -47,63 +40,99 @@ interface OptionItem {
 }
 
 const roughnessOptions: OptionItem[] = [
-  // { name: "平直", value: 1, image: cucao1 },
-  // { name: "稍凹凸", value: 2, image: cucao2 },
   { name: "粗糙", value: 3, image: cucao3 },
   { name: "波状", value: 4, image: cucao4 },
   { name: "崎岖", value: 5, image: cucao5 },
 ]
 
 const weatheringOptions: OptionItem[] = [
-  // { name: "全风化", value: 1, image: fenghua1 },
-  // { name: "强风化", value: 2, image: fenghua2 },
   { name: "中风化", value: 3, image: fenghua3 },
   { name: "微风化", value: 4, image: fenghua4 },
   { name: "未风化", value: 5, image: fenghua5 },
 ]
 
 const cementingOptions: OptionItem[] = [
-  // { name: "无胶结", value: 1, image: jiaojie1 },
-  // { name: "弱胶结", value: 2, image: jiaojie2 },
   { name: "中胶结", value: 3, image: jiaojie3 },
   { name: "强胶结", value: 4, image: jiaojie4 },
   { name: "极强胶结", value: 5, image: jiaojie5 },
 ]
 
-// 公共样式
+// 公共样式常量
 const commonStyles = {
+  // 选项卡片容器样式 - 简洁阴影风格
   optionCard: (isSelected: boolean, isDisabled: boolean) => ({
-    cursor: isDisabled ? "not-allowed" : "pointer",
-    overflow: "hidden",
-    transition: "all 0.2s",
-    position: "relative",
-    border: "2px solid",
-    borderColor: isSelected ? "#90caf9" : "transparent",
-    boxShadow: isSelected ? "none" : "0 0 0 1px #e0e0e0",
-    borderRadius: "8px",
+    borderRadius: "18px", // 外圆角
+    overflow: "visible",
+    border: "none",
+    backgroundColor: "#ffffff",
+    transition: "all 0.2s ease",
+    position: "relative" as const,
     opacity: isDisabled ? 0.5 : 1,
-    backgroundColor: "transparent", // 卡片背景始终透明
+    cursor: "default",
+    display: "flex",
+    flexDirection: "column" as const,
+    padding: "4px",
+    boxShadow: "0 2px 8px rgba(0, 0, 0, 0.12)", // 去除选中时的蓝色阴影
+  }),
+  
+  // 图片容器样式 - 正方形，无边框
+  imageContainer: {
+    position: "relative" as const,
+    width: "100%",
+    paddingBottom: "100%",
+    overflow: "hidden",
+    borderRadius: "14px", // 内圆角 (外圆角16px - 内边距4px = 12px)
+  },
+  
+  // 图片样式
+  optionImage: (isDisabled: boolean, type?: 'roughness' | 'weathering' | 'cementing') => ({
+    position: "absolute" as const,
+    top: 0,
+    left: 0,
+    width: "100%",
+    height: "100%",
+    objectFit: (type === 'roughness' ? "contain" : "cover") as const,
+    borderRadius: "0",
+    filter: isDisabled ? "grayscale(100%)" : "none",
+  }),
+  
+  // 按钮容器样式
+  buttonContainer: {
+    width: "100%",
+    padding: "4px 0 0 0",
+    borderTop: "none",
+  },
+  
+  // 按钮样式
+  buttonStyle: (isDisabled: boolean, isSelected: boolean) => ({
+    width: "100%",
+    padding: "4px 8px",
+    height: "28px",
+    fontSize: "12px",
+    fontWeight: 500,
+    border: "none",
+    borderRadius: "14px", // 按钮圆角与图片容器保持一致
+    backgroundColor: isSelected ? "#2855fc" : "#f5f5f5",
+    color: isSelected ? "#ffffff" : "#666666",
+    cursor: isDisabled ? "not-allowed" : "pointer",
+    transition: "all 0.2s",
+    boxShadow: "none",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
     ":hover": {
-      borderColor: isDisabled ? "transparent" : "#90caf9",
-      backgroundColor: isDisabled ? "transparent" : "#f5f5f5",
+      backgroundColor: isDisabled 
+        ? (isSelected ? "#2855fc" : "#f5f5f5") 
+        : (isSelected ? "#1e3fd1" : "#e8e8e8"),
+      transform: isDisabled ? "none" : "translateY(-1px)",
+      boxShadow: isDisabled 
+        ? "none"
+        : (isSelected ? "0 2px 4px rgba(40, 85, 252, 0.2)" : "0 2px 4px rgba(0, 0, 0, 0.1)"),
+    },
+    ":active": {
+      transform: isDisabled ? "none" : "translateY(0)",
     },
   }),
-  optionImage: (isDisabled: boolean, type?: 'roughness' | 'weathering' | 'cementing') => ({
-    width: "100%",
-    height: "80px",
-    objectFit: type === 'roughness' ? "contain" : "cover",
-    marginBottom: "0", // 去掉底部边距，让填充色紧贴图片
-    filter: isDisabled ? "#a6d8e2" : "none",
-    borderRadius: type === 'roughness' ? "0" : "8px 8px 0 0",
-  }),
-  optionText: (isDisabled: boolean, isSelected: boolean) => ({
-    fontSize: "12px",
-    textAlign: "center",
-    color: isDisabled ? "#999" : "black",
-    padding: "0 4px 4px",
-    backgroundColor: isSelected ? "#90caf9" : "transparent", // 选中时文字区域有背景色
-    transition: "background-color 0.2s",
-  })
 }
 
 // 选项卡组件
@@ -125,48 +154,59 @@ const OptionCard = ({
   css: (styles: any) => string
 }) => {
   return (
-    <div 
-      onClick={onClick}
-      className={css(commonStyles.optionCard(isSelected, isDisabled))}
-    >
-      {/* 缩放按钮 - 仅在粗糙程度显示 */}
-      {type === 'roughness' && (
-        <div
-          onClick={(e) => {
-            e.stopPropagation()
-            onZoomClick(option.image)
-          }}
-          className={css({
-            position: "absolute",
-            top: "4px",
-            right: "4px",
-            width: "24px",
-            height: "24px",
-            backgroundColor: "#E9E9EC",
-            borderRadius: "4px",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            cursor: "pointer",
-            zIndex: 10,
-            transition: "all 0.2s",
-            ":hover": {
+    <div className={css(commonStyles.optionCard(isSelected, isDisabled))}>
+      {/* 图片容器 - 正方形 */}
+      <div className={css(commonStyles.imageContainer)}>
+        {/* 缩放按钮 - 仅在粗糙程度显示 */}
+        {type === 'roughness' && (
+          <div
+            onClick={(e) => {
+              e.stopPropagation()
+              onZoomClick(option.image)
+            }}
+            className={css({
+              position: "absolute",
+              top: "4px",
+              right: "4px",
+              width: "24px",
+              height: "24px",
               backgroundColor: "#E9E9EC",
-            }
-          })}
-        >
-          <div style={{ color: "white" }}>
-            <Expand size={14} />
+              borderRadius: "4px",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              cursor: "pointer",
+              zIndex: 10,
+              transition: "all 0.2s",
+              ":hover": {
+                backgroundColor: "#D0D0D5",
+              }
+            })}
+          >
+            {/* 对角直角线条图标 - 左下和右上 */}
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+              {/* 左下角直角 */}
+              <path d="M1 13V9M1 13H5" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+              {/* 右上角直角 */}
+              <path d="M13 1V5M13 1H9" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+            </svg>
           </div>
-        </div>
-      )}
-      <img
-        src={option.image}
-        className={css(commonStyles.optionImage(isDisabled, type))}
-      />
-      {/* 名称文字区域 - 选中状态的背景色只显示在这里 */}
-      <div className={css(commonStyles.optionText(isDisabled, isSelected))}>
-        {option.name}
+        )}
+        <img
+          src={option.image}
+          className={css(commonStyles.optionImage(isDisabled, type))}
+        />
+      </div>
+      {/* 按钮容器 */}
+      <div className={css(commonStyles.buttonContainer)}>
+        {/* 视觉按钮 - 点击触发选择 */}
+        <button
+          onClick={onClick}
+          disabled={isDisabled}
+          className={css(commonStyles.buttonStyle(isDisabled, isSelected))}
+        >
+          {option.name}
+        </button>
       </div>
     </div>
   );
@@ -194,11 +234,6 @@ export default function RockStructureFace() {
       cookie.set('rock_face_score', JSON.stringify({...storeState.selectedValues, [type]: option.value}), { expires: 7 })
       console.log("全局状态更新:", {...storeState.selectedValues, [type]: option.value})
     }
-
-  const handleReset = () => {
-    resetValues()
-    cookie.remove('rock_face_score')
-  }
 
   const handleZoomClick = (image: string) => {
     setZoomedImage(image)
@@ -288,15 +323,14 @@ export default function RockStructureFace() {
           <Block $style={containerSpacingStyle}>
             <Block $style={sectionTitleContainerStyle}>
               <span style={sectionTitleBarStyle}></span>
-              <span style={sectionTitleStyle}>岩石结构面分值</span>
+              <span style={sectionTitleStyle}>判定的岩石结构面分值</span>
             </Block>
             
             {/* 分值显示框*/}
             <Block
-              onClick={totalScore ? handleReset : undefined}
               $style={{
                 ...resultBoxStyle,
-                cursor: totalScore ? 'pointer' : 'default',
+                cursor: "default",
               }}
             >
               <span style={{ color: "#333" }}>
