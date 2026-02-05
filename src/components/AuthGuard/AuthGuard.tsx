@@ -25,20 +25,12 @@ export default function AuthGuard({ children }: AuthGuardProps) {
       }
     }
 
-    const publicPaths = ['/login', '/']
+    const publicPaths = ['/']
     
-    // 如果在登录页且token存在，重定向到首页
-    if (hasToken && location.pathname === '/login') {
-      const targetPath = sessionStorage.getItem('targetPath') || '/'
-      sessionStorage.removeItem('targetPath')
-      navigate(targetPath, { replace: true })
-      return
-    }
-    
-    // 如果未登录且不在公开页面，重定向到登录页
+    // 如果未登录且不在公开页面（首页），重定向到首页
     if (!hasToken && !publicPaths.includes(location.pathname)) {
       sessionStorage.setItem('targetPath', location.pathname)
-      navigate('/login')
+      navigate('/')
     }
   }, [isLoggedIn, location.pathname, navigate, setIsLoggedIn, setUserInfo])
 

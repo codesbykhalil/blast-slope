@@ -1317,50 +1317,20 @@ export default function BlastArea() {
               gap: "12px",
               justifyContent: "center"
             }}>
-              <button
+              <div
                 onClick={handleConfirmDialogCancel}
-                style={{
-                  padding: "10px 24px",
-                  fontSize: "14px",
-                  fontWeight: 500,
-                  color: "#666",
-                  backgroundColor: "#f5f5f5",
-                  border: "1px solid #ddd",
-                  borderRadius: "8px",
-                  cursor: "pointer",
-                  transition: "all 0.2s"
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = "#eee";
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = "#f5f5f5";
-                }}
+                className={css(secondaryButtonStyle)}
+                style={{ width: "auto", minWidth: "80px" }}
               >
-                取消
-              </button>
-              <button
+                <div style={secondaryButtonTextStyle}>取消</div>
+              </div>
+              <div
                 onClick={handleConfirmDialogOk}
-                style={{
-                  padding: "10px 24px",
-                  fontSize: "14px",
-                  fontWeight: 500,
-                  color: "white",
-                  backgroundColor: "#2855fc",
-                  border: "none",
-                  borderRadius: "8px",
-                  cursor: "pointer",
-                  transition: "all 0.2s"
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = "#1e3fd1";
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = "#2855fc";
-                }}
+                className={css(primaryButtonStyle)}
+                style={{ width: "auto", minWidth: "80px" }}
               >
-                确定
-              </button>
+                <div style={primaryButtonTextStyle}>确定</div>
+              </div>
             </div>
           </div>
         </div>,

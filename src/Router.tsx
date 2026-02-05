@@ -1,27 +1,23 @@
 import { BrowserRouter, Routes, Route } from "react-router-dom"
 import Dashboard from "~/views/Dashboard"
-import Login from "~/views/Login/Login"
 import AuthGuard from "./components/AuthGuard/AuthGuard"
-import SelectModel from "~/views/DesignEditor/SelectModel"
+import MainEditor from "~/views/DesignEditor/MainEditor"
 import GraphicEditor from "~/views/DesignEditor/GraphicEditor"
 
 /**
  * 应用路由配置
  * 
  * 路径说明：
- * / - 首页，显示模板选择界面
- * /login - 登录页面
- * /index - 全断面设计编辑器
+ * / - 首页，显示模板选择界面（整合登录功能）
  */
 function Router() {
   return (
     <BrowserRouter>
       <AuthGuard>
         <Routes>
-          <Route path="/" element={<SelectModel />} />
+          <Route path="/" element={<MainEditor />} />
           <Route path="/index" element={<GraphicEditor />} />
           <Route path="/manage" element={<Dashboard />} />
-          <Route path="/login" element={<Login />} />
         </Routes>
       </AuthGuard>
     </BrowserRouter>

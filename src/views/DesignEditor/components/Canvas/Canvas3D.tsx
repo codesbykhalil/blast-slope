@@ -796,30 +796,40 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     const animate = () => {
       animationFrameRef.current = requestAnimationFrame(animate);
 
+      // 更新控制器（阻尼效果需要持续更新）
+      let controlsNeedUpdate = false;
       if (controlsRef.current) {
-        controlsRef.current.update();
+        controlsNeedUpdate = controlsRef.current.update();
       }
 
-      if (axesRendererRef.current && axesSceneRef.current && axesCameraRef.current && cameraRef.current) {
-        const mainCamera = cameraRef.current;
-        const axesCamera = axesCameraRef.current;
-        const target = controlsRef.current ? controlsRef.current.target : axesOrigin.current;
-        const tempVec = axesTempVec.current;
-        tempVec.copy(mainCamera.position).sub(target);
-        if (tempVec.lengthSq() === 0) {
-          tempVec.set(0, 0, 1);
+      // 只在需要更新时才渲染坐标轴和主场景
+      const shouldRender = needsUpdateRef.current || controlsNeedUpdate;
+      
+      if (shouldRender) {
+        // 更新坐标轴渲染器（只在需要渲染时更新）
+        if (axesRendererRef.current && axesSceneRef.current && axesCameraRef.current && cameraRef.current) {
+          const mainCamera = cameraRef.current;
+          const axesCamera = axesCameraRef.current;
+          const target = controlsRef.current ? controlsRef.current.target : axesOrigin.current;
+          const tempVec = axesTempVec.current;
+          tempVec.copy(mainCamera.position).sub(target);
+          if (tempVec.lengthSq() === 0) {
+            tempVec.set(0, 0, 1);
+          }
+          tempVec.normalize().multiplyScalar(axesCameraDistance);
+          axesCamera.position.copy(tempVec);
+          axesCamera.up.copy(mainCamera.up);
+          axesCamera.lookAt(0, 0, 0);
+          axesCamera.updateProjectionMatrix();
+          axesRendererRef.current.render(axesSceneRef.current, axesCamera);
         }
-        tempVec.normalize().multiplyScalar(axesCameraDistance);
-        axesCamera.position.copy(tempVec);
-        axesCamera.up.copy(mainCamera.up);
-        axesCamera.lookAt(0, 0, 0);
-        axesCamera.updateProjectionMatrix();
-        axesRendererRef.current.render(axesSceneRef.current, axesCamera);
-      }
 
-      // 参考three3.html：每帧都无条件渲染，确保透明度变化立即可见
-      // three3.html的animate函数：renderer.render(scene, camera); 没有任何条件判断
-      rendererRef.current!.render(sceneRef.current!, cameraRef.current!);
+        // 渲染主场景
+        if (rendererRef.current && sceneRef.current && cameraRef.current) {
+          rendererRef.current.render(sceneRef.current, cameraRef.current);
+          needsUpdateRef.current = false; // 渲染后重置标记
+        }
+      }
     };
 
     animate();

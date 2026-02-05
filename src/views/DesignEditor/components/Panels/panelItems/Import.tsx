@@ -3,6 +3,8 @@ import { useStyletron } from "baseui"
 import { Block } from "baseui/block"
 import { Button } from "baseui/button"
 import { StatefulPopover, PLACEMENT } from "baseui/popover"
+import { createPortal } from "react-dom"
+import { toaster } from "baseui/toast"
 import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft"
 import { Cube, Cloud } from "~/components/Icons/common"
 import Scrollable from "~/components/Scrollable"
@@ -50,11 +52,62 @@ export default function Import() {
   const [isDragOver, setIsDragOver] = useState(false)
   const [thumbnailUrl, setThumbnailUrl] = useState<string | null>(null)
   const [isHovering, setIsHovering] = useState(false)
+  const [showLoadingModal, setShowLoadingModal] = useState(false)
+  const [loadingProgress, setLoadingProgress] = useState({ model: false, thumbnail: false })
 
   // 生成缓存键（使用文件名和类型）
   const getThumbKey = (name?: string | null, type?: FileType) => `${name || ''}|${type || ''}`
 
+  // 监听模型加载完成
+  React.useEffect(() => {
+    const onModelReady = () => {
+      console.log('[Import] 模型加载完成')
+      setLoadingProgress(prev => ({ ...prev, model: true }))
+    }
+    const off = eventBus.on('modelLoadComplete', onModelReady)
+    return () => off()
+  }, [])
+
+  // 当模型和缩略图都准备好时，关闭加载弹窗
+  React.useEffect(() => {
+    // 只有在加载弹窗显示时才处理完成逻辑
+    if (showLoadingModal && loadingProgress.model && loadingProgress.thumbnail) {
+      console.log('[Import] 模型和缩略图都已准备好，关闭加载弹窗')
+      setTimeout(() => {
+        setShowLoadingModal(false)
+        setLoadingProgress({ model: false, thumbnail: false })
+        // 显示导入成功的toast
+        toaster.positive('导入成功', { autoHideDuration: 2000 })
+      }, 300) // 短暂延迟，让用户看到完成状态
+    }
+  }, [loadingProgress, showLoadingModal])
+
   // 当文件导入时：监听缩略图生成完成事件（缩略图由Canvas2D自动生成）
+  // 使用全局事件监听器，即使组件卸载也能接收缩略图
+  React.useEffect(() => {
+    // 全局监听缩略图生成完成事件（即使组件未挂载也能接收）
+    const onReady = (data: string | { url: string; fileType?: FileType }) => {
+      console.log('[Import] 收到缩略图生成完成事件')
+      const url = typeof data === 'string' ? data : data.url
+      const thumbFileType = typeof data === 'object' ? (data.fileType || fileType) : fileType
+      const currentFileName = useModelStore.getState().plyFileName
+      const thumbKey = getThumbKey(currentFileName, thumbFileType)
+      
+      // 存储到全局store
+      useModelStore.getState().setThumbnail(thumbKey, url)
+      
+      // 如果当前组件挂载且文件匹配，更新本地状态
+      if (currentFileName === plyFileName && thumbFileType === fileType) {
+        setThumbnailUrl(url)
+        setLoadingProgress(prev => ({ ...prev, thumbnail: true }))
+      }
+    }
+    
+    const off = eventBus.on('modelThumbnailReady', onReady)
+    return () => off()
+  }, [plyFileName, fileType]) // 添加依赖以便正确匹配
+  
+  // 当文件或类型变化时，检查缓存并更新显示
   React.useEffect(() => {
     if (!plyFileUrl || !plyFileName) { 
       setThumbnailUrl(null)
@@ -65,30 +118,20 @@ export default function Import() {
     const key = getThumbKey(plyFileName, fileType)
     if (thumbnails && thumbnails[key]) {
       setThumbnailUrl(thumbnails[key])
-      return 
+    } else {
+      // 如果缓存中没有，显示"生成中"状态
+      setThumbnailUrl(null)
     }
-    
-    // 监听缩略图生成完成事件（由Canvas2D自动生成并发送）
-    const onReady = (data: string | { url: string; fileType?: FileType }) => {
-      const url = typeof data === 'string' ? data : data.url
-      const thumbFileType = typeof data === 'object' ? (data.fileType || fileType) : fileType
-      const thumbKey = getThumbKey(plyFileName, thumbFileType)
-      if (thumbFileType === fileType) {
-        setThumbnailUrl(url)
-      }
-      setThumbnail(thumbKey, url)
-    }
-    const off = eventBus.on('modelThumbnailReady', onReady)
-    // 注意：不再手动请求缩略图，因为Canvas2D会在首次导入时自动生成
-    return () => off()
-  }, [plyFileUrl, plyFileName, fileType, thumbnails, setThumbnail])
+  }, [plyFileUrl, plyFileName, fileType, thumbnails])
 
   // 处理文件选择
   const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     if (!file) return
 
-    setIsUploading(true)
+    // 显示加载弹窗
+    setShowLoadingModal(true)
+    setLoadingProgress({ model: false, thumbnail: false })
     
     // 创建文件URL
     const fileUrl = URL.createObjectURL(file)
@@ -111,10 +154,6 @@ export default function Import() {
     
     // 触发3D画布重新渲染
     eventBus.emit('startCanvasRendering')
-    
-    setTimeout(() => {
-      setIsUploading(false)
-    }, 1000)
 
     // 重置 input 值，便于重复选择同一文件
     if (fileInputRef.current) fileInputRef.current.value = ''
@@ -323,6 +362,130 @@ export default function Import() {
           </Block>
         </Block>
       </Scrollable>
+      
+      {/* 加载弹窗 */}
+      {showLoadingModal && createPortal(
+        <div
+          style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: "rgba(0, 0, 0, 0.6)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 10000,
+            backdropFilter: "blur(4px)"
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: "white",
+              borderRadius: "16px",
+              padding: "32px 40px",
+              minWidth: "320px",
+              maxWidth: "400px",
+              boxShadow: "0 8px 32px rgba(0, 0, 0, 0.3)",
+              textAlign: "center"
+            }}
+          >
+            {/* 加载动画 */}
+            <div style={{ marginBottom: "20px" }}>
+              <div
+                style={{
+                  width: "60px",
+                  height: "60px",
+                  margin: "0 auto",
+                  border: "4px solid #f0f0f0",
+                  borderTop: "4px solid #2855fc",
+                  borderRadius: "50%",
+                  animation: "spin 1s linear infinite"
+                }}
+              />
+              <style>{`
+                @keyframes spin {
+                  0% { transform: rotate(0deg); }
+                  100% { transform: rotate(360deg); }
+                }
+              `}</style>
+            </div>
+            
+            {/* 标题 */}
+            <div style={{ 
+              fontSize: "18px", 
+              fontWeight: 600, 
+              color: "#1a1a1a",
+              marginBottom: "16px"
+            }}>
+              正在导入模型
+            </div>
+            
+            {/* 进度提示 */}
+            <div style={{ 
+              fontSize: "14px", 
+              color: "#666",
+              lineHeight: "1.6"
+            }}>
+              <div style={{ 
+                display: "flex", 
+                alignItems: "center", 
+                justifyContent: "center",
+                marginBottom: "8px"
+              }}>
+                <span style={{ 
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  width: "16px",
+                  height: "16px",
+                  marginRight: "8px",
+                  borderRadius: "50%",
+                  backgroundColor: loadingProgress.model ? "#52c41a" : "#d9d9d9",
+                  transition: "background-color 0.3s"
+                }}>
+                  {loadingProgress.model && (
+                    <span style={{ 
+                      color: "white", 
+                      fontSize: "12px",
+                      fontWeight: "bold"
+                    }}>✓</span>
+                  )}
+                </span>
+                <span>加载模型数据</span>
+              </div>
+              <div style={{ 
+                display: "flex", 
+                alignItems: "center", 
+                justifyContent: "center"
+              }}>
+                <span style={{ 
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  width: "16px",
+                  height: "16px",
+                  marginRight: "8px",
+                  borderRadius: "50%",
+                  backgroundColor: loadingProgress.thumbnail ? "#52c41a" : "#d9d9d9",
+                  transition: "background-color 0.3s"
+                }}>
+                  {loadingProgress.thumbnail && (
+                    <span style={{ 
+                      color: "white", 
+                      fontSize: "12px",
+                      fontWeight: "bold"
+                    }}>✓</span>
+                  )}
+                </span>
+                <span>生成缩略图</span>
+              </div>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
     </Block>
   )
 }

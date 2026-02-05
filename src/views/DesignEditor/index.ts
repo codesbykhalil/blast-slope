@@ -1,3 +1,3 @@
-import SelectModel from "./SelectModel"
-export default SelectModel
+import MainEditor from "./MainEditor"
+export default MainEditor
 

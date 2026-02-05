@@ -22,6 +22,7 @@ import CloudFileModal from './CloudFileModal'
 import SaveFileModal from './SaveFileModal'
 import { mockSaveToCloudApi, saveToLocalFile, getCurrentProjectData } from '~/api/saveFile'
 import { toast } from 'react-toastify'
+import { toaster } from 'baseui/toast'
 // 导入菜单图标
 import { User, Folder, Settings, Book, LogOut } from '~/components/Icons/menu'
 
@@ -303,10 +304,12 @@ function UserMenu({ onClose }: { onClose: () => void }) {
         resetStructure()
         setIsLoggedIn(false)
         setUserInfo(null)
-        setUsername('')  // 清除用户名
+        // 不清除用户名，保留用户信息
         setEditorType('NONE')
         onClose()
-        navigate('/login')
+        // 显示退出成功提示
+        toaster.positive('已退出登录', { autoHideDuration: 2000 })
+        navigate('/')  // 导航到首页
       }
     }
   }

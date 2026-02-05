@@ -55,9 +55,6 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
   // 边界线和标记点存储
   const boundaryLinesRef = useRef<THREE.Line[]>([]);
   const coordMarkersRef = useRef<THREE.Mesh[]>([]);
-  
-  // 缩略图生成相关
-  const thumbnailGeneratedRef = useRef<boolean>(false); // 标记是否已生成缩略图
 
   // 计算立方体变换
   const cubeTransform = `rotateX(${cubeRotation.x}deg) rotateY(${cubeRotation.y}deg)`;
@@ -343,7 +340,35 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       plyMeshRef.current = mesh;
 
       // 调整相机到当前视图
-      adjustCameraToView();
+      // 注意：这里直接调用，不需要将adjustCameraToView作为依赖项
+      if (cameraRef.current && controlsRef.current && mesh && sceneRef.current) {
+        const config = VIEW_CONFIGS[currentView];
+        
+        // 计算模型边界框
+        const boundingBox = new THREE.Box3().setFromObject(mesh);
+        if (!boundingBox.isEmpty()) {
+          const center = boundingBox.getCenter(new THREE.Vector3());
+          const size = boundingBox.getSize(new THREE.Vector3());
+          const maxDim = Math.max(size.x, size.y, size.z);
+          
+          if (maxDim > 0) {
+            // 计算相机距离
+            const fov = cameraRef.current.fov * (Math.PI / 180);
+            const distance = maxDim * 0.8 / Math.tan(fov / 2);
+
+            // 设置相机位置和朝向
+            const direction = new THREE.Vector3(...config.position).normalize();
+            cameraRef.current.position.copy(center).add(direction.multiplyScalar(distance));
+            cameraRef.current.up.set(...config.up);
+            cameraRef.current.lookAt(center);
+            cameraRef.current.updateProjectionMatrix();
+
+            // 设置控制器
+            controlsRef.current.target.copy(center);
+            controlsRef.current.update();
+          }
+        }
+      }
 
       // 触发一次渲染
       needsUpdateRef.current = true;
@@ -351,26 +376,26 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       // 标记模型就绪
       modelReadyRef.current = true;
       
-      // 首次导入时生成缩略图（使用离屏渲染器）
-      if (!thumbnailGeneratedRef.current && plyFileUrl) {
-        thumbnailGeneratedRef.current = true;
-        
-        // 导入缩略图生成工具
-        import('../../../../utils/thumbnailGenerator').then(({ generateThumbnail }) => {
-          const thumbFileType = fileType === FileType.MODEL ? 'model' : 'pointCloud';
-          generateThumbnail(plyFileUrl, thumbFileType)
-            .then((dataUrl) => {
-              console.log('[Canvas2D] 缩略图生成成功');
-              // 发送缩略图就绪事件
-              eventBus.emit('modelThumbnailReady', dataUrl);
-            })
-            .catch((error) => {
-              console.error('[Canvas2D] 缩略图生成失败:', error);
-            });
-        });
-      }
+      // 发送模型加载完成事件
+      console.log('[Canvas2D] 模型加载完成，发送事件');
+      eventBus.emit('modelLoadComplete');
+      
+      // 生成缩略图（使用离屏渲染器）
+      // 每次加载模型都生成缩略图，因为可能是不同的文件类型
+      import('../../../../utils/thumbnailGenerator').then(({ generateThumbnail }) => {
+        const thumbFileType = fileType === FileType.MODEL ? 'model' : 'pointCloud';
+        generateThumbnail(plyFileUrl, thumbFileType)
+          .then((dataUrl) => {
+            console.log('[Canvas2D] 缩略图生成成功，文件类型:', thumbFileType);
+            // 发送缩略图就绪事件，包含文件类型信息
+            eventBus.emit('modelThumbnailReady', { url: dataUrl, fileType });
+          })
+          .catch((error) => {
+            console.error('[Canvas2D] 缩略图生成失败:', error);
+          });
+      });
     }, undefined, err => console.error('Canvas2D 加载失败', err));
-  }, [plyFileUrl, fileType, adjustCameraToView]);
+  }, [plyFileUrl, fileType, currentView]);
 
   // 更新渲染器尺寸
   const updateRendererSize = useCallback(() => {
@@ -393,14 +418,17 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     const animate = () => {
       animationFrameRef.current = requestAnimationFrame(animate);
 
+      // 更新控制器（阻尼效果需要持续更新）
+      let controlsNeedUpdate = false;
       if (controlsRef.current) {
-        controlsRef.current.update();
+        // OrbitControls.update() 返回 true 表示控制器状态发生了变化
+        controlsNeedUpdate = controlsRef.current.update();
       }
 
-      // 参考three3.html：每帧都无条件渲染，确保透明度变化立即可见
-      // three3.html的animate函数：renderer.render(scene, camera); 没有任何条件判断
-      if (sceneRef.current && cameraRef.current && rendererRef.current) {
+      // 按需渲染：只在需要更新或控制器变化时才渲染
+      if ((needsUpdateRef.current || controlsNeedUpdate) && sceneRef.current && cameraRef.current && rendererRef.current) {
         rendererRef.current.render(sceneRef.current, cameraRef.current);
+        needsUpdateRef.current = false; // 渲染后重置标记
       }
     };
 
@@ -478,7 +506,6 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       coordMarkersRef.current = [];
       
       modelReadyRef.current = false;
-      thumbnailGeneratedRef.current = false; // 重置缩略图标记
       needsUpdateRef.current = true;
       if (rendererRef.current && sceneRef.current && cameraRef.current) {
         rendererRef.current.clear();
