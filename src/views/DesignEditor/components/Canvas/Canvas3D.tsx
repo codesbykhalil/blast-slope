@@ -573,6 +573,10 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
   const loadPLYModel = useCallback(() => {
     if (!sceneRef.current || !cameraRef.current || !controlsRef.current) return;
 
+    // 清除模型标记（加载新模型时）
+    sessionStorage.removeItem('currentModelFileName')
+    console.log('[Canvas3D] 开始加载新模型，已清除旧模型标记')
+
     // 清理之前的模型
     if (plyMeshRef.current) {
       sceneRef.current.remove(plyMeshRef.current);
@@ -654,6 +658,10 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       // 触发一次渲染
       needsUpdateRef.current = true;
       modelReadyRef.current = true;
+      
+      // 设置模型加载标记
+      sessionStorage.setItem('currentModelFileName', modelFilePath)
+      console.log('[Canvas3D] 3D模型加载完成，已设置模型标记')
     }, undefined, err => console.error('加载失败', err));
   }, [plyFileUrl]);
 
@@ -1901,7 +1909,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
   }, [])
 
   const clearAllSceneArtifacts = useCallback(() => {
-    console.log('[Canvas3D] 一键清除触发')
+    console.log('[Canvas3D] 一键清除触发 - 仅清除爆区规划数据')
     slopePointMarkersRef.current.forEach((marker) => {
       sceneRef.current?.remove(marker)
       marker.geometry.dispose()
@@ -1937,6 +1945,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
       }
     })
     holeMarkersRef.current = []
+    console.log('[Canvas3D] 已清除炮孔标记')
 
     clearSlopeBoundaryLines()
     clearMeshBoundaryLines()
@@ -1958,6 +1967,10 @@ const generateMeshBoundaryLines = useCallback(async () => {
 
     restoreOriginalVertexColors()
     clearSelectionData()
+
+    // 清除 selectionStore 中的选点数据（爆区规划的选点）
+    useSelectionStore.getState().clearPoints()
+    console.log('[Canvas3D] 已清除爆区规划选点数据')
 
     eventBus.emit('displayBoundaryLines', [])
     eventBus.emit('markCoordinatePoints', [])

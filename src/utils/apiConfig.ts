@@ -9,10 +9,15 @@ const isDevelopment = import.meta.env.DEV || import.meta.env.MODE === 'developme
 
 // API基础地址配置
 export const API_CONFIG = {
-  // Flask后端API地址
+  // Flask后端API地址 (app3.py - 端口5000)
   FLASK_BASE_URL: isDevelopment 
     ? 'http://localhost:5000'  // 本地开发
     : 'http://212.64.29.33:5001',  // 生产环境
+  
+  // 起爆网络API地址 (app_denotation.py - 端口5002)
+  DETONATION_NETWORK_BASE_URL: isDevelopment
+    ? 'http://localhost:5002'  // 本地开发
+    : 'http://212.64.29.33:5002',  // 生产环境
   
   // 其他API地址（如果有）
   OTHER_API_BASE_URL: 'http://212.64.29.33:8088',
@@ -20,7 +25,7 @@ export const API_CONFIG = {
 };
 
 /**
- * 获取Flask API的完整URL
+ * 获取Flask API的完整URL (app3.py - 端口5000)
  * @param endpoint API端点（如 '/process_slope_ply'）
  * @returns 完整的API URL
  */
@@ -28,6 +33,16 @@ export function getFlaskApiUrl(endpoint: string): string {
   // 移除开头的斜杠（如果有）
   const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
   return `${API_CONFIG.FLASK_BASE_URL}${cleanEndpoint}`;
+}
+
+/**
+ * 获取起爆网络API的完整URL (app_denotation.py - 端口5002)
+ * @param endpoint API端点（如 '/design_detonation_network'）
+ * @returns 完整的API URL
+ */
+export function getDetonationNetworkApiUrl(endpoint: string): string {
+  const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+  return `${API_CONFIG.DETONATION_NETWORK_BASE_URL}${cleanEndpoint}`;
 }
 
 /**
@@ -52,4 +67,3 @@ export function getImageApiUrl(endpoint: string): string {
 
 // 导出当前环境信息
 export const isLocalDevelopment = isDevelopment;
-

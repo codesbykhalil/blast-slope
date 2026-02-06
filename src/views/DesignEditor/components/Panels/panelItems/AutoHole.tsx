@@ -38,6 +38,18 @@ export default function AutoHole() {
   const resetBlastAreaState = useBlastAreaStore((state) => state.resetState)
   const selectionPoints = useSelectionStore((state) => state.points)
 
+  // 组件挂载时检查是否有模型，如果没有模型则清除布孔数据
+  useEffect(() => {
+    // 检查是否有模型文件名（表示已加载模型）
+    const hasModel = sessionStorage.getItem('currentModelFileName')
+    if (!hasModel) {
+      console.log("[AutoHole] 页面加载时未检测到模型，清除布孔数据")
+      sessionStorage.removeItem('holes_data')
+      resetBlastAreaState()
+      setResult(null)
+    }
+  }, [resetBlastAreaState])
+
   // 检查是否有足够的数据进行布孔
   // upper_slope: 坡顶点（手动选的点，type='top'）
   // upper_boundary: 上边界线（后端识别返回的）
@@ -51,8 +63,24 @@ export default function AutoHole() {
       setIsProcessing(false)
       // 重置 blastAreaStore 中的数据（包括 upperBoundaryData）
       resetBlastAreaState()
+      // 注意：不清除 sessionStorage 中的炮孔数据，因为一键清除只清除爆区规划数据
     }
     const unsubscribe = eventBus.on('clearAllSceneArtifacts', handleClearAll)
+    return () => unsubscribe()
+  }, [resetBlastAreaState])
+
+  // 监听模型更新事件，清除布孔数据
+  useEffect(() => {
+    const handleModelUpdate = () => {
+      console.log("[AutoHole] 模型更新，清除布孔数据")
+      setResult(null)
+      setIsProcessing(false)
+      // 清除 sessionStorage 中的炮孔数据
+      sessionStorage.removeItem('holes_data')
+      // 重置 blastAreaStore（包括上边界线数据）
+      resetBlastAreaState()
+    }
+    const unsubscribe = eventBus.on('modelLoadComplete', handleModelUpdate)
     return () => unsubscribe()
   }, [resetBlastAreaState])
 
@@ -112,14 +140,77 @@ export default function AutoHole() {
         // 优先使用3D炮孔坐标，如果没有则使用2D坐标
         const holes3d = data.result?.holes_3d || []
         const holes2d = data.result?.holes || []
+        const rejectResult = data.result?.reject || {}
+        
+        // 用于渲染的炮孔：优先使用 holes_3d（真正的3D炮孔）
         const holes = holes3d.length > 0 ? holes3d : holes2d
-        const is3D = holes3d.length > 0
+        const is3D = holes.length > 0 && Array.isArray(holes[0]) && holes[0].length === 3
+        
+        console.log("[AutoHole] ===== 炮孔数据分析 =====")
+        console.log("[AutoHole] holes_3d数量:", holes3d.length)
+        console.log("[AutoHole] holes_2d数量:", holes2d.length)
+        
+        // 分析 holes_by_row 的数据结构
+        if (rejectResult.holes_by_row && rejectResult.holes_by_row.length > 0) {
+          const totalPointsInRows = rejectResult.holes_by_row.reduce((sum: number, row: any[]) => sum + row.length, 0)
+          console.log("[AutoHole] holes_by_row排数:", rejectResult.holes_by_row.length)
+          console.log("[AutoHole] holes_by_row总点数:", totalPointsInRows)
+          
+          // 打印前3排的详细信息
+          rejectResult.holes_by_row.slice(0, 3).forEach((row: any[], idx: number) => {
+            console.log(`  第${idx + 1}排: ${row.length}个点`)
+            if (row.length > 0) {
+              const firstPoint = row[0]
+              const isArray = Array.isArray(firstPoint)
+              const pointDim = isArray ? firstPoint.length : 'unknown'
+              console.log(`    第一个点:`, firstPoint, `(${isArray ? pointDim + 'D数组' : '对象'})`)
+            }
+          })
+          
+          // 判断数据关系
+          if (totalPointsInRows === holes3d.length) {
+            console.log("[AutoHole] ✓ holes_by_row总点数 = holes_3d数量，可能是同一批数据")
+          } else {
+            console.log("[AutoHole] ⚠️ holes_by_row总点数(", totalPointsInRows, ") ≠ holes_3d数量(", holes3d.length, ")")
+            console.log("[AutoHole]    holes_by_row可能包含辅助点或投影点")
+          }
+        }
+        
+        console.log("[AutoHole] 用于渲染的炮孔数量:", holes.length, is3D ? "(3D)" : "(2D)")
+        
+        if (holes.length > 0) {
+          console.log("[AutoHole] 渲染数据第一个炮孔:", holes[0])
+          console.log("[AutoHole] 渲染数据最后一个炮孔:", holes[holes.length - 1])
+        }
+        console.log("[AutoHole] =========================")
         
         console.log("[AutoHole] 解析到炮孔数量:", holes.length, is3D ? "(3D坐标)" : "(2D坐标)")
         
+        // 保存炮孔数据到sessionStorage，供起爆网络组件使用
+        try {
+          const holesData = {
+            timestamp: Date.now(), // 添加时间戳
+            holes_3d: holes3d,  // 真正的3D炮孔（用于渲染和起爆网络计算）
+            holes_2d: holes2d,  // 2D炮孔坐标
+            all_holes: rejectResult.holes_by_row || [],  // 按排分组的所有点（包含辅助点）
+            free_face_points: requestData.upper_boundary || [],  // 自由面点（上边界线）
+            all_full_lines: rejectResult.all_full_lines || [],  // 布孔线
+            vertices: rejectResult.vertices_xy || null  // 爆区轮廓
+          }
+          
+          sessionStorage.setItem('holes_data', JSON.stringify(holesData))
+          console.log("[AutoHole] ===== 数据保存到sessionStorage =====")
+          console.log("[AutoHole] 时间戳:", new Date(holesData.timestamp).toLocaleString())
+          console.log("[AutoHole] holes_3d (真正的炮孔):", holes3d.length, "个")
+          console.log("[AutoHole] holes_by_row (所有点):", rejectResult.holes_by_row?.reduce((sum: number, row: any[]) => sum + row.length, 0) || 0, "个")
+          console.log("[AutoHole] 说明: holes_by_row包含布孔线上的所有点，holes_3d才是真正的炮孔")
+          console.log("[AutoHole] ====================================")
+        } catch (saveError) {
+          console.error("[AutoHole] 保存炮孔数据失败:", saveError)
+        }
+        
         // 显示详细结果信息
         const counts = data.counts || {}
-        const rejectResult = data.result?.reject || {}
         let resultMsg = `布孔成功！共生成 ${holes.length} 个炮孔`
         if (rejectResult.holes_csv_path) {
           resultMsg += `\n炮孔数据已导出`
@@ -175,6 +266,14 @@ export default function AutoHole() {
       </Block>
       <Scrollable>
         <Block padding="0 1.5rem">
+          {/* 布孔条件标题 */}
+          <Block marginBottom="0.5rem">
+            <Block $style={sectionTitleContainerStyle}>
+              <span style={sectionTitleBarStyle}></span>
+              <span style={sectionTitleStyle}>布孔条件</span>
+            </Block>
+          </Block>
+
           {/* 数据状态提示 - 简化显示 */}
           <Block marginBottom="1rem">
             <Block $style={{ 

@@ -1,4 +1,5 @@
 import request from '~/utils/request'
+import type { HolesInfoResponse } from '~/types/network'
 
 const api_name = '/cost'
 
@@ -66,6 +67,27 @@ export const costApi = {
       url: `${api_name}/get/${projectId}`,
       method: 'get'
     })
+  },
+  
+  // 获取炮孔信息（从 networkApi 复用）
+  getHolesInfo: async (projectId: string): Promise<{ data: HolesInfoResponse }> => {
+    console.log('🚀 [CostApi] 获取炮孔信息:', `/holes-info`);
+    console.log('🚀 [CostApi] 请求参数:', { projectId });
+    
+    try {
+      const response = await request({
+        url: `/holes-info`,
+        method: 'get',
+        params: {
+          projectId: projectId
+        }
+      });
+      console.log('✅ [CostApi] 炮孔信息获取成功:', response.data);
+      return response;
+    } catch (error: any) {
+      console.error('❌ [CostApi] 炮孔信息获取失败:', error);
+      throw error;
+    }
   }
 }
 

@@ -588,10 +588,8 @@ export default function BlastArea() {
   // 当有有效坐标数据或手动选点数据时，启用框选爆区绘图按钮
   React.useEffect(() => {
     const hasData = coordTableData.some(item => item.x !== 0 || item.y !== 0) || selectionPoints.length > 0
-    if (hasData) {
-      setBlastAreaDrawEnabled(true)
-    }
-  }, [coordTableData, selectionPoints])
+    setBlastAreaDrawEnabled(hasData)
+  }, [coordTableData, selectionPoints, setBlastAreaDrawEnabled])
 
   // 处理文件导入
   const handleFileImport = (event: React.ChangeEvent<HTMLInputElement>) => {

@@ -487,11 +487,11 @@ const Navbar = () => {
       <TitleContainer>
         {editorConfig.icon && (
           <IconWrapper>
-            <img src={editorConfig.icon} alt={editorConfig.title} />
+            <img src={editorConfig.icon} alt="边坡爆破设计" />
           </IconWrapper>
         )}
         <Title>
-          {editorConfig.title || "未选择模块"}
+          边坡爆破设计
         </Title>
       </TitleContainer>
 

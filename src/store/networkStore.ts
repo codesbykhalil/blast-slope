@@ -1,97 +1,64 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { NetworkCalculationResponse, BlastHoleParams } from '~/types/network'
-import { NetworkCalculationStatus } from '~/types/network'
 
-// 装药结构图数据接口
-interface ChargingDiagramImage {
-  label: string
-  dataUrl: string
-  width: number
-  height: number
+interface DetonationHole {
+  hole_index: number
+  coordinates: [number, number] | [number, number, number]
+  detonation_sequence: number
 }
 
-interface NetworkState {
-  // 单段药量
-  dosage: number | null
-  setDosage: (value: number | null) => void
+interface DetonationSequence {
+  sequence: number
+  row_index: number
+  holes: DetonationHole[]
+}
+
+interface NetworkData {
+  success: boolean
+  total_sequences: number
+  total_holes: number
+  detonation_sequence: DetonationSequence[]
+  error?: string
+}
+
+interface NetworkStore {
+  // 数据状态
+  result: string | null
+  networkData: NetworkData | null
+  detonationSequences: DetonationSequence[]
   
-  // 网络计算数据
-  networkData: NetworkCalculationResponse[]
-  setNetworkData: (data: NetworkCalculationResponse[]) => void
+  // 设置方法
+  setResult: (result: string | null) => void
+  setNetworkData: (data: NetworkData | null) => void
+  setDetonationSequences: (sequences: DetonationSequence[]) => void
   
-  // 计算状态
-  calculationStatus: NetworkCalculationStatus
-  setCalculationStatus: (status: NetworkCalculationStatus) => void
-  
-  // 错误信息
-  errorMessage: string | null
-  setErrorMessage: (message: string | null) => void
-  
-  // 表格行数据
-  rows: BlastHoleParams[]
-  setRows: (rows: BlastHoleParams[]) => void
-  
-  // 网络图片URL
-  networkImageUrl: string
-  setNetworkImageUrl: (url: string) => void
-  
-  // 是否有有效的网络数据
-  hasValidNetworkData: () => boolean
-  
-  // 装药结构图图片列表
-  chargingDiagramImages: ChargingDiagramImage[]
-  setChargingDiagramImages: (images: ChargingDiagramImage[]) => void
-  
-  // 重置状态
+  // 重置方法
   resetState: () => void
 }
 
-const initialState = {
-  dosage: null,
-  networkData: [],
-  calculationStatus: NetworkCalculationStatus.IDLE,
-  errorMessage: null,
-  rows: [],
-  networkImageUrl: '',
-  chargingDiagramImages: [],
-}
-
-export const useNetworkStore = create<NetworkState>()(
+export const useNetworkStore = create<NetworkStore>()(
   persist(
-    (set, get) => ({
-      ...initialState,
+    (set) => ({
+      // 初始状态
+      result: null,
+      networkData: null,
+      detonationSequences: [],
       
-      setDosage: (value) => set({ dosage: value }),
-      
+      // 设置方法
+      setResult: (result) => set({ result }),
       setNetworkData: (data) => set({ networkData: data }),
+      setDetonationSequences: (sequences) => set({ detonationSequences: sequences }),
       
-      setCalculationStatus: (status) => set({ calculationStatus: status }),
-      
-      setErrorMessage: (message) => set({ errorMessage: message }),
-      
-      setRows: (rows) => set({ rows }),
-      
-      setNetworkImageUrl: (url) => set({ networkImageUrl: url }),
-      
-      hasValidNetworkData: () => {
-        const state = get()
-        return state.networkData.length > 0 || state.rows.length > 0
-      },
-      
-      setChargingDiagramImages: (images) => set({ chargingDiagramImages: images }),
-      
-      resetState: () => set(initialState),
+      // 重置方法
+      resetState: () => set({
+        result: null,
+        networkData: null,
+        detonationSequences: []
+      })
     }),
     {
-      name: 'network-store',
-      partialize: (state) => ({
-        dosage: state.dosage,
-        networkData: state.networkData,
-        rows: state.rows,
-        networkImageUrl: state.networkImageUrl,
-        chargingDiagramImages: state.chargingDiagramImages,
-      }),
+      name: 'network-storage', // sessionStorage key
+      getStorage: () => sessionStorage
     }
   )
 )

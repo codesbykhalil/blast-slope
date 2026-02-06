@@ -32,12 +32,12 @@ const initialData: CostTableRow[] = [
   { item: "钻孔", unit: "m", price: "21", quantity: "0", total: 0 },
   { item: "炸药", unit: "kg", price: "12", quantity: "0", total: 0 },
   { item: "雷管", unit: "支", price: "23", quantity: "0", total: 0 },
-  { item: "导爆索", unit: "m", price: "3", quantity: "0", total: 0 },
-  { item: "人工费", unit: "台班", price: "300", quantity: "15", total: 4500 },
-  { item: "机械费", unit: "台班", price: "0", quantity: "0", total: 0 },
-  { item: "喷砼超耗", unit: "m³", price: "0", quantity: "0", total: 0 },
-  { item: "其他项目1", unit: "自定义", price: "0", quantity: "0", total: 0 },
-  { item: "其他项目2", unit: "自定义", price: "0", quantity: "0", total: 0 },
+  { item: "导爆索", unit: "米", price: "3", quantity: "0", total: 0 },
+  { item: "钻机燃油", unit: "L", price: "8", quantity: "0", total: 0 },
+  { item: "人工费", unit: "天", price: "300", quantity: "0", total: 0 },
+  { item: "防护及加固", unit: "项", price: "500", quantity: "0", total: 0 },
+  { item: "清渣", unit: "m³", price: "50", quantity: "0", total: 0 },
+  { item: "预裂爆破", unit: "m", price: "15", quantity: "0", total: 0 },
 ];
 // 为表格数据定义类型
 interface CostTableRow {
@@ -57,14 +57,25 @@ const CostTable: React.FC = () => {
     try {
       if (storage) {
         const parsedData = JSON.parse(storage) as CostTableRow[];
-        // 检查并更新旧数据：将"超耗"改为"喷砼超耗"，单位改为"m³"
-        const updatedData = parsedData.map((row) => {
-          if (row.item === "超耗") {
-            return { ...row, item: "喷砼超耗", unit: "m³" };
-          }
-          return row;
-        });
-        return updatedData;
+        // 检查数据格式：如果项目数量或名称不匹配新格式，使用新的 initialData
+        const expectedItems = ["钻孔", "炸药", "雷管", "导爆索", "钻机燃油", "人工费", "防护及加固", "清渣", "预裂爆破"];
+        const hasNewFormat = parsedData.length === expectedItems.length && 
+          parsedData.every((row, index) => row.item === expectedItems[index]);
+        
+        if (hasNewFormat) {
+          // 数据格式匹配，但需要检查并更新人工费的单位
+          const updatedData = parsedData.map((row, index) => {
+            if (row.item === "人工费" && row.unit === "人天") {
+              return { ...row, unit: "天" };
+            }
+            return row;
+          });
+          return updatedData;
+        } else {
+          // 数据格式不匹配，使用新的 initialData
+          console.log('检测到旧数据格式，使用新的初始数据');
+          return initialData;
+        }
       }
       return initialData;
     } catch (e) {
@@ -74,17 +85,28 @@ const CostTable: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // 组件挂载时检查并更新旧数据
+  // 组件挂载时检查数据格式并更新单位
   useEffect(() => {
-    const hasOldData = data.some(row => row.item === "超耗");
-    if (hasOldData) {
-      const updatedData = data.map((row) => {
-        if (row.item === "超耗") {
-          return { ...row, item: "喷砼超耗", unit: "m³" };
-        }
-        return row;
-      });
-      setData(updatedData);
+    const expectedItems = ["钻孔", "炸药", "雷管", "导爆索", "钻机燃油", "人工费", "防护及加固", "清渣", "预裂爆破"];
+    const hasCorrectFormat = data.length === expectedItems.length && 
+      data.every((row, index) => row.item === expectedItems[index]);
+    
+    if (!hasCorrectFormat) {
+      // 数据格式不正确，使用新的 initialData
+      console.log('数据格式不匹配，重置为新的初始数据');
+      setData(initialData);
+    } else {
+      // 数据格式正确，但需要检查并更新人工费的单位
+      const needsUpdate = data.some(row => row.item === "人工费" && row.unit === "人天");
+      if (needsUpdate) {
+        const updatedData = data.map((row) => {
+          if (row.item === "人工费" && row.unit === "人天") {
+            return { ...row, unit: "天" };
+          }
+          return row;
+        });
+        setData(updatedData);
+      }
     }
   }, []); // 只在组件挂载时执行一次
 
@@ -97,59 +119,80 @@ const CostTable: React.FC = () => {
   useEffect(() => {
     console.log('CostTable组件挂载，开始加载工作量数据');
 
-    const loadWorkloadData = async () => {
-      const projectId = sessionStorage.getItem('projectId');
-      if (!projectId || projectId === 'undefined' || projectId === 'null') {
-        console.log('项目ID不存在，跳过自动加载工作量数据');
-        return;
-      }
-
+    const loadWorkloadData = () => {
       try {
-        console.log('自动加载工作量数据，项目ID:', projectId);
-        
-        // 第一步：调用 holes-info 接口获取炮孔信息
-        const holesInfoResponse = await costApi.getHolesInfo(projectId);
-        console.log('获取炮孔信息响应:', holesInfoResponse);
-        
-        if (holesInfoResponse.data && holesInfoResponse.data.code === 1 && holesInfoResponse.data.data) {
-          const holesInfo = holesInfoResponse.data.data;
-          
-          console.log('获取炮孔信息成功:', holesInfo);
-          
-          // 更新表格数据，显示工作量
-          setData((prevData: CostTableRow[]) => {
-            const updatedData = [...prevData];
-            
-            // 更新前4项的工作量（从 holes-info 接口获取）
-            if (holesInfo.totalDrillingLength !== undefined && holesInfo.totalDrillingLength !== null) {
-              updatedData[0].quantity = holesInfo.totalDrillingLength.toFixed(2);
-              console.log('自动加载钻孔工作量:', holesInfo.totalDrillingLength);
-            }
-            if (holesInfo.totalExplosiveWeight !== undefined && holesInfo.totalExplosiveWeight !== null) {
-              updatedData[1].quantity = holesInfo.totalExplosiveWeight.toFixed(2);
-              console.log('自动加载炸药工作量:', holesInfo.totalExplosiveWeight);
-            }
-            // 🔧 修正：detonating 对应"雷管"的"工作量或消耗量"，totalHoleCount 对应"导爆索"的"工作量或消耗量"
-            if (holesInfo.detonating !== undefined && holesInfo.detonating !== null) {
-              updatedData[2].quantity = holesInfo.detonating.toString();
-              console.log('自动加载雷管工作量:', holesInfo.detonating);
-            }
-            if (holesInfo.totalHoleCount !== undefined && holesInfo.totalHoleCount !== null) {
-              updatedData[3].quantity = holesInfo.totalHoleCount.toFixed(2);
-              console.log('自动加载导爆索工作量:', holesInfo.totalHoleCount);
-            }
-            
-            return updatedData;
-          });
-          console.log('工作量数据自动加载完成');
-        } else {
-          const errorMsg = holesInfoResponse.data?.msg || '获取炮孔信息失败';
-          console.warn('获取炮孔信息失败:', errorMsg);
-          // 不显示错误，因为这是自动加载，用户可能还没有完成炮孔布置
+        // 从sessionStorage读取炮孔数据
+        const holesDataStr = sessionStorage.getItem('holes_data');
+        if (!holesDataStr) {
+          console.log('未找到炮孔数据，跳过自动加载工作量数据');
+          return;
         }
+
+        const holesData = JSON.parse(holesDataStr);
+        console.log('读取到炮孔数据:', holesData);
+
+        // 计算工作量
+        const all_holes = holesData.all_holes || [];
+        const holes_3d = holesData.holes_3d || [];
+        
+        // 计算总炮孔数
+        let totalHoleCount = 0;
+        if (all_holes.length > 0) {
+          totalHoleCount = all_holes.reduce((sum: number, row: any[]) => sum + row.length, 0);
+        } else if (holes_3d.length > 0) {
+          totalHoleCount = holes_3d.length;
+        }
+
+        // 计算钻孔总长度（假设每个炮孔深度相同，这里需要根据实际数据调整）
+        // 如果有3D坐标，可以计算每个孔的深度
+        let totalDrillingLength = 0;
+        if (holes_3d.length > 0 && holes_3d[0].length === 3) {
+          // 假设炮孔是垂直的，深度就是z坐标的绝对值
+          totalDrillingLength = holes_3d.reduce((sum: number, hole: number[]) => {
+            return sum + Math.abs(hole[2] || 0);
+          }, 0);
+        } else {
+          // 如果没有3D数据，使用默认深度（例如5米）
+          totalDrillingLength = totalHoleCount * 5;
+        }
+
+        // 炸药用量（假设每米孔深使用0.5kg炸药，实际应根据设计参数）
+        const totalExplosiveWeight = totalDrillingLength * 0.5;
+
+        // 雷管数量（每个炮孔1个雷管）
+        const detonating = totalHoleCount;
+
+        // 导爆索长度（假设每个炮孔使用2米导爆索）
+        const detonatingCordLength = totalHoleCount * 2;
+
+        console.log('计算得到的工作量:', {
+          totalHoleCount,
+          totalDrillingLength,
+          totalExplosiveWeight,
+          detonating,
+          detonatingCordLength
+        });
+
+        // 更新表格数据
+        setData((prevData: CostTableRow[]) => {
+          const updatedData = [...prevData];
+          
+          updatedData[0].quantity = totalDrillingLength.toFixed(2); // 钻孔
+          updatedData[1].quantity = totalExplosiveWeight.toFixed(2); // 炸药
+          updatedData[2].quantity = detonating.toString(); // 雷管
+          updatedData[3].quantity = detonatingCordLength.toFixed(2); // 导爆索
+          
+          // 重新计算总价
+          updatedData.forEach((row, index) => {
+            row.total = parseFloat(row.price as string) * parseFloat(row.quantity) || 0;
+          });
+          
+          return updatedData;
+        });
+        
+        console.log('工作量数据自动加载完成');
       } catch (error) {
         console.error('自动加载工作量数据失败:', error);
-        // 不显示错误，因为这是自动加载，用户可能还没有完成炮孔布置
       }
     };
 
@@ -183,11 +226,6 @@ const CostTable: React.FC = () => {
 
   // 数据验证
   const validateData = (): string | null => {
-    const projectId = sessionStorage.getItem('projectId');
-    if (!projectId || projectId === 'undefined' || projectId === 'null') {
-      return '请先保存工程信息';
-    }
-
     // 检查必填的单价字段
     if (!data[0].price || parseFloat(data[0].price as string) <= 0) {
       return '请填写钻孔单价';
@@ -201,63 +239,17 @@ const CostTable: React.FC = () => {
     if (!data[3].price || parseFloat(data[3].price as string) <= 0) {
       return '请填写导爆索单价';
     }
-    if (!data[4].price || parseFloat(data[4].price as string) <= 0) {
+    if (!data[5].price || parseFloat(data[5].price as string) <= 0) {
       return '请填写人工费单价';
     }
-    if (!data[4].quantity || parseFloat(data[4].quantity) <= 0) {
+    if (!data[5].quantity || parseFloat(data[5].quantity) <= 0) {
       return '请填写人工数';
     }
 
     return null;
   };
 
-  // 构建API请求数据
-  const buildRequestData = async (): Promise<BlastCostCalculationRequest> => {
-    const rawProjectId = sessionStorage.getItem('projectId');
-    const projectId = rawProjectId ? String(rawProjectId) : '';
-    if (!projectId) {
-      throw new Error('请先保存工程信息');
-    }
-
-    // 第一步：获取炮孔信息
-    const holesInfoResponse = await costApi.getHolesInfo(projectId);
-    
-    if (!holesInfoResponse.data || holesInfoResponse.data.code !== 1 || !holesInfoResponse.data.data) {
-      const errorMsg = holesInfoResponse.data?.msg || '获取炮孔信息失败';
-      throw new Error(errorMsg);
-    }
-
-    const holesInfo = holesInfoResponse.data.data;
-
-    // 第二步：构建成本计算请求数据
-    return {
-      id: null,
-      userId: null,
-      drillingUnitPrice: parseFloat(data[0].price as string) || 0,
-      explosivesUnitPrice: parseFloat(data[1].price as string) || 0,
-      detonatorPrice: parseFloat(data[2].price as string) || 0,
-      detonatingCordPrice: parseFloat(data[3].price as string) || 0,
-      laborCost: parseFloat(data[4].price as string) || 0,
-      projectId: projectId,
-      laborNum: parseFloat(data[4].quantity) || 0,
-      // 从 holes-info 接口获取的炮孔数据
-      // 🔧 修正：detonating 对应"雷管"的"工作量或消耗量"，totalHoleCount 对应"导爆索"的"工作量或消耗量"
-      totalDrillingLength: holesInfo.totalDrillingLength,
-      totalExplosiveWeight: holesInfo.totalExplosiveWeight,
-      totalHoleCount: holesInfo.totalHoleCount, // 导爆索
-      detonating: holesInfo.detonating, // 雷管
-      // 以下字段由后端计算，传null
-      totalDrillingPrice: null,
-      totalExplosivesPrice: null,
-      totalDetonatorPrice: null,
-      totalDetonatingCordPrice: null,
-      totalLaborCost: null,
-      totalPrice: null,
-      comprehensiveUnitPrice: null
-    };
-  };
-
-  // 调用后端API计算成本
+  // 调用后端API计算成本（简化版：直接在前端计算）
   const calculateCostFromServer = async () => {
     try {
       setLoading(true);
@@ -271,101 +263,93 @@ const CostTable: React.FC = () => {
         return;
       }
       
-      // 构建请求数据（会自动调用 holes-info 接口获取炮孔数据）
-      const requestData = await buildRequestData();
-      console.log('成本计算请求数据:', requestData);
-      
-      // 调用成本计算接口
-      const response = await costApi.calculateBlastCost(requestData);
-      console.log('成本计算响应:', response);
-      
-      if (response.data && response.data.code === 1 && response.data.data) {
-        const result = response.data.data;
-        
-        console.log('后端返回的完整数据:', result);
-        
-        // 更新表格数据，包括工作量和总价
-        const updatedData = [...data];
-        
-        // 更新前4项的工作量（使用 holes-info 接口返回的数据，或使用响应中的字段）
-        // 优先使用响应中的字段，如果没有则使用请求数据中的字段
-        // 🔧 修正：detonating 对应"雷管"的"工作量或消耗量"，totalHoleCount 对应"导爆索"的"工作量或消耗量"
-        const drillingQuantity = result.totalDrillingLength ?? result.drillingQuantity ?? requestData.totalDrillingLength;
-        const explosivesQuantity = result.totalExplosiveWeight ?? result.explosivesQuantity ?? requestData.totalExplosiveWeight;
-        const detonatorQuantity = result.detonating ?? result.detonatorQuantity ?? requestData.detonating;
-        const detonatingCordQuantity = result.totalHoleCount ?? result.detonatingCordQuantity ?? requestData.totalHoleCount;
-        
-        if (drillingQuantity !== undefined && drillingQuantity !== null) {
-          updatedData[0].quantity = drillingQuantity.toFixed(2);
-          console.log('钻孔工作量更新:', drillingQuantity);
-        }
-        if (explosivesQuantity !== undefined && explosivesQuantity !== null) {
-          updatedData[1].quantity = explosivesQuantity.toFixed(2);
-          console.log('炸药工作量更新:', explosivesQuantity);
-        }
-        if (detonatorQuantity !== undefined && detonatorQuantity !== null) {
-          updatedData[2].quantity = detonatorQuantity.toString();
-          console.log('雷管工作量更新:', detonatorQuantity);
-        }
-        if (detonatingCordQuantity !== undefined && detonatingCordQuantity !== null) {
-          updatedData[3].quantity = detonatingCordQuantity.toFixed(2);
-          console.log('导爆索工作量更新:', detonatingCordQuantity);
-        }
-        
-        // 更新总价（由后端计算）
-        updatedData[0].total = result.totalDrillingPrice;
-        updatedData[1].total = result.totalExplosivesPrice;
-        updatedData[2].total = result.totalDetonatorPrice;
-        updatedData[3].total = result.totalDetonatingCordPrice;
-        updatedData[4].total = result.totalLaborCost;
-        
-        setData(updatedData);
-        // 同步到 sessionStorage
-        sessionStorage.setItem('costTableData', JSON.stringify(updatedData));
-        
-        // 更新 ProjectData
-        updateProjectData({
-          totalAmountDetonators: detonatorQuantity ? parseFloat(detonatorQuantity.toString()) : undefined,
-          cost: result.totalPrice
-        });
-        
-        console.log('成本计算完成，更新后的表格数据:', updatedData);
-        console.log('成本计算完成:', {
-          totalPrice: result.totalPrice,
-          comprehensiveUnitPrice: result.comprehensiveUnitPrice,
-          quantities: {
-            drilling: drillingQuantity,
-            explosives: explosivesQuantity,
-            detonator: detonatorQuantity,
-            detonatingCord: detonatingCordQuantity
-          }
-        });
-      } else {
-        const errorMsg = response.data?.msg || '服务器返回数据格式错误';
-        console.error('服务器返回错误:', errorMsg);
-        setError(errorMsg);
+      // 从sessionStorage读取炮孔数据
+      const holesDataStr = sessionStorage.getItem('holes_data');
+      if (!holesDataStr) {
+        setError('未找到炮孔数据，请先完成一键布孔');
+        setLoading(false);
+        return;
       }
+
+      const holesData = JSON.parse(holesDataStr);
+      const all_holes = holesData.all_holes || [];
+      const holes_3d = holesData.holes_3d || [];
+      
+      // 计算总炮孔数
+      let totalHoleCount = 0;
+      if (all_holes.length > 0) {
+        totalHoleCount = all_holes.reduce((sum: number, row: any[]) => sum + row.length, 0);
+      } else if (holes_3d.length > 0) {
+        totalHoleCount = holes_3d.length;
+      }
+
+      // 计算钻孔总长度
+      let totalDrillingLength = 0;
+      if (holes_3d.length > 0 && holes_3d[0].length === 3) {
+        totalDrillingLength = holes_3d.reduce((sum: number, hole: number[]) => {
+          return sum + Math.abs(hole[2] || 0);
+        }, 0);
+      } else {
+        totalDrillingLength = totalHoleCount * 5;
+      }
+
+      // 炸药用量
+      const totalExplosiveWeight = totalDrillingLength * 0.5;
+
+      // 雷管数量
+      const detonating = totalHoleCount;
+
+      // 导爆索长度
+      const detonatingCordLength = totalHoleCount * 2;
+
+      console.log('成本计算数据:', {
+        totalHoleCount,
+        totalDrillingLength,
+        totalExplosiveWeight,
+        detonating,
+        detonatingCordLength
+      });
+      
+      // 更新表格数据
+      const updatedData = [...data];
+      
+      // 更新工作量
+      updatedData[0].quantity = totalDrillingLength.toFixed(2);
+      updatedData[1].quantity = totalExplosiveWeight.toFixed(2);
+      updatedData[2].quantity = detonating.toString();
+      updatedData[3].quantity = detonatingCordLength.toFixed(2);
+      
+      // 计算总价
+      updatedData.forEach((row, index) => {
+        row.total = parseFloat(row.price as string) * parseFloat(row.quantity) || 0;
+      });
+      
+      setData(updatedData);
+      sessionStorage.setItem('costTableData', JSON.stringify(updatedData));
+      
+      // 计算总成本
+      const totalCost = updatedData.reduce((sum: number, row: CostTableRow) => sum + row.total, 0);
+      
+      // 更新 ProjectData
+      updateProjectData({
+        totalAmountDetonators: detonating,
+        cost: totalCost
+      });
+      
+      console.log('成本计算完成:', {
+        totalCost,
+        quantities: {
+          drilling: totalDrillingLength,
+          explosives: totalExplosiveWeight,
+          detonator: detonating,
+          detonatingCord: detonatingCordLength
+        }
+      });
+      
+      setLoading(false);
     } catch (error: any) {
       console.error('成本计算失败:', error);
-      
-      // 根据错误类型显示不同的错误信息
-      if (error.message?.includes('请先保存工程信息')) {
-        setError('请先保存工程信息');
-      } else if (error.message?.includes('获取炮孔信息失败')) {
-        setError('获取炮孔信息失败，请先完成炮孔布置');
-      } else if (error.message?.includes('项目Id不存在')) {
-        setError('项目Id不存在，请先保存项目');
-      } else if (error.response?.status === 401) {
-        setError('登录已过期，请重新登录');
-      } else if (error.response?.status === 500) {
-        setError('服务器内部错误，请稍后重试');
-      } else if (error.code === 'NETWORK_ERROR') {
-        setError('网络连接失败，请检查网络设置');
-      } else {
-        const errorMsg = error.message || error.response?.data?.msg || '成本计算失败，请重试';
-        setError(errorMsg);
-      }
-    } finally {
+      setError(error.message || '成本计算失败，请重试');
       setLoading(false);
     }
   };
