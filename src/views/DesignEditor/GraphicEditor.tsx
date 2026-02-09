@@ -11,6 +11,7 @@ import ChatAssistant from "~/components/ChatAssistant"
 import { DesignEditorContext } from "~/contexts/DesignEditor"
 import useAppContext from "~/hooks/useAppContext"
 import { PanelType } from "~/constants/app-options"
+import slopeLogo from "~/assets/icons/slope-logo.png"
 
 /**
  * GraphicEditor组件
@@ -76,12 +77,22 @@ function GraphicEditor() {
         console.log('从localStorage加载模板:', selectedTemplate)
       } catch (error) {
         console.error('解析模板信息失败:', error)
+        // 解析失败时使用默认配置
+        setDefaultConfig()
       }
     } else {
-      // 如果没有选中的模板，可以重定向回首页
-      console.log('未找到选中的模板，重定向到首页')
-      // 取消注释下面一行可启用未选择模板时的自动重定向
-      // navigate('/')
+      // 如果没有选中的模板，使用默认配置
+      console.log('未找到选中的模板，使用默认配置')
+      setDefaultConfig()
+    }
+    
+    // 设置默认配置的辅助函数
+    function setDefaultConfig() {
+      setEditorType("GRAPHIC")
+      setEditorConfig({
+        icon: slopeLogo, // 使用导入的边坡logo图标
+        title: "边坡爆破设计",
+      })
     }
   }, [setEditorType, setEditorConfig, navigate])
 

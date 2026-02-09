@@ -108,16 +108,16 @@ export default function SiteCondition() {
       <Scrollable>
         <Block padding={"0 1.5rem 0"}>
           
-          {/* 爆区参数 */}
+          {/* 地质参数 */}
           <Block $style={containerSpacingStyle} marginTop="0">
             <Block $style={sectionTitleContainerStyle}>
               <span style={sectionTitleBarStyle}></span>
-              <span style={sectionTitleStyle}>爆区参数</span>
+              <span style={sectionTitleStyle}>地质参数</span>
             </Block>
           </Block>
 
-          {/* 参数输入 */}
-          <div style={{ marginBottom: "8px" }}>
+          {/* 地质参数输入 */}
+          <div style={{ marginBottom: "16px" }}>
             {/* 超深 */}
             <Block $style={{ marginBottom: "6px" }}>
               <Block $style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
@@ -169,7 +169,7 @@ export default function SiteCondition() {
             </Block>
 
             {/* 开挖面倾角 */}
-            <Block $style={{ marginBottom: "6px" }}>
+            <Block $style={{ marginBottom: "0px" }}>
               <Block $style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
                 <Block $style={{ ...labelStyle, minWidth: "80px" }}>
                   开挖面倾角(°)
@@ -217,7 +217,18 @@ export default function SiteCondition() {
                 </div>
               </Block>
             </Block>
+          </div>
 
+          {/* 爆破参数 */}
+          <Block $style={containerSpacingStyle} marginTop="0">
+            <Block $style={sectionTitleContainerStyle}>
+              <span style={sectionTitleBarStyle}></span>
+              <span style={sectionTitleStyle}>爆破参数</span>
+            </Block>
+          </Block>
+
+          {/* 爆破参数输入 */}
+          <div style={{ marginBottom: "8px" }}>
             {/* 孔距 */}
             <Block $style={{ marginBottom: "6px" }}>
               <Block $style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>

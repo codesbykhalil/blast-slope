@@ -32,6 +32,7 @@ export default function AutoHole() {
   const setIsSidebarOpen = useSetIsSidebarOpen()
   const [isProcessing, setIsProcessing] = useState(false)
   const [result, setResult] = useState<string | null>(null)
+  const [holePattern, setHolePattern] = useState<'adaptive' | 'rectangular' | 'plum'>('adaptive')
 
   // 从 store 获取数据和重置方法
   const upperBoundaryData = useBlastAreaStore((state) => state.upperBoundaryData)
@@ -287,6 +288,114 @@ export default function AutoHole() {
               marginBottom: "8px"
             }}>
               上边界线点: {upperBoundaryData.length} 个 {upperBoundaryData.length >= 2 ? "✓" : "(需≥2个)"}
+            </Block>
+          </Block>
+
+          {/* 布孔方式标题 */}
+          <Block marginBottom="0.5rem" marginTop="1rem">
+            <Block $style={sectionTitleContainerStyle}>
+              <span style={sectionTitleBarStyle}></span>
+              <span style={sectionTitleStyle}>布孔方式</span>
+            </Block>
+          </Block>
+
+          {/* 布孔方式选择 - 切换滑块样式 */}
+          <Block marginBottom="1rem">
+            <Block 
+              $style={{ 
+                position: "relative",
+                display: "flex",
+                backgroundColor: "#ffffff",
+                borderRadius: "18px",
+                boxShadow: "0 2px 8px rgba(0, 0, 0, 0.12)",
+                padding: "2px",
+                overflow: "hidden"
+              }}
+            >
+              {/* 滑动背景指示器 */}
+              <Block 
+                $style={{ 
+                  position: "absolute",
+                  top: "2px",
+                  left: holePattern === 'adaptive' ? "2px" : holePattern === 'rectangular' ? "calc(33.333% + 0.67px)" : "calc(66.666% + 1.33px)",
+                  width: "calc(33.333% - 1.33px)",
+                  height: "calc(100% - 4px)",
+                  backgroundColor: "#2855fc",
+                  borderRadius: "18px",
+                  transition: "left 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
+                  zIndex: 0,
+                  pointerEvents: "none"
+                }}
+              />
+
+              {/* 智能自适应 */}
+              <Block 
+                $style={{ 
+                  flex: 1,
+                  padding: "8px 0",
+                  textAlign: "center",
+                  cursor: "pointer",
+                  transition: "color 0.2s ease, font-weight 0.2s ease",
+                  borderRadius: "18px",
+                  color: holePattern === 'adaptive' ? "#ffffff" : "#000000",
+                  fontSize: "12px",
+                  fontWeight: holePattern === 'adaptive' ? 600 : 500,
+                  position: "relative",
+                  zIndex: 1,
+                  ":hover": {
+                    backgroundColor: holePattern === 'adaptive' ? "transparent" : "rgba(40, 85, 252, 0.08)"
+                  }
+                }}
+                onClick={() => setHolePattern('adaptive')}
+              >
+                智能自适应
+              </Block>
+
+              {/* 矩形 */}
+              <Block 
+                $style={{ 
+                  flex: 1,
+                  padding: "8px 0",
+                  textAlign: "center",
+                  cursor: "pointer",
+                  transition: "color 0.2s ease, font-weight 0.2s ease",
+                  borderRadius: "18px",
+                  color: holePattern === 'rectangular' ? "#ffffff" : "#000000",
+                  fontSize: "12px",
+                  fontWeight: holePattern === 'rectangular' ? 600 : 500,
+                  position: "relative",
+                  zIndex: 1,
+                  ":hover": {
+                    backgroundColor: holePattern === 'rectangular' ? "transparent" : "rgba(40, 85, 252, 0.08)"
+                  }
+                }}
+                onClick={() => setHolePattern('rectangular')}
+              >
+                矩形
+              </Block>
+
+              {/* 梅花型 */}
+              <Block 
+                $style={{ 
+                  flex: 1,
+                  padding: "8px 0",
+                  textAlign: "center",
+                  cursor: "pointer",
+                  transition: "color 0.2s ease, font-weight 0.2s ease",
+                  borderRadius: "18px",
+                  color: holePattern === 'plum' ? "#ffffff" : "#000000",
+                  fontSize: "12px",
+                  fontWeight: holePattern === 'plum' ? 600 : 500,
+                  position: "relative",
+                  zIndex: 1,
+                  ":hover": {
+                    backgroundColor: holePattern === 'plum' ? "transparent" : "rgba(40, 85, 252, 0.08)"
+                  }
+                }}
+                onClick={() => setHolePattern('plum')}
+              >
+                梅花型
+              </Block>
             </Block>
           </Block>
 
