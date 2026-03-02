@@ -10,6 +10,7 @@ import { getDetonationNetworkApiUrl } from "~/utils/apiConfig"
 import eventBus from "~/utils/eventBus"
 import { usePanelStore } from "~/store/panelStore"
 import { useNetworkStore } from "~/store/networkStore"
+import NetworkLegend from "~/views/DesignEditor/components/Canvas/NetworkLegend"
 import {
   primaryButtonStyle,
   primaryButtonTextStyle,
@@ -798,74 +799,7 @@ export default function Network() {
         >
           {/* 图例区域 */}
           {showOrderChart && detonationSequences.length > 0 && (
-            <div style={{
-              position: 'absolute',
-              top: '20px',
-              right: '20px',
-              background: 'rgba(255, 255, 255, 0.95)',
-              backdropFilter: 'blur(8px)',
-              borderRadius: '8px',
-              padding: '16px',
-              boxShadow: '0 2px 12px rgba(0,0,0,0.15)',
-              maxHeight: 'calc(100% - 40px)',
-              overflowY: 'auto',
-              minWidth: '200px',
-              zIndex: 10
-            }}>
-              <div style={{ 
-                fontSize: '14px', 
-                fontWeight: 600, 
-                marginBottom: '12px',
-                color: '#333',
-                borderBottom: '2px solid #e5e7eb',
-                paddingBottom: '8px'
-              }}>
-                起爆段图例
-              </div>
-              {detonationSequences.map((seq) => {
-                const colors = [
-                  '#ef4444', '#f97316', '#f59e0b', '#eab308', '#84cc16',
-                  '#22c55e', '#10b981', '#14b8a6', '#06b6d4', '#0ea5e9',
-                  '#3b82f6', '#6366f1', '#8b5cf6', '#a855f7', '#d946ef'
-                ]
-                const color = colors[(seq.sequence - 1) % colors.length]
-                const time = (seq.sequence - 1) * 25
-                
-                return (
-                  <div key={seq.sequence} style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    marginBottom: '10px',
-                    fontSize: '12px',
-                    gap: '8px'
-                  }}>
-                    <div style={{
-                      width: '20px',
-                      height: '20px',
-                      borderRadius: '50%',
-                      border: `3px solid ${color}`,
-                      flexShrink: 0,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: '10px',
-                      fontWeight: 'bold',
-                      color: '#000'
-                    }}>
-                      {seq.sequence}
-                    </div>
-                    <div style={{ flex: 1, color: '#555' }}>
-                      <div style={{ fontWeight: 500 }}>
-                        第{seq.sequence}段
-                      </div>
-                      <div style={{ fontSize: '11px', color: '#888' }}>
-                        {seq.holes.length}个孔 · {time}ms
-                      </div>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
+            <NetworkLegend detonationSequences={detonationSequences} />
           )}
         </div>
       </div>
