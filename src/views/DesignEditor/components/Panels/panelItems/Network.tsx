@@ -404,13 +404,14 @@ export default function Network() {
     console.log("[Network] 开始绘制起爆顺序图")
 
     // 收集所有炮孔坐标
-    const allHoles: Array<{ x: number; y: number; sequence: number }> = []
+    const allHoles: Array<{ x: number; y: number; sequence: number; holeIndex: number }> = []
     detonationSequences.forEach(seq => {
       seq.holes.forEach(hole => {
         allHoles.push({
           x: hole.coordinates[0],
           y: hole.coordinates[1],
-          sequence: seq.sequence
+          sequence: seq.sequence,
+          holeIndex: hole.hole_index
         })
       })
     })
@@ -473,7 +474,7 @@ export default function Network() {
       scene.add(line)
     }
 
-    // 绘制炮孔
+    // 颜色映射函数
     const getSequenceColor = (sequence: number): number => {
       const colors = [
         0xef4444, 0xf97316, 0xf59e0b, 0xeab308, 0x84cc16,
@@ -483,30 +484,98 @@ export default function Network() {
       return colors[(sequence - 1) % colors.length]
     }
 
-    allHoles.forEach(hole => {
-      // 绘制炮孔圆点
-      const geometry = new THREE.CircleGeometry(rangeX * 0.01, 32)
-      const material = new THREE.MeshBasicMaterial({ 
-        color: getSequenceColor(hole.sequence),
-        side: THREE.DoubleSide
-      })
-      const circle = new THREE.Mesh(geometry, material)
-      circle.position.set(hole.x, hole.y, 0)
-      scene.add(circle)
+    // 圆环半径（增大尺寸）
+    const ringRadius = rangeX * 0.018
 
-      // 绘制白色边框
-      const edgeGeometry = new THREE.RingGeometry(
-        rangeX * 0.01,
-        rangeX * 0.012,
+    // 按起爆顺序分组炮孔
+    const holesBySequence = new Map<number, Array<{ x: number; y: number; holeIndex: number }>>()
+    allHoles.forEach(hole => {
+      if (!holesBySequence.has(hole.sequence)) {
+        holesBySequence.set(hole.sequence, [])
+      }
+      holesBySequence.get(hole.sequence)!.push({ x: hole.x, y: hole.y, holeIndex: hole.holeIndex })
+    })
+
+    // 绘制每个起爆段的连接线
+    holesBySequence.forEach((holes, sequence) => {
+      if (holes.length < 2) return
+
+      // 按炮孔索引排序，确保连接顺序正确
+      const sortedHoles = [...holes].sort((a, b) => a.holeIndex - b.holeIndex)
+      
+      const color = getSequenceColor(sequence)
+      
+      // 创建连接线
+      for (let i = 0; i < sortedHoles.length - 1; i++) {
+        const start = sortedHoles[i]
+        const end = sortedHoles[i + 1]
+        
+        // 计算两点之间的方向向量
+        const dx = end.x - start.x
+        const dy = end.y - start.y
+        const distance = Math.sqrt(dx * dx + dy * dy)
+        
+        if (distance < ringRadius * 2.5) continue // 如果两点太近，不绘制连接线
+        
+        // 归一化方向向量
+        const dirX = dx / distance
+        const dirY = dy / distance
+        
+        // 计算线段的起点和终点（从圆环边缘开始和结束）
+        const startX = start.x + dirX * ringRadius
+        const startY = start.y + dirY * ringRadius
+        const endX = end.x - dirX * ringRadius
+        const endY = end.y - dirY * ringRadius
+        
+        // 绘制连接线
+        const points = [
+          new THREE.Vector3(startX, startY, -0.1),
+          new THREE.Vector3(endX, endY, -0.1)
+        ]
+        const lineGeometry = new THREE.BufferGeometry().setFromPoints(points)
+        const lineMaterial = new THREE.LineBasicMaterial({ color, linewidth: 2 })
+        const line = new THREE.Line(lineGeometry, lineMaterial)
+        scene.add(line)
+      }
+    })
+
+    // 绘制炮孔（空心圆环 + 序号）
+    allHoles.forEach(hole => {
+      const color = getSequenceColor(hole.sequence)
+      
+      // 绘制空心圆环
+      const ringGeometry = new THREE.RingGeometry(
+        ringRadius * 0.75,
+        ringRadius,
         32
       )
-      const edgeMaterial = new THREE.MeshBasicMaterial({ 
-        color: 0xffffff,
+      const ringMaterial = new THREE.MeshBasicMaterial({ 
+        color,
         side: THREE.DoubleSide
       })
-      const edge = new THREE.Mesh(edgeGeometry, edgeMaterial)
-      edge.position.set(hole.x, hole.y, 0.1)
-      scene.add(edge)
+      const ring = new THREE.Mesh(ringGeometry, ringMaterial)
+      ring.position.set(hole.x, hole.y, 0)
+      scene.add(ring)
+
+      // 创建文字纹理（起爆序号）
+      const canvas = document.createElement('canvas')
+      const size = 128
+      canvas.width = size
+      canvas.height = size
+      const context = canvas.getContext('2d')!
+      
+      context.fillStyle = '#000000'
+      context.font = 'bold 80px Arial'
+      context.textAlign = 'center'
+      context.textBaseline = 'middle'
+      context.fillText(hole.sequence.toString(), size / 2, size / 2)
+      
+      const texture = new THREE.CanvasTexture(canvas)
+      const textMaterial = new THREE.SpriteMaterial({ map: texture })
+      const sprite = new THREE.Sprite(textMaterial)
+      sprite.scale.set(ringRadius * 1.5, ringRadius * 1.5, 1)
+      sprite.position.set(hole.x, hole.y, 0.2)
+      scene.add(sprite)
     })
 
     console.log("[Network] 起爆顺序图绘制完成，共", allHoles.length, "个炮孔")
@@ -726,7 +795,79 @@ export default function Network() {
             borderRadius: '8px',
             position: 'relative'
           }}
-        />
+        >
+          {/* 图例区域 */}
+          {showOrderChart && detonationSequences.length > 0 && (
+            <div style={{
+              position: 'absolute',
+              top: '20px',
+              right: '20px',
+              background: 'rgba(255, 255, 255, 0.95)',
+              backdropFilter: 'blur(8px)',
+              borderRadius: '8px',
+              padding: '16px',
+              boxShadow: '0 2px 12px rgba(0,0,0,0.15)',
+              maxHeight: 'calc(100% - 40px)',
+              overflowY: 'auto',
+              minWidth: '200px',
+              zIndex: 10
+            }}>
+              <div style={{ 
+                fontSize: '14px', 
+                fontWeight: 600, 
+                marginBottom: '12px',
+                color: '#333',
+                borderBottom: '2px solid #e5e7eb',
+                paddingBottom: '8px'
+              }}>
+                起爆段图例
+              </div>
+              {detonationSequences.map((seq) => {
+                const colors = [
+                  '#ef4444', '#f97316', '#f59e0b', '#eab308', '#84cc16',
+                  '#22c55e', '#10b981', '#14b8a6', '#06b6d4', '#0ea5e9',
+                  '#3b82f6', '#6366f1', '#8b5cf6', '#a855f7', '#d946ef'
+                ]
+                const color = colors[(seq.sequence - 1) % colors.length]
+                const time = (seq.sequence - 1) * 25
+                
+                return (
+                  <div key={seq.sequence} style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    marginBottom: '10px',
+                    fontSize: '12px',
+                    gap: '8px'
+                  }}>
+                    <div style={{
+                      width: '20px',
+                      height: '20px',
+                      borderRadius: '50%',
+                      border: `3px solid ${color}`,
+                      flexShrink: 0,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: '10px',
+                      fontWeight: 'bold',
+                      color: '#000'
+                    }}>
+                      {seq.sequence}
+                    </div>
+                    <div style={{ flex: 1, color: '#555' }}>
+                      <div style={{ fontWeight: 500 }}>
+                        第{seq.sequence}段
+                      </div>
+                      <div style={{ fontSize: '11px', color: '#888' }}>
+                        {seq.holes.length}个孔 · {time}ms
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </Block>
   )
