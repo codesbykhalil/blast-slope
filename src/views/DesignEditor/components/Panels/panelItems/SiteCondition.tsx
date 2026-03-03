@@ -8,6 +8,7 @@ import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
 import Scrollable from "~/components/Scrollable"
 import eventBus from "~/utils/eventBus"
 import { useBlastAreaStore } from "~/store/blastAreaStore"
+import { getFlaskApiUrl } from "~/utils/apiConfig"
 import {
   containerSpacingStyle,
   panelTitleStyle,
@@ -16,12 +17,14 @@ import {
   sectionTitleStyle,
   sectionTitleContainerStyle,
   sectionTitleBarStyle,
-  labelStyle
+  labelStyle,
+  successTextStyle,
+  errorTextStyle
 } from "~/styles/typographyStyles"
 import {
-  auxiliaryButtonStyle,
-  auxiliaryButtonTextStyle,
-  auxiliaryDisabledStyle,
+  primaryButtonStyle,
+  primaryButtonTextStyle,
+  primaryDisabledStyle,
   disabledTextStyle
 } from "~/styles/buttonStyles"
 import { typeDotHintStyle } from "~/styles/tableStyles"
@@ -36,6 +39,10 @@ export default function SiteCondition() {
   // Tooltip状态管理
   const [activeTooltip, setActiveTooltip] = useState<string | null>(null)
   const [tooltipPosition, setTooltipPosition] = useState<{x: number, y: number}>({x: 0, y: 0})
+  
+  // 保存状态提示
+  const [saveMessage, setSaveMessage] = useState<{type: 'success' | 'error', text: string} | null>(null)
+  const [isSaving, setIsSaving] = useState(false)
 
   // 处理参数变化
   const handleParamChange = (paramName: string, value: string) => {
@@ -43,6 +50,44 @@ export default function SiteCondition() {
       ...paramValues,
       [paramName]: value
     })
+  }
+  
+  // 保存参数到后端
+  const handleSaveParams = async () => {
+    if (!hasValidParamData) return
+    
+    setIsSaving(true)
+    setSaveMessage(null)
+    
+    try {
+      const apiUrl = getFlaskApiUrl('/save_blast_params')
+      const response = await fetch(apiUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          params: paramValues
+        })
+      })
+      
+      const data = await response.json()
+      
+      if (data.success) {
+        console.log('[SiteCondition] 参数保存成功:', data.params)
+        setSaveMessage({ type: 'success', text: '参数保存成功' })
+        // 3秒后清除提示
+        setTimeout(() => setSaveMessage(null), 3000)
+      } else {
+        console.error('[SiteCondition] 参数保存失败:', data.error)
+        setSaveMessage({ type: 'error', text: data.error || '保存失败' })
+      }
+    } catch (error) {
+      console.error('[SiteCondition] 保存参数出错:', error)
+      setSaveMessage({ type: 'error', text: '保存出错: ' + (error instanceof Error ? error.message : '未知错误') })
+    } finally {
+      setIsSaving(false)
+    }
   }
 
   // Tooltip处理函数
@@ -380,21 +425,32 @@ export default function SiteCondition() {
             </Block>
           </div>
 
-          {/* 保存数据按钮 */}
+          {/* 保存数据按钮 - 使用主按钮样式 */}
           <div style={{ marginTop: "12px" }}>
             <div
-              onClick={() => {
-                if (hasValidParamData) {
-                  console.log('[SiteCondition] 保存参数数据:', paramValues)
-                }
-              }}
-              className={css(hasValidParamData ? auxiliaryButtonStyle : auxiliaryDisabledStyle)}
-              style={{ cursor: hasValidParamData ? 'pointer' : 'not-allowed' }}
+              onClick={handleSaveParams}
+              className={css(hasValidParamData && !isSaving ? primaryButtonStyle : primaryDisabledStyle)}
+              style={{ cursor: hasValidParamData && !isSaving ? 'pointer' : 'not-allowed' }}
             >
-              <div style={hasValidParamData ? auxiliaryButtonTextStyle : disabledTextStyle}>
-                保存数据
+              <div style={hasValidParamData && !isSaving ? primaryButtonTextStyle : disabledTextStyle}>
+                {isSaving ? '保存中...' : '保存数据'}
               </div>
             </div>
+            
+            {/* 保存结果提示 */}
+            {saveMessage && (
+              <Block 
+                marginTop="8px" 
+                $style={{
+                  padding: "8px 12px",
+                  borderRadius: "4px",
+                  fontSize: "11px",
+                  ...(saveMessage.type === 'success' ? successTextStyle : errorTextStyle)
+                }}
+              >
+                {saveMessage.text}
+              </Block>
+            )}
           </div>
 
         </Block>

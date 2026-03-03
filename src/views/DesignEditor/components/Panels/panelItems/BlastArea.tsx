@@ -83,6 +83,7 @@ export default function BlastArea() {
     setLowerBoundaryData,
     setBlastAreaDrawEnabled,
     setSlopeDrawEnabled,
+    setParamValues,
     resetState
   } = useBlastAreaStore()
   
@@ -346,6 +347,13 @@ export default function BlastArea() {
       console.log('[BlastArea] 后端返回数据:', data);
       
       if (data.success) {
+        // 处理默认参数（如果后端返回了）
+        if (data.default_params) {
+          console.log('[BlastArea] 收到默认参数:', data.default_params);
+          setParamValues(data.default_params);
+          console.log('[BlastArea] 已设置默认参数到store');
+        }
+        
         // 处理返回的边界线数据
         if (data.slope_boundary_lines && data.slope_boundary_lines.length > 0) {
           console.log('[BlastArea] 收到边界线数据:', data.slope_boundary_lines.length, '条');
