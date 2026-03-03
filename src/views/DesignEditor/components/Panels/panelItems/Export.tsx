@@ -6,6 +6,7 @@ import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft";
 import Scrollable from "~/components/Scrollable";
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen";
 import { FileSpreadsheet, FileImage, FileText } from "~/components/Icons/export";
+import { exportHoleInfoToExcel } from "~/utils/exportExcel";
 import {
   panelTitleStyle,
   panelTitleContainerStyle,
@@ -16,12 +17,16 @@ import {
   labelStyle,
   listItemTitleStyle,
   hintStyle,
+  successBoxStyle,
+  errorBoxStyle,
 } from "~/styles/typographyStyles";
 import {
   primaryButtonStyle,
   primaryButtonTextStyle,
   primaryDisabledStyle,
   disabledTextStyle,
+  auxiliaryButtonStyle,
+  auxiliaryButtonTextStyle,
 } from "~/styles/buttonStyles";
 
 interface ExportOption {
@@ -65,6 +70,7 @@ export default function SchemeExport() {
   // 默认勾选炮孔信息表格
   const [selectedOptions, setSelectedOptions] = useState<string[]>(["hole-info"]);
   const [isExporting, setIsExporting] = useState(false);
+  const [exportMessage, setExportMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
 
   const handleCheckboxChange = (optionId: string) => {
     setSelectedOptions(prev => {
@@ -74,26 +80,63 @@ export default function SchemeExport() {
         return [...prev, optionId];
       }
     });
+    // 清除之前的消息
+    setExportMessage(null);
+  };
+
+  // 全选/取消全选
+  const handleToggleAll = () => {
+    if (selectedOptions.length === exportOptions.length) {
+      setSelectedOptions([]);
+    } else {
+      setSelectedOptions(exportOptions.map(opt => opt.id));
+    }
+    setExportMessage(null);
   };
 
   const handleExport = async () => {
     if (selectedOptions.length === 0) {
-      alert("请至少选择一个导出选项");
+      setExportMessage({ type: 'error', text: '请至少选择一个导出选项' });
       return;
     }
 
     setIsExporting(true);
+    setExportMessage(null);
+    
     try {
-      // TODO: 实现导出逻辑
       console.log("导出选项:", selectedOptions);
+      let successCount = 0;
       
-      // 模拟导出过程
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      // 处理炮孔信息表格导出
+      if (selectedOptions.includes("hole-info")) {
+        await exportHoleInfoToExcel();
+        successCount++;
+      }
       
-      alert(`成功导出 ${selectedOptions.length} 个文件`);
+      // TODO: 处理其他导出选项
+      if (selectedOptions.includes("hole-layout")) {
+        console.log("导出炮孔布置与起爆顺序图 - 待实现");
+        // successCount++;
+      }
+      if (selectedOptions.includes("blast-plan")) {
+        console.log("导出爆破方案文档 - 待实现");
+        // successCount++;
+      }
+      if (selectedOptions.includes("design-report")) {
+        console.log("导出爆破设计报审表 - 待实现");
+        // successCount++;
+      }
+      
+      setExportMessage({ 
+        type: 'success', 
+        text: `成功导出 ${successCount} 个文件` 
+      });
     } catch (error) {
       console.error("导出失败:", error);
-      alert("导出失败，请重试");
+      setExportMessage({ 
+        type: 'error', 
+        text: error instanceof Error ? error.message : "导出失败，请重试" 
+      });
     } finally {
       setIsExporting(false);
     }
@@ -129,14 +172,45 @@ export default function SchemeExport() {
           <Block $style={{
             ...sectionTitleContainerStyle,
             marginTop: "0",
-            marginBottom: "0",
+            marginBottom: "12px",
           }}>
             <span style={sectionTitleBarStyle}></span>
             <span style={sectionTitleStyle}>选择导出文件</span>
           </Block>
 
+          {/* 已选择数量和全选按钮 */}
+          <Block $style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            marginBottom: "12px"
+          }}>
+            <Block $style={{
+              ...labelStyle,
+              color: "#666",
+              flex: 1
+            }}>
+              已选择 {selectedOptions.length} / {exportOptions.length} 项
+            </Block>
+            <div
+              className={css(auxiliaryButtonStyle)}
+              onClick={handleToggleAll}
+              style={{
+                padding: "6px 16px",
+                fontSize: "11px",
+                minWidth: "auto",
+                width: "auto",
+                borderRadius: "16px"
+              }}
+            >
+              <div style={auxiliaryButtonTextStyle}>
+                {selectedOptions.length === exportOptions.length ? '取消全选' : '全选'}
+              </div>
+            </div>
+          </Block>
+
           {/* 导出选项列表 */}
-          <Block $style={{ marginBottom: "8px" }}>
+          <Block $style={{ marginBottom: "12px" }}>
             {exportOptions.map((option, index) => {
               const Icon = option.icon;
               const isChecked = selectedOptions.includes(option.id);
@@ -144,44 +218,48 @@ export default function SchemeExport() {
               return (
                 <Block key={option.id}>
                   <Block
+                    onClick={() => handleCheckboxChange(option.id)}
                     $style={{
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "space-between",
-                      padding: "12px 0",
+                      padding: "14px 12px",
                       cursor: "pointer",
-                      transition: "all 0.2s",
+                      transition: "background-color 0.2s ease",
+                      borderRadius: "8px",
+                      marginBottom: index < exportOptions.length - 1 ? "8px" : "0",
+                      backgroundColor: isChecked ? "rgba(40, 85, 252, 0.04)" : "transparent",
+                      border: isChecked ? "1px solid rgba(40, 85, 252, 0.2)" : "1px solid #E5E7EB",
                       ":hover": {
-                        backgroundColor: "#F5F7FA",
-                        marginLeft: "-8px",
-                        marginRight: "-8px",
-                        paddingLeft: "8px",
-                        paddingRight: "8px",
-                        borderRadius: "8px",
+                        backgroundColor: isChecked ? "rgba(40, 85, 252, 0.08)" : "#F9FAFB",
                       },
                     }}
                   >
                     {/* 左侧：图标 + 文字 */}
-                    <Block 
-                      $style={{ display: "flex", alignItems: "center", flex: 1 }}
-                      onClick={() => handleCheckboxChange(option.id)}
-                    >
+                    <Block $style={{ display: "flex", alignItems: "center", flex: 1 }}>
                       <Block $style={{ 
-                        color: "#666666",
+                        color: isChecked ? "#2855fc" : "#666666",
                         display: "flex",
                         alignItems: "center",
                         marginRight: "12px",
+                        transition: "color 0.2s ease"
                       }}>
-                        <Icon size={24} />
+                        <Icon size={20} />
                       </Block>
                       <Block>
                         <Block $style={{
                           ...listItemTitleStyle,
                           marginBottom: "2px",
+                          color: isChecked ? "#2855fc" : "#333333",
+                          fontWeight: isChecked ? 600 : 500,
+                          transition: "color 0.2s ease"
                         }}>
                           {option.title}
                         </Block>
-                        <Block $style={hintStyle}>
+                        <Block $style={{
+                          ...hintStyle,
+                          fontSize: "11px"
+                        }}>
                           {option.description}
                         </Block>
                       </Block>
@@ -192,7 +270,6 @@ export default function SchemeExport() {
                       checked={isChecked}
                       onChange={(e) => {
                         e.stopPropagation();
-                        handleCheckboxChange(option.id);
                       }}
                       overrides={{
                         Root: {
@@ -213,31 +290,32 @@ export default function SchemeExport() {
                       }}
                     />
                   </Block>
-
-                  {/* 分隔线（最后一项不显示） */}
-                  {index < exportOptions.length - 1 && (
-                    <Block $style={{
-                      height: "1px",
-                      backgroundColor: "#E5E7EB",
-                      margin: "0",
-                    }} />
-                  )}
                 </Block>
               );
             })}
           </Block>
 
           {/* 导出按钮 */}
-          <Block $style={{ marginTop: "16px", marginBottom: "0.5rem" }}>
+          <Block $style={{ marginTop: "8px", marginBottom: "0.5rem" }}>
             <div
               className={css(selectedOptions.length === 0 || isExporting ? primaryDisabledStyle : primaryButtonStyle)}
               onClick={selectedOptions.length > 0 && !isExporting ? handleExport : undefined}
             >
               <div style={selectedOptions.length === 0 || isExporting ? disabledTextStyle : primaryButtonTextStyle}>
-                {isExporting ? "导出中..." : "导出并下载"}
+                {isExporting ? "导出中..." : "导出文件"}
               </div>
             </div>
           </Block>
+
+          {/* 导出消息提示 */}
+          {exportMessage && (
+            <Block $style={{
+              ...(exportMessage.type === 'success' ? successBoxStyle : errorBoxStyle),
+              marginTop: "12px"
+            }}>
+              {exportMessage.text}
+            </Block>
+          )}
         </Block>
       </Scrollable>
     </Block>

@@ -32,20 +32,20 @@ export default function NetworkLegend({ detonationSequences }: NetworkLegendProp
       position: 'absolute',
       top: '16px',
       right: '16px',
-      width: '130px',
+      width: '160px',
       backgroundColor: 'rgba(255, 255, 255, 0.95)',
       backdropFilter: 'blur(20px) saturate(150%)',
       WebkitBackdropFilter: 'blur(20px) saturate(150%)',
       borderRadius: '12px',
       border: '1px solid rgba(255, 255, 255, 0.3)',
       boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)',
-      padding: '8px',
+      padding: '12px',
       maxHeight: 'calc(100% - 32px)',
       overflowY: 'auto',
       zIndex: 10,
       display: 'flex',
       flexDirection: 'column',
-      gap: '4px'
+      gap: '8px'
     })}>
       {/* 标题 */}
       <div className={css({
@@ -102,10 +102,12 @@ export default function NetworkLegend({ detonationSequences }: NetworkLegendProp
               gap: '6px'
             })}>
               <span className={css({
-                fontSize: '10px',
+                fontSize: '11px',
                 fontWeight: 600,
                 color: '#333',
-                whiteSpace: 'nowrap'
+                whiteSpace: 'nowrap',
+                width: '36px',
+                textAlign: 'right'
               })}>
                 {seq.holes.length}孔
               </span>
@@ -119,10 +121,12 @@ export default function NetworkLegend({ detonationSequences }: NetworkLegendProp
               })} />
               
               <span className={css({
-                fontSize: '10px',
+                fontSize: '11px',
                 fontWeight: 500,
                 color: '#888',
-                whiteSpace: 'nowrap'
+                whiteSpace: 'nowrap',
+                width: '48px',
+                textAlign: 'left'
               })}>
                 {time}ms
               </span>

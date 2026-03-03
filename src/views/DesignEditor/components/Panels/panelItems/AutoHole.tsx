@@ -6,6 +6,7 @@ import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
 import Scrollable from "~/components/Scrollable"
 import { useBlastAreaStore } from "~/store/blastAreaStore"
 import { useSelectionStore } from "~/store/selectionStore"
+import { useAutoHoleStore } from "~/store/autoHoleStore"
 import { getFlaskApiUrl } from "~/utils/apiConfig"
 import eventBus from "~/utils/eventBus"
 import {
@@ -31,13 +32,17 @@ export default function AutoHole() {
   const [css] = useStyletron()
   const setIsSidebarOpen = useSetIsSidebarOpen()
   const [isProcessing, setIsProcessing] = useState(false)
-  const [result, setResult] = useState<string | null>(null)
   const [holePattern, setHolePattern] = useState<'adaptive' | 'rectangular' | 'plum'>('adaptive')
 
   // 从 store 获取数据和重置方法
   const upperBoundaryData = useBlastAreaStore((state) => state.upperBoundaryData)
   const resetBlastAreaState = useBlastAreaStore((state) => state.resetState)
   const selectionPoints = useSelectionStore((state) => state.points)
+  
+  // 使用持久化store管理result状态
+  const result = useAutoHoleStore((state) => state.result)
+  const setResult = useAutoHoleStore((state) => state.setResult)
+  const resetAutoHoleState = useAutoHoleStore((state) => state.resetState)
 
   // 组件挂载时检查是否有模型，如果没有模型则清除布孔数据
   useEffect(() => {
@@ -47,9 +52,9 @@ export default function AutoHole() {
       console.log("[AutoHole] 页面加载时未检测到模型，清除布孔数据")
       sessionStorage.removeItem('holes_data')
       resetBlastAreaState()
-      setResult(null)
+      resetAutoHoleState()
     }
-  }, [resetBlastAreaState])
+  }, [resetBlastAreaState, resetAutoHoleState])
 
   // 检查是否有足够的数据进行布孔
   // upper_slope: 坡顶点（手动选的点，type='top'）
@@ -60,7 +65,7 @@ export default function AutoHole() {
   // 监听一键清除事件，重置布孔结果状态和store数据
   useEffect(() => {
     const handleClearAll = () => {
-      setResult(null)
+      resetAutoHoleState()
       setIsProcessing(false)
       // 重置 blastAreaStore 中的数据（包括 upperBoundaryData）
       resetBlastAreaState()
@@ -68,13 +73,13 @@ export default function AutoHole() {
     }
     const unsubscribe = eventBus.on('clearAllSceneArtifacts', handleClearAll)
     return () => unsubscribe()
-  }, [resetBlastAreaState])
+  }, [resetBlastAreaState, resetAutoHoleState])
 
   // 监听模型更新事件，清除布孔数据
   useEffect(() => {
     const handleModelUpdate = () => {
       console.log("[AutoHole] 模型更新，清除布孔数据")
-      setResult(null)
+      resetAutoHoleState()
       setIsProcessing(false)
       // 清除 sessionStorage 中的炮孔数据
       sessionStorage.removeItem('holes_data')
@@ -83,7 +88,7 @@ export default function AutoHole() {
     }
     const unsubscribe = eventBus.on('modelLoadComplete', handleModelUpdate)
     return () => unsubscribe()
-  }, [resetBlastAreaState])
+  }, [resetBlastAreaState, resetAutoHoleState])
 
   // 一键布孔处理函数
   const handleAutoHole = useCallback(async () => {

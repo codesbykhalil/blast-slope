@@ -595,7 +595,7 @@ export default function Network() {
         }}
       >
         <Block $style={{ ...panelTitleContainerStyle, paddingBottom: "7px" }}>
-          <span style={panelTitleNumberStyle}>11</span>
+          <span style={panelTitleNumberStyle}>10</span>
           <span style={panelTitleStyle}>起爆网络设计</span>
         </Block>
         <Block onClick={() => setIsSidebarOpen(false)} $style={{ cursor: "pointer", display: "flex" }}>
@@ -724,12 +724,6 @@ export default function Network() {
             </div>
           </Block>
 
-          {result && (
-            <Block marginTop="1rem" $style={result.includes("成功") ? successBoxStyle : errorBoxStyle}>
-              {result}
-            </Block>
-          )}
-
           {/* 保存按钮 - 放在最下方 */}
           {networkData && (
             <div
@@ -744,6 +738,12 @@ export default function Network() {
                 手动修改后请点击保存
               </div>
             </div>
+          )}
+
+          {result && (
+            <Block marginTop="1rem" $style={result.includes("成功") ? successBoxStyle : errorBoxStyle}>
+              {result}
+            </Block>
           )}
         </Block>
       </Scrollable>
