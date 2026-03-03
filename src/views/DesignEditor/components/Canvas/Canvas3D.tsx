@@ -763,7 +763,13 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     cameraRef.current.aspect = width / height;
     cameraRef.current.updateProjectionMatrix();
 
-    needsUpdateRef.current = true;
+    // 如果模型已被清除，清空渲染器
+    if (!modelReadyRef.current && sceneRef.current) {
+      rendererRef.current.clear(true, true, true);
+      rendererRef.current.render(sceneRef.current, cameraRef.current);
+    } else {
+      needsUpdateRef.current = true;
+    }
   }, []);
 
   // 清空模型事件（删除文件/重置）
@@ -785,12 +791,22 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       lastSelectedIndicesRef.current = [];
       clearSelectionData();
       
+      // 清除模型标记
+      sessionStorage.removeItem('currentModelFileName');
+      console.log('[Canvas3D] 模型已清除，已移除模型标记');
+      
       modelReadyRef.current = false;
       needsUpdateRef.current = true;
       materialRef.current = null;
+      
+      // 完全清空渲染器并重新渲染空场景
       if (rendererRef.current && sceneRef.current && cameraRef.current) {
-        rendererRef.current.clear();
+        // 清空颜色缓冲和深度缓冲
+        rendererRef.current.clear(true, true, true);
+        // 渲染空场景
         rendererRef.current.render(sceneRef.current, cameraRef.current);
+        // 再次清空确保没有残留
+        rendererRef.current.clear(true, true, true);
       }
     };
     const off = eventBus.on('clearModel', clear);
