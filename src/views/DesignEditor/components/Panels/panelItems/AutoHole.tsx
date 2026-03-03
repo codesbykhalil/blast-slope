@@ -32,7 +32,7 @@ export default function AutoHole() {
   const [css] = useStyletron()
   const setIsSidebarOpen = useSetIsSidebarOpen()
   const [isProcessing, setIsProcessing] = useState(false)
-  const [holePattern, setHolePattern] = useState<'adaptive' | 'rectangular' | 'plum'>('adaptive')
+  const [holePattern, setHolePattern] = useState<'adaptive' | 'plum'>('adaptive')
 
   // 从 store 获取数据和重置方法
   const upperBoundaryData = useBlastAreaStore((state) => state.upperBoundaryData)
@@ -104,6 +104,7 @@ export default function AutoHole() {
       // 准备数据：按后端期望的格式
       // upper_boundary: 上边界线点（后端识别的）
       // upper_slope: 坡顶标记点（手动选的）
+      // hole_pattern: 布孔方式（adaptive或plum）
       const requestData = {
         upper_boundary: upperBoundaryData.map((pt) => ({
           x: pt.x,
@@ -115,10 +116,11 @@ export default function AutoHole() {
           y: pt.y,
           z: pt.z || 0
         })),
-        hole_spacing: 1.0  // 孔间距，后续可以做成可配置
+        hole_spacing: 1.0,  // 孔间距，后续可以做成可配置
+        hole_pattern: holePattern  // 添加布孔方式参数
       }
 
-      console.log("[AutoHole] 发送布孔请求，数据:", requestData)
+      console.log("[AutoHole] 发送布孔请求，布孔方式:", holePattern, "数据:", requestData)
 
       // 调用正确的后端接口
       const apiUrl = getFlaskApiUrl("/receive_upper_points")
@@ -243,7 +245,7 @@ export default function AutoHole() {
       console.log("[AutoHole] 请求完成，重置 isProcessing")
       setIsProcessing(false)
     }
-  }, [hasValidData, slopeTopPoints, upperBoundaryData])
+  }, [hasValidData, slopeTopPoints, upperBoundaryData, holePattern])
 
   return (
     <Block $style={{ flex: 1, display: "flex", flexDirection: "column" }}>
@@ -304,7 +306,7 @@ export default function AutoHole() {
             </Block>
           </Block>
 
-          {/* 布孔方式选择 - 切换滑块样式 */}
+          {/* 布孔方式选择 - 切换滑块样式（只保留智能自适应和梅花型） */}
           <Block marginBottom="1rem">
             <Block 
               $style={{ 
@@ -322,8 +324,8 @@ export default function AutoHole() {
                 $style={{ 
                   position: "absolute",
                   top: "2px",
-                  left: holePattern === 'adaptive' ? "2px" : holePattern === 'rectangular' ? "calc(33.333% + 0.67px)" : "calc(66.666% + 1.33px)",
-                  width: "calc(33.333% - 1.33px)",
+                  left: holePattern === 'adaptive' ? "2px" : "calc(50% + 1px)",
+                  width: "calc(50% - 3px)",
                   height: "calc(100% - 4px)",
                   backgroundColor: "#2855fc",
                   borderRadius: "18px",
@@ -354,29 +356,6 @@ export default function AutoHole() {
                 onClick={() => setHolePattern('adaptive')}
               >
                 智能自适应
-              </Block>
-
-              {/* 矩形 */}
-              <Block 
-                $style={{ 
-                  flex: 1,
-                  padding: "8px 0",
-                  textAlign: "center",
-                  cursor: "pointer",
-                  transition: "color 0.2s ease, font-weight 0.2s ease",
-                  borderRadius: "18px",
-                  color: holePattern === 'rectangular' ? "#ffffff" : "#000000",
-                  fontSize: "12px",
-                  fontWeight: holePattern === 'rectangular' ? 600 : 500,
-                  position: "relative",
-                  zIndex: 1,
-                  ":hover": {
-                    backgroundColor: holePattern === 'rectangular' ? "transparent" : "rgba(40, 85, 252, 0.08)"
-                  }
-                }}
-                onClick={() => setHolePattern('rectangular')}
-              >
-                矩形
               </Block>
 
               {/* 梅花型 */}
