@@ -10,13 +10,9 @@ import eventBus from "~/utils/eventBus"
 import { useBlastAreaStore } from "~/store/blastAreaStore"
 import { getFlaskApiUrl } from "~/utils/apiConfig"
 import {
-  containerSpacingStyle,
   panelTitleStyle,
   panelTitleContainerStyle,
   panelTitleNumberStyle,
-  sectionTitleStyle,
-  sectionTitleContainerStyle,
-  sectionTitleBarStyle,
   labelStyle,
   successTextStyle,
   errorTextStyle
@@ -32,6 +28,9 @@ import { typeDotHintStyle } from "~/styles/tableStyles"
 export default function SiteCondition() {
   const [css] = useStyletron()
   const setIsSidebarOpen = useSetIsSidebarOpen()
+
+  // 模块切换：0=爆破参数（默认最左），1=地质参数（右侧）
+  const [activeModuleIndex, setActiveModuleIndex] = useState<0 | 1>(0)
   
   // 从blastAreaStore获取参数值和设置方法
   const { paramValues, setParamValues } = useBlastAreaStore()
@@ -124,6 +123,11 @@ export default function SiteCondition() {
     return () => unsubscribe()
   }, [setParamValues])
 
+  const modules = [
+    { key: "blast" as const, title: "爆破参数" },
+    { key: "geo" as const, title: "地质参数" },
+  ]
+
   return (
     <Block $style={{ flex: 1, display: "flex", flexDirection: "column" }}>
       {/* 顶部标题区域 */}
@@ -153,14 +157,73 @@ export default function SiteCondition() {
       <Scrollable>
         <Block padding={"0 1.5rem 0"}>
           
-          {/* 地质参数 */}
-          <Block $style={containerSpacingStyle} marginTop="0">
-            <Block $style={sectionTitleContainerStyle}>
-              <span style={sectionTitleBarStyle}></span>
-              <span style={sectionTitleStyle}>地质参数</span>
-            </Block>
-          </Block>
+          {/* 模块切换：文字 + 底部横向指示条（仿哔哩哔哩简介/评论） */}
+          <div
+            style={{
+              position: "relative",
+              display: "flex",
+              alignItems: "center",
+              gap: "28px",
+              borderBottom: "1px solid #e5e7eb",
+              marginBottom: "8px",
+            }}
+          >
+            {modules.map((m, idx) => (
+              <button
+                key={m.key}
+                type="button"
+                onClick={() => setActiveModuleIndex(idx as 0 | 1)}
+                style={{
+                  position: "relative",
+                  border: "none",
+                  background: "transparent",
+                  padding: "10px 0 12px",
+                  cursor: "pointer",
+                  fontSize: "12px",
+                  lineHeight: 1.1,
+                  fontWeight: 500,
+                  color: activeModuleIndex === idx ? "#2855fc" : "#6b7280",
+                  transition: "color 180ms ease",
+                }}
+                aria-label={`切换到${m.title}`}
+              >
+                {m.title}
+                <span
+                  style={{
+                    position: "absolute",
+                    left: 0,
+                    right: 0,
+                    bottom: "-1px",
+                    height: "4px",
+                    borderRadius: "999px",
+                    backgroundColor: "#2855fc",
+                    opacity: activeModuleIndex === idx ? 1 : 0,
+                    transform: `scaleX(${activeModuleIndex === idx ? 1 : 0.4})`,
+                    transition: "opacity 180ms ease, transform 180ms ease",
+                  }}
+                />
+              </button>
+            ))}
+          </div>
 
+          <div
+            style={{
+              marginTop: 10,
+              overflow: "hidden",
+              borderRadius: 12,
+              backgroundColor: "#ffffff",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                width: "100%",
+                transform: `translateX(-${activeModuleIndex * 100}%)`,
+                transition: "transform 240ms ease",
+                willChange: "transform",
+              }}
+            >
+              <div style={{ flex: "0 0 100%", order: 2 }}>
           {/* 地质参数输入 */}
           <div style={{ marginBottom: "16px" }}>
             {/* 超深 */}
@@ -264,14 +327,8 @@ export default function SiteCondition() {
             </Block>
           </div>
 
-          {/* 爆破参数 */}
-          <Block $style={containerSpacingStyle} marginTop="0">
-            <Block $style={sectionTitleContainerStyle}>
-              <span style={sectionTitleBarStyle}></span>
-              <span style={sectionTitleStyle}>爆破参数</span>
-            </Block>
-          </Block>
-
+              </div>
+              <div style={{ flex: "0 0 100%", order: 1 }}>
           {/* 爆破参数输入 */}
           <div style={{ marginBottom: "8px" }}>
             {/* 孔距 */}
@@ -424,9 +481,21 @@ export default function SiteCondition() {
               </Block>
             </Block>
           </div>
+              </div>
+            </div>
+          </div>
 
           {/* 保存数据按钮 - 使用主按钮样式 */}
-          <div style={{ marginTop: "12px" }}>
+          <div
+            style={{
+              marginTop: "12px",
+              position: "sticky",
+              bottom: 0,
+              backgroundColor: "#ffffff",
+              zIndex: 2,
+              padding: "12px 0",
+            }}
+          >
             <div
               onClick={handleSaveParams}
               className={css(hasValidParamData && !isSaving ? primaryButtonStyle : primaryDisabledStyle)}
