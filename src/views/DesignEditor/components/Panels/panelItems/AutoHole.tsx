@@ -6,7 +6,6 @@ import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
 import Scrollable from "~/components/Scrollable"
 import { useBlastAreaStore } from "~/store/blastAreaStore"
 import { useSelectionStore } from "~/store/selectionStore"
-import { useAutoHoleStore } from "~/store/autoHoleStore"
 import { getFlaskApiUrl } from "~/utils/apiConfig"
 import eventBus from "~/utils/eventBus"
 import {
@@ -27,34 +26,106 @@ import {
   sectionTitleContainerStyle,
   sectionTitleBarStyle
 } from "~/styles/typographyStyles"
+import {
+  tableContainerStyle,
+  tableStyle,
+  tableHeaderStyle,
+  tableCellStyle,
+  tableInputStyle
+} from "~/styles/tableStyles"
+
+interface NormalizedPoint {
+  x: number
+  y: number
+  z: number
+}
+
+interface NormalizedHole {
+  index: number
+  collar: NormalizedPoint   // 孔口
+  bottom: NormalizedPoint   // 孔底
+  height: number            // 炮孔高度（长度）
+}
+
+// 安全格式化数字，默认保留1位小数
+const formatNumber = (value: number, digits: number = 1) =>
+  Number.isFinite(value) ? Number(value).toFixed(digits) : ""
+
+// 将后端返回的各种格式统一转换为标准的 NormalizedHole
+const normalizeHoleData = (hole: any, index: number): NormalizedHole => {
+  let collar: NormalizedPoint = { x: 0, y: 0, z: 0 }
+  let bottom: NormalizedPoint = { x: 0, y: 0, z: 0 }
+
+  // 对象格式优先：可能包含 x1,y1,z1,x2,y2,z2 或 collar/bottom
+  if (typeof hole === "object" && hole !== null && !Array.isArray(hole)) {
+    if ("x1" in hole || "y1" in hole || "z1" in hole || "x2" in hole || "y2" in hole || "z2" in hole) {
+      collar = {
+        x: Number(hole.x1 ?? 0),
+        y: Number(hole.y1 ?? 0),
+        z: Number(hole.z1 ?? 0)
+      }
+      bottom = {
+        x: Number(hole.x2 ?? collar.x),
+        y: Number(hole.y2 ?? collar.y),
+        z: Number(hole.z2 ?? collar.z)
+      }
+    } else if ("collar" in hole || "bottom" in hole) {
+      const c = (hole as any).collar ?? {}
+      const b = (hole as any).bottom ?? {}
+      collar = {
+        x: Number(c.x ?? 0),
+        y: Number(c.y ?? 0),
+        z: Number(c.z ?? 0)
+      }
+      bottom = {
+        x: Number(b.x ?? collar.x),
+        y: Number(b.y ?? collar.y),
+        z: Number(b.z ?? collar.z)
+      }
+    } else {
+      // 退化为单点
+      const x = Number((hole as any).x ?? (hole as any)[0] ?? 0)
+      const y = Number((hole as any).y ?? (hole as any)[1] ?? 0)
+      const z = Number((hole as any).z ?? (hole as any)[2] ?? 0)
+      collar = { x, y, z }
+      bottom = { x, y, z }
+    }
+  } else if (Array.isArray(hole)) {
+    const x = Number(hole[0] ?? 0)
+    const y = Number(hole[1] ?? 0)
+    const z = Number(hole[2] ?? 0)
+    collar = { x, y, z }
+    bottom = { x, y, z }
+  }
+
+  const dx = bottom.x - collar.x
+  const dy = bottom.y - collar.y
+  const dz = bottom.z - collar.z
+  const height = Math.sqrt(dx * dx + dy * dy + dz * dz)
+
+  return {
+    index,
+    collar,
+    bottom,
+    height
+  }
+}
 
 export default function AutoHole() {
   const [css] = useStyletron()
   const setIsSidebarOpen = useSetIsSidebarOpen()
   const [isProcessing, setIsProcessing] = useState(false)
-  const [holePattern, setHolePattern] = useState<'adaptive' | 'plum'>('adaptive')
+  const [result, setResult] = useState<string | null>(null)
+  const [holeTableData, setHoleTableData] = useState<NormalizedHole[]>([])
+  const [selectedHoleIndex, setSelectedHoleIndex] = useState<number | null>(null)
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
+  const [currentPage, setCurrentPage] = useState<number>(1)
+  const pageSize = 10
 
   // 从 store 获取数据和重置方法
   const upperBoundaryData = useBlastAreaStore((state) => state.upperBoundaryData)
   const resetBlastAreaState = useBlastAreaStore((state) => state.resetState)
   const selectionPoints = useSelectionStore((state) => state.points)
-  
-  // 使用持久化store管理result状态
-  const result = useAutoHoleStore((state) => state.result)
-  const setResult = useAutoHoleStore((state) => state.setResult)
-  const resetAutoHoleState = useAutoHoleStore((state) => state.resetState)
-
-  // 组件挂载时检查是否有模型，如果没有模型则清除布孔数据
-  useEffect(() => {
-    // 检查是否有模型文件名（表示已加载模型）
-    const hasModel = sessionStorage.getItem('currentModelFileName')
-    if (!hasModel) {
-      console.log("[AutoHole] 页面加载时未检测到模型，清除布孔数据")
-      sessionStorage.removeItem('holes_data')
-      resetBlastAreaState()
-      resetAutoHoleState()
-    }
-  }, [resetBlastAreaState, resetAutoHoleState])
 
   // 检查是否有足够的数据进行布孔
   // upper_slope: 坡顶点（手动选的点，type='top'）
@@ -65,30 +136,130 @@ export default function AutoHole() {
   // 监听一键清除事件，重置布孔结果状态和store数据
   useEffect(() => {
     const handleClearAll = () => {
-      resetAutoHoleState()
+      setResult(null)
       setIsProcessing(false)
+      setHoleTableData([])
+      setSelectedHoleIndex(null)
+      setHasUnsavedChanges(false)
       // 重置 blastAreaStore 中的数据（包括 upperBoundaryData）
       resetBlastAreaState()
-      // 注意：不清除 sessionStorage 中的炮孔数据，因为一键清除只清除爆区规划数据
     }
     const unsubscribe = eventBus.on('clearAllSceneArtifacts', handleClearAll)
     return () => unsubscribe()
-  }, [resetBlastAreaState, resetAutoHoleState])
+  }, [resetBlastAreaState])
 
-  // 监听模型更新事件，清除布孔数据
+  // 根据当前表格数据刷新 Canvas 中的炮孔显示
+  const updateCanvasHoles = useCallback(
+    (holes: NormalizedHole[], highlightIndex?: number | null) => {
+      if (!holes || holes.length === 0) {
+        eventBus.emit("displayHoles", { holes: [], color: [0, 1, 0], is3D: true })
+        return
+      }
+
+      const payload = holes.map((h) => ({
+        collar: { ...h.collar },
+        bottom: { ...h.bottom }
+      }))
+
+      eventBus.emit("displayHoles", {
+        holes: payload,
+        color: [0, 1, 0], // 绿色
+        is3D: true,
+        highlightIndex: highlightIndex ?? undefined // 使用 1-based 序号
+      })
+    },
+    []
+  )
+
+  // 编辑表格单元格
+  const handleHoleFieldChange = useCallback(
+    (rowIndex: number, field: "collar" | "bottom" | "height", axis?: "x" | "y" | "z", value?: string) => {
+      setHoleTableData((prev) => {
+        const next = prev.map((h) => ({ ...h, collar: { ...h.collar }, bottom: { ...h.bottom } }))
+        const target = next[rowIndex]
+        if (!target) return prev
+
+        if (field === "height") {
+          const newHeight = Number(value)
+          if (!Number.isFinite(newHeight) || newHeight <= 0) {
+            target.height = 0
+          } else {
+            // 按原有方向缩放到底点
+            const dx = target.bottom.x - target.collar.x
+            const dy = target.bottom.y - target.collar.y
+            const dz = target.bottom.z - target.collar.z
+            const oldLen = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1
+            const scale = newHeight / oldLen
+            target.bottom = {
+              x: target.collar.x + dx * scale,
+              y: target.collar.y + dy * scale,
+              z: target.collar.z + dz * scale
+            }
+            target.height = newHeight
+          }
+        } else if (axis) {
+          const num = Number(value)
+          if (!Number.isFinite(num)) return prev
+          target[field][axis] = num
+
+          // 重新计算高度
+          const dx = target.bottom.x - target.collar.x
+          const dy = target.bottom.y - target.collar.y
+          const dz = target.bottom.z - target.collar.z
+          target.height = Math.sqrt(dx * dx + dy * dy + dz * dz)
+        }
+
+        // 标记有未保存修改
+        setHasUnsavedChanges(true)
+        // 同步更新 Canvas
+        updateCanvasHoles(next, selectedHoleIndex)
+        return next
+      })
+    },
+    [selectedHoleIndex, updateCanvasHoles]
+  )
+
+  // 点击行，高亮对应炮孔
+  const handleRowClick = useCallback(
+    (index: number) => {
+      setSelectedHoleIndex(index)
+      updateCanvasHoles(holeTableData, index)
+    },
+    [holeTableData, updateCanvasHoles]
+  )
+
+  // 分页数据
+  const totalPages = Math.max(1, Math.ceil(holeTableData.length / pageSize))
+  const currentData = holeTableData.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+
   useEffect(() => {
-    const handleModelUpdate = () => {
-      console.log("[AutoHole] 模型更新，清除布孔数据")
-      resetAutoHoleState()
-      setIsProcessing(false)
-      // 清除 sessionStorage 中的炮孔数据
-      sessionStorage.removeItem('holes_data')
-      // 重置 blastAreaStore（包括上边界线数据）
-      resetBlastAreaState()
+    if (currentPage > totalPages) setCurrentPage(1)
+  }, [currentPage, totalPages])
+
+  const handlePageChange = (page: number) => {
+    if (page < 1) page = 1
+    if (page > totalPages) page = totalPages
+    setCurrentPage(page)
+  }
+
+  // 手动修改后保存到 localStorage
+  const handleSaveToLocalStorage = useCallback(() => {
+    if (!hasUnsavedChanges || holeTableData.length === 0) return
+
+    try {
+      const payload = holeTableData.map((h) => ({
+        index: h.index,
+        collar: h.collar,
+        bottom: h.bottom,
+        height: h.height
+      }))
+      localStorage.setItem("slope-auto-holes", JSON.stringify(payload))
+      setHasUnsavedChanges(false)
+      console.log("[AutoHole] 已将手动修改后的炮孔信息保存到 localStorage")
+    } catch (err) {
+      console.warn("[AutoHole] 保存炮孔信息到 localStorage 失败:", err)
     }
-    const unsubscribe = eventBus.on('modelLoadComplete', handleModelUpdate)
-    return () => unsubscribe()
-  }, [resetBlastAreaState, resetAutoHoleState])
+  }, [hasUnsavedChanges, holeTableData])
 
   // 一键布孔处理函数
   const handleAutoHole = useCallback(async () => {
@@ -104,7 +275,6 @@ export default function AutoHole() {
       // 准备数据：按后端期望的格式
       // upper_boundary: 上边界线点（后端识别的）
       // upper_slope: 坡顶标记点（手动选的）
-      // hole_pattern: 布孔方式（adaptive或plum）
       const requestData = {
         upper_boundary: upperBoundaryData.map((pt) => ({
           x: pt.x,
@@ -116,11 +286,10 @@ export default function AutoHole() {
           y: pt.y,
           z: pt.z || 0
         })),
-        hole_spacing: 1.0,  // 孔间距，后续可以做成可配置
-        hole_pattern: holePattern  // 添加布孔方式参数
+        hole_spacing: 1.0  // 孔间距，后续可以做成可配置
       }
 
-      console.log("[AutoHole] 发送布孔请求，布孔方式:", holePattern, "数据:", requestData)
+      console.log("[AutoHole] 发送布孔请求，数据:", requestData)
 
       // 调用正确的后端接口
       const apiUrl = getFlaskApiUrl("/receive_upper_points")
@@ -148,91 +317,32 @@ export default function AutoHole() {
         // 优先使用3D炮孔坐标，如果没有则使用2D坐标
         const holes3d = data.result?.holes_3d || []
         const holes2d = data.result?.holes || []
-        const rejectResult = data.result?.reject || {}
-        
-        // 用于渲染的炮孔：优先使用 holes_3d（真正的3D炮孔）
         const holes = holes3d.length > 0 ? holes3d : holes2d
-        const is3D = holes.length > 0 && Array.isArray(holes[0]) && holes[0].length === 3
-        
-        console.log("[AutoHole] ===== 炮孔数据分析 =====")
-        console.log("[AutoHole] holes_3d数量:", holes3d.length)
-        console.log("[AutoHole] holes_2d数量:", holes2d.length)
-        
-        // 分析 holes_by_row 的数据结构
-        if (rejectResult.holes_by_row && rejectResult.holes_by_row.length > 0) {
-          const totalPointsInRows = rejectResult.holes_by_row.reduce((sum: number, row: any[]) => sum + row.length, 0)
-          console.log("[AutoHole] holes_by_row排数:", rejectResult.holes_by_row.length)
-          console.log("[AutoHole] holes_by_row总点数:", totalPointsInRows)
-          
-          // 打印前3排的详细信息
-          rejectResult.holes_by_row.slice(0, 3).forEach((row: any[], idx: number) => {
-            console.log(`  第${idx + 1}排: ${row.length}个点`)
-            if (row.length > 0) {
-              const firstPoint = row[0]
-              const isArray = Array.isArray(firstPoint)
-              const pointDim = isArray ? firstPoint.length : 'unknown'
-              console.log(`    第一个点:`, firstPoint, `(${isArray ? pointDim + 'D数组' : '对象'})`)
-            }
-          })
-          
-          // 判断数据关系
-          if (totalPointsInRows === holes3d.length) {
-            console.log("[AutoHole] ✓ holes_by_row总点数 = holes_3d数量，可能是同一批数据")
-          } else {
-            console.log("[AutoHole] ⚠️ holes_by_row总点数(", totalPointsInRows, ") ≠ holes_3d数量(", holes3d.length, ")")
-            console.log("[AutoHole]    holes_by_row可能包含辅助点或投影点")
-          }
-        }
-        
-        console.log("[AutoHole] 用于渲染的炮孔数量:", holes.length, is3D ? "(3D)" : "(2D)")
-        
-        if (holes.length > 0) {
-          console.log("[AutoHole] 渲染数据第一个炮孔:", holes[0])
-          console.log("[AutoHole] 渲染数据最后一个炮孔:", holes[holes.length - 1])
-        }
-        console.log("[AutoHole] =========================")
-        
+        const is3D = holes3d.length > 0
+
         console.log("[AutoHole] 解析到炮孔数量:", holes.length, is3D ? "(3D坐标)" : "(2D坐标)")
-        
-        // 保存炮孔数据到sessionStorage，供起爆网络组件使用
-        try {
-          const holesData = {
-            timestamp: Date.now(), // 添加时间戳
-            holes_3d: holes3d,  // 真正的3D炮孔（用于渲染和起爆网络计算）
-            holes_2d: holes2d,  // 2D炮孔坐标
-            all_holes: rejectResult.holes_by_row || [],  // 按排分组的所有点（包含辅助点）
-            free_face_points: requestData.upper_boundary || [],  // 自由面点（上边界线）
-            all_full_lines: rejectResult.all_full_lines || [],  // 布孔线
-            vertices: rejectResult.vertices_xy || null  // 爆区轮廓
-          }
-          
-          sessionStorage.setItem('holes_data', JSON.stringify(holesData))
-          console.log("[AutoHole] ===== 数据保存到sessionStorage =====")
-          console.log("[AutoHole] 时间戳:", new Date(holesData.timestamp).toLocaleString())
-          console.log("[AutoHole] holes_3d (真正的炮孔):", holes3d.length, "个")
-          console.log("[AutoHole] holes_by_row (所有点):", rejectResult.holes_by_row?.reduce((sum: number, row: any[]) => sum + row.length, 0) || 0, "个")
-          console.log("[AutoHole] 说明: holes_by_row包含布孔线上的所有点，holes_3d才是真正的炮孔")
-          console.log("[AutoHole] ====================================")
-        } catch (saveError) {
-          console.error("[AutoHole] 保存炮孔数据失败:", saveError)
-        }
-        
+
         // 显示详细结果信息
-        const counts = data.counts || {}
+        const rejectResult = data.result?.reject || {}
         let resultMsg = `布孔成功！共生成 ${holes.length} 个炮孔`
         if (rejectResult.holes_csv_path) {
           resultMsg += `\n炮孔数据已导出`
         }
         setResult(resultMsg)
+
+        // 规范化炮孔数据，用于在面板中表格展示 & Canvas 渲染
+        const normalized = holes.map((hole: any, idx: number) =>
+          normalizeHoleData(hole, idx + 1)
+        )
+        setHoleTableData(normalized)
+        setCurrentPage(1)
+        setSelectedHoleIndex(null)
+        setHasUnsavedChanges(false)
         
-        // 通知 Canvas3D 显示炮孔
-        if (holes.length > 0) {
+        // 通知 Canvas3D 显示炮孔（使用规范化后的 collar / bottom 数据）
+        if (normalized.length > 0) {
           console.log("[AutoHole] 发送 displayHoles 事件，数据格式:", is3D ? "3D" : "2D")
-          eventBus.emit('displayHoles', {
-            holes: holes,
-            color: [0, 1, 0],  // 绿色
-            is3D: is3D
-          })
+          updateCanvasHoles(normalized, null)
         }
       } else {
         console.error("[AutoHole] 后端返回失败:", data.error)
@@ -245,7 +355,7 @@ export default function AutoHole() {
       console.log("[AutoHole] 请求完成，重置 isProcessing")
       setIsProcessing(false)
     }
-  }, [hasValidData, slopeTopPoints, upperBoundaryData, holePattern])
+  }, [hasValidData, slopeTopPoints, upperBoundaryData])
 
   return (
     <Block $style={{ flex: 1, display: "flex", flexDirection: "column" }}>
@@ -274,14 +384,6 @@ export default function AutoHole() {
       </Block>
       <Scrollable>
         <Block padding="0 1.5rem">
-          {/* 布孔条件标题 */}
-          <Block marginBottom="0.5rem">
-            <Block $style={sectionTitleContainerStyle}>
-              <span style={sectionTitleBarStyle}></span>
-              <span style={sectionTitleStyle}>布孔条件</span>
-            </Block>
-          </Block>
-
           {/* 数据状态提示 - 简化显示 */}
           <Block marginBottom="1rem">
             <Block $style={{ 
@@ -295,91 +397,6 @@ export default function AutoHole() {
               marginBottom: "8px"
             }}>
               上边界线点: {upperBoundaryData.length} 个 {upperBoundaryData.length >= 2 ? "✓" : "(需≥2个)"}
-            </Block>
-          </Block>
-
-          {/* 布孔方式标题 */}
-          <Block marginBottom="0.5rem" marginTop="1rem">
-            <Block $style={sectionTitleContainerStyle}>
-              <span style={sectionTitleBarStyle}></span>
-              <span style={sectionTitleStyle}>布孔方式</span>
-            </Block>
-          </Block>
-
-          {/* 布孔方式选择 - 切换滑块样式（只保留智能自适应和梅花型） */}
-          <Block marginBottom="1rem">
-            <Block 
-              $style={{ 
-                position: "relative",
-                display: "flex",
-                backgroundColor: "#ffffff",
-                borderRadius: "18px",
-                boxShadow: "0 2px 8px rgba(0, 0, 0, 0.12)",
-                padding: "2px",
-                overflow: "hidden"
-              }}
-            >
-              {/* 滑动背景指示器 */}
-              <Block 
-                $style={{ 
-                  position: "absolute",
-                  top: "2px",
-                  left: holePattern === 'adaptive' ? "2px" : "calc(50% + 1px)",
-                  width: "calc(50% - 3px)",
-                  height: "calc(100% - 4px)",
-                  backgroundColor: "#2855fc",
-                  borderRadius: "18px",
-                  transition: "left 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
-                  zIndex: 0,
-                  pointerEvents: "none"
-                }}
-              />
-
-              {/* 智能自适应 */}
-              <Block 
-                $style={{ 
-                  flex: 1,
-                  padding: "8px 0",
-                  textAlign: "center",
-                  cursor: "pointer",
-                  transition: "color 0.2s ease, font-weight 0.2s ease",
-                  borderRadius: "18px",
-                  color: holePattern === 'adaptive' ? "#ffffff" : "#000000",
-                  fontSize: "12px",
-                  fontWeight: holePattern === 'adaptive' ? 600 : 500,
-                  position: "relative",
-                  zIndex: 1,
-                  ":hover": {
-                    backgroundColor: holePattern === 'adaptive' ? "transparent" : "rgba(40, 85, 252, 0.08)"
-                  }
-                }}
-                onClick={() => setHolePattern('adaptive')}
-              >
-                智能自适应
-              </Block>
-
-              {/* 梅花型 */}
-              <Block 
-                $style={{ 
-                  flex: 1,
-                  padding: "8px 0",
-                  textAlign: "center",
-                  cursor: "pointer",
-                  transition: "color 0.2s ease, font-weight 0.2s ease",
-                  borderRadius: "18px",
-                  color: holePattern === 'plum' ? "#ffffff" : "#000000",
-                  fontSize: "12px",
-                  fontWeight: holePattern === 'plum' ? 600 : 500,
-                  position: "relative",
-                  zIndex: 1,
-                  ":hover": {
-                    backgroundColor: holePattern === 'plum' ? "transparent" : "rgba(40, 85, 252, 0.08)"
-                  }
-                }}
-                onClick={() => setHolePattern('plum')}
-              >
-                梅花型
-              </Block>
             </Block>
           </Block>
 
@@ -401,6 +418,218 @@ export default function AutoHole() {
               $style={result.includes("成功") ? successBoxStyle : errorBoxStyle}
             >
               {result}
+            </Block>
+          )}
+
+          {/* 炮孔结果表格 */}
+          {holeTableData.length > 0 && (
+            <Block marginTop="1rem" marginBottom="0.75rem">
+              <Block
+                $style={{
+                  ...sectionTitleContainerStyle,
+                  marginBottom: "6px",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "6px"
+                }}
+              >
+                <div style={sectionTitleBarStyle} />
+                <span style={sectionTitleStyle}>炮孔坐标</span>
+              </Block>
+              <div style={{ ...tableContainerStyle, maxHeight: "260px", overflowY: "auto" }}>
+                <table style={tableStyle}>
+                  <thead>
+                    <tr>
+                      <th style={{ ...tableHeaderStyle, width: '45px' }} rowSpan={2}>序号</th>
+                      <th style={{ ...tableHeaderStyle, width: '55px' }} colSpan={3}>孔口坐标(m)</th>
+                      <th style={{ ...tableHeaderStyle, width: '55px' }} colSpan={3}>孔底坐标(m)</th>
+                    </tr>
+                    <tr>
+                      <th style={{ ...tableHeaderStyle, width: '55px' }}>x1</th>
+                      <th style={{ ...tableHeaderStyle, width: '55px' }}>y1</th>
+                      <th style={{ ...tableHeaderStyle, width: '55px' }}>z1</th>
+                      <th style={{ ...tableHeaderStyle, width: '55px' }}>x2</th>
+                      <th style={{ ...tableHeaderStyle, width: '55px' }}>y2</th>
+                      <th style={{ ...tableHeaderStyle, width: '55px' }}>z2</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {currentData.map((hole, localIdx) => {
+                      const globalIdx = (currentPage - 1) * pageSize + localIdx
+                      const isActive = selectedHoleIndex === hole.index
+                      const rowStyle = isActive
+                        ? { backgroundColor: "rgba(66, 153, 225, 0.08)" }
+                        : undefined
+
+                      return (
+                        <tr
+                          key={hole.index}
+                          style={rowStyle}
+                          onClick={() => handleRowClick(hole.index)}
+                        >
+                          <td style={tableCellStyle}>{hole.index}</td>
+                          <td style={tableCellStyle}>
+                            <input
+                              style={tableInputStyle}
+                              value={formatNumber(hole.collar.x)}
+                              onChange={(e) =>
+                                handleHoleFieldChange(globalIdx, "collar", "x", e.target.value)
+                              }
+                            />
+                          </td>
+                          <td style={tableCellStyle}>
+                            <input
+                              style={tableInputStyle}
+                              value={formatNumber(hole.collar.y)}
+                              onChange={(e) =>
+                                handleHoleFieldChange(globalIdx, "collar", "y", e.target.value)
+                              }
+                            />
+                          </td>
+                          <td style={tableCellStyle}>
+                            <input
+                              style={tableInputStyle}
+                              value={formatNumber(hole.collar.z)}
+                              onChange={(e) =>
+                                handleHoleFieldChange(globalIdx, "collar", "z", e.target.value)
+                              }
+                            />
+                          </td>
+                          <td style={tableCellStyle}>
+                            <input
+                              style={tableInputStyle}
+                              value={formatNumber(hole.bottom.x)}
+                              onChange={(e) =>
+                                handleHoleFieldChange(globalIdx, "bottom", "x", e.target.value)
+                              }
+                            />
+                          </td>
+                          <td style={tableCellStyle}>
+                            <input
+                              style={tableInputStyle}
+                              value={formatNumber(hole.bottom.y)}
+                              onChange={(e) =>
+                                handleHoleFieldChange(globalIdx, "bottom", "y", e.target.value)
+                              }
+                            />
+                          </td>
+                          <td style={tableCellStyle}>
+                            <input
+                              style={tableInputStyle}
+                              value={formatNumber(hole.bottom.z)}
+                              onChange={(e) =>
+                                handleHoleFieldChange(globalIdx, "bottom", "z", e.target.value)
+                              }
+                            />
+                          </td>
+                          {/* 删除炮孔高度列 */}
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {totalPages > 1 && (
+                <div style={{ display: "flex", justifyContent: "center", marginTop: "0.75rem", gap: "0.25rem", alignItems: "center" }}>
+                  <button
+                    onClick={() => handlePageChange(1)}
+                    disabled={currentPage === 1}
+                    style={{
+                      padding: "2px 6px",
+                      backgroundColor: currentPage === 1 ? "#d9d9d9" : "#1890ff",
+                      color: "white",
+                      border: "none",
+                      borderRadius: "4px",
+                      cursor: currentPage === 1 ? "not-allowed" : "pointer",
+                      fontSize: "10px"
+                    }}
+                  >
+                    首页
+                  </button>
+                  <button
+                    onClick={() => handlePageChange(currentPage - 1)}
+                    disabled={currentPage === 1}
+                    style={{
+                      padding: "2px 6px",
+                      backgroundColor: currentPage === 1 ? "#d9d9d9" : "#1890ff",
+                      color: "white",
+                      border: "none",
+                      borderRadius: "4px",
+                      cursor: currentPage === 1 ? "not-allowed" : "pointer",
+                      fontSize: "10px"
+                    }}
+                  >
+                    上一页
+                  </button>
+                  <span style={{ padding: "2px 6px", color: "#666", fontSize: "10px" }}>
+                    <input
+                      type="number"
+                      min="1"
+                      max={totalPages}
+                      value={currentPage}
+                      onChange={(e) => {
+                        const page = parseInt(e.target.value)
+                        if (page >= 1 && page <= totalPages) {
+                          handlePageChange(page)
+                        }
+                      }}
+                      style={{
+                        width: "35px",
+                        textAlign: "center",
+                        marginRight: "4px",
+                        padding: "2px",
+                        border: "1px solid #d9d9d9",
+                        borderRadius: "4px",
+                        fontSize: "10px"
+                      }}
+                    />
+                    / {totalPages}
+                  </span>
+                  <button
+                    onClick={() => handlePageChange(currentPage + 1)}
+                    disabled={currentPage === totalPages}
+                    style={{
+                      padding: "2px 6px",
+                      backgroundColor: currentPage === totalPages ? "#d9d9d9" : "#1890ff",
+                      color: "white",
+                      border: "none",
+                      borderRadius: "4px",
+                      cursor: currentPage === totalPages ? "not-allowed" : "pointer",
+                      fontSize: "10px"
+                    }}
+                  >
+                    下一页
+                  </button>
+                  <button
+                    onClick={() => handlePageChange(totalPages)}
+                    disabled={currentPage === totalPages}
+                    style={{
+                      padding: "2px 6px",
+                      backgroundColor: currentPage === totalPages ? "#d9d9d9" : "#1890ff",
+                      color: "white",
+                      border: "none",
+                      borderRadius: "4px",
+                      cursor: currentPage === totalPages ? "not-allowed" : "pointer",
+                      fontSize: "10px"
+                    }}
+                  >
+                    尾页
+                  </button>
+                </div>
+              )}
+
+              {/* 手动保存按钮 */}
+              <Block marginTop="0.75rem">
+                <div
+                  className={css(hasUnsavedChanges ? primaryButtonStyle : primaryDisabledStyle)}
+                  onClick={hasUnsavedChanges ? handleSaveToLocalStorage : undefined}
+                >
+                  <div style={hasUnsavedChanges ? primaryButtonTextStyle : disabledTextStyle}>
+                    手动修改后请点击保存
+                  </div>
+                </div>
+              </Block>
             </Block>
           )}
         </Block>
