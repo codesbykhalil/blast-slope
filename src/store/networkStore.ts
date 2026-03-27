@@ -11,6 +11,7 @@ interface DetonationSequence {
   sequence: number
   row_index: number
   holes: DetonationHole[]
+  detonation_time?: number
 }
 
 interface NetworkData {
@@ -26,11 +27,13 @@ interface NetworkStore {
   result: string | null
   networkData: NetworkData | null
   detonationSequences: DetonationSequence[]
+  detonationMode: 'row' | 'v' | 'wave'
   
   // 设置方法
   setResult: (result: string | null) => void
   setNetworkData: (data: NetworkData | null) => void
   setDetonationSequences: (sequences: DetonationSequence[]) => void
+  setDetonationMode: (mode: 'row' | 'v' | 'wave') => void
   
   // 重置方法
   resetState: () => void
@@ -43,17 +46,20 @@ export const useNetworkStore = create<NetworkStore>()(
       result: null,
       networkData: null,
       detonationSequences: [],
+      detonationMode: 'wave',
       
       // 设置方法
       setResult: (result) => set({ result }),
       setNetworkData: (data) => set({ networkData: data }),
       setDetonationSequences: (sequences) => set({ detonationSequences: sequences }),
+      setDetonationMode: (mode) => set({ detonationMode: mode }),
       
       // 重置方法
       resetState: () => set({
         result: null,
         networkData: null,
-        detonationSequences: []
+        detonationSequences: [],
+        detonationMode: 'wave'
       })
     }),
     {

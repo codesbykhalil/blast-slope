@@ -4,6 +4,7 @@ import { useStyletron } from "baseui"
 interface DetonationSequence {
   sequence: number
   row_index: number
+  detonation_time?: number
   holes: Array<{
     hole_index: number
     coordinates: [number, number] | [number, number, number]
@@ -62,7 +63,10 @@ export default function NetworkLegend({ detonationSequences }: NetworkLegendProp
 
       {detonationSequences.map((seq) => {
         const color = getSequenceColor(seq.sequence)
-        const time = (seq.sequence - 1) * 25
+        const time =
+          typeof seq.detonation_time === "number" && !Number.isNaN(seq.detonation_time)
+            ? seq.detonation_time
+            : (seq.sequence - 1) * 25
         
         return (
           <div key={seq.sequence} className={css({
