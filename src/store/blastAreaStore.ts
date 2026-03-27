@@ -41,6 +41,14 @@ interface BlastAreaState {
   // 按钮激活状态
   blastAreaDrawEnabled: boolean;
   slopeDrawEnabled: boolean;
+  // 边界选择模块持久化（按边界签名存储线段类型）
+  boundaryConfigSignature: string;
+  boundarySegmentTypes: Array<'FREE' | 'VARIABLE' | 'PERMANENT'>;
+
+  // 爆区边界图（弹窗）用于绘制/拾取的“闭环数据”，与 createBlastAreaClosedLoop 事件保持同源
+  blastBoundaryLoopSignature: string;
+  blastBoundaryLoopSlopeTopPoints: CoordPoint3D[];
+  blastBoundaryLoopUpperBoundaryPoints: CoordPoint3D[];
   
   // 设置方法
   setCoordTableData: (data: CoordPoint[]) => void;
@@ -51,6 +59,21 @@ interface BlastAreaState {
   setParamValues: (params: BlastParams) => void;
   setBlastAreaDrawEnabled: (enabled: boolean) => void;
   setSlopeDrawEnabled: (enabled: boolean) => void;
+  setBoundaryConfig: (payload: {
+    signature: string;
+    segmentTypes: Array<'FREE' | 'VARIABLE' | 'PERMANENT'>;
+  }) => void;
+  setBlastBoundaryLoop: (payload: {
+    signature: string;
+    slopeTopPoints: CoordPoint3D[];
+    upperBoundaryPoints: CoordPoint3D[];
+  }) => void;
+
+  setBlastBoundaryLoop: (payload: {
+    signature: string;
+    slopeTopPoints: CoordPoint3D[];
+    upperBoundaryPoints: CoordPoint3D[];
+  }) => void;
   
   // 重置方法
   resetState: () => void;
@@ -97,6 +120,11 @@ export const useBlastAreaStore = create<BlastAreaState>()(
       paramValues: defaultParamValues,
       blastAreaDrawEnabled: false,
       slopeDrawEnabled: false,
+      boundaryConfigSignature: '',
+      boundarySegmentTypes: [],
+      blastBoundaryLoopSignature: '',
+      blastBoundaryLoopSlopeTopPoints: [],
+      blastBoundaryLoopUpperBoundaryPoints: [],
       
       setCoordTableData: (data) => set({ coordTableData: data }),
       setSlopeTopData: (data) => set({ slopeTopData: data }),
@@ -106,6 +134,17 @@ export const useBlastAreaStore = create<BlastAreaState>()(
       setParamValues: (params) => set({ paramValues: params }),
       setBlastAreaDrawEnabled: (enabled) => set({ blastAreaDrawEnabled: enabled }),
       setSlopeDrawEnabled: (enabled) => set({ slopeDrawEnabled: enabled }),
+      setBoundaryConfig: ({ signature, segmentTypes }) =>
+        set({
+          boundaryConfigSignature: signature,
+          boundarySegmentTypes: [...segmentTypes],
+        }),
+      setBlastBoundaryLoop: ({ signature, slopeTopPoints, upperBoundaryPoints }) =>
+        set({
+          blastBoundaryLoopSignature: signature,
+          blastBoundaryLoopSlopeTopPoints: [...slopeTopPoints],
+          blastBoundaryLoopUpperBoundaryPoints: [...upperBoundaryPoints],
+        }),
       
       resetState: () => set({
         coordTableData: defaultCoordTableData,
@@ -115,7 +154,12 @@ export const useBlastAreaStore = create<BlastAreaState>()(
         lowerBoundaryData: defaultLowerBoundaryData,
         paramValues: defaultParamValues,
         blastAreaDrawEnabled: false,
-        slopeDrawEnabled: false
+        slopeDrawEnabled: false,
+        boundaryConfigSignature: '',
+        boundarySegmentTypes: [],
+        blastBoundaryLoopSignature: '',
+        blastBoundaryLoopSlopeTopPoints: [],
+        blastBoundaryLoopUpperBoundaryPoints: []
       })
     }),
     {

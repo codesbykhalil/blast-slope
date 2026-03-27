@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef } from "react"
+import React, { useState, useCallback, useRef, useMemo, useEffect } from "react"
 import { useStyletron } from "baseui"
 import { Block } from "baseui/block"
 import { Button } from "baseui/button"
@@ -76,6 +76,9 @@ export default function BlastArea() {
     lowerBoundaryData,
     blastAreaDrawEnabled,
     slopeDrawEnabled,
+    blastBoundaryLoopSignature,
+    blastBoundaryLoopSlopeTopPoints,
+    blastBoundaryLoopUpperBoundaryPoints,
     setCoordTableData,
     setSlopeTopData,
     setSlopeBottomData,
@@ -84,6 +87,10 @@ export default function BlastArea() {
     setBlastAreaDrawEnabled,
     setSlopeDrawEnabled,
     setParamValues,
+    setBlastBoundaryLoop,
+    boundaryConfigSignature,
+    boundarySegmentTypes,
+    setBoundaryConfig,
     resetState
   } = useBlastAreaStore()
   
@@ -135,6 +142,113 @@ export default function BlastArea() {
   // 本地输入状态管理
   const [localInputs, setLocalInputs] = useState<{[key: string]: string}>({})
   const [editedPoints, setEditedPoints] = useState<Set<string>>(new Set())
+
+  // 边界选择模块状态（方案5：弹窗内线段选择 + 下拉菜单设置类型）
+  const [showBlastAreaPlane, setShowBlastAreaPlane] = useState(false)
+  const [blastAreaPlaneAvailable, setBlastAreaPlaneAvailable] = useState(false)
+  const [hasBoundaryLineModified, setHasBoundaryLineModified] = useState(false)
+
+  // 线段类型配置（方案5：一次只编辑“线段”，不编辑端点）
+  type BoundarySegmentType = "FREE" | "VARIABLE" | "PERMANENT"
+  const [segmentTypes, setSegmentTypes] = useState<BoundarySegmentType[]>([])
+  const [selectedSegmentIndex, setSelectedSegmentIndex] = useState<number | null>(null)
+  const initialSegmentTypesRef = useRef<BoundarySegmentType[]>([])
+
+  // Popup 布局常量（与 Network 顺序图弹窗一致）
+  const SIDEBAR_ICON_WIDTH = 60
+  const SIDEBAR_PANEL_WIDTH = 364
+  const SIDEBAR_WIDTH = SIDEBAR_ICON_WIDTH + SIDEBAR_PANEL_WIDTH
+  const NAVBAR_HEIGHT = 56
+
+  // 2D canvas 弹窗内：绘制/拾取爆区边界线段
+  const blastBoundaryCanvasWrapRef = useRef<HTMLDivElement | null>(null)
+  const blastBoundaryCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const segmentScreenCacheRef = useRef<Array<{ x1: number; y1: number; x2: number; y2: number }>>([])
+
+  // 线段类型切换弹窗锚点（屏幕坐标）
+  const [segmentTypePopoverAnchor, setSegmentTypePopoverAnchor] = useState<{ x: number; y: number } | null>(null)
+
+  // 路径A（用于爆区边界图）：与 createBlastAreaClosedLoop 一致的数据拓扑
+  // 坡顶段来自“框选爆区平面范围”表格中的坡顶部分，后半段来自后端上边界线
+  const blastBoundarySegments = useMemo(() => {
+    // 优先使用“刚刚发给 Canvas 的闭环数据”（持久化）保证同源
+    const slopeTopPoints = blastBoundaryLoopSlopeTopPoints?.length
+      ? blastBoundaryLoopSlopeTopPoints
+      : coordTableData
+          .slice(0, Math.max(0, coordTableData.length - 2))
+          .map((p, idx) => ({ id: idx + 1, x: p.x, y: p.y, z: 0 }))
+
+    const upperPoints = blastBoundaryLoopUpperBoundaryPoints?.length
+      ? blastBoundaryLoopUpperBoundaryPoints
+      : upperBoundaryData
+
+    const sortedTopPoints = [...slopeTopPoints].sort((a, b) => (a.id || 0) - (b.id || 0))
+    const sortedUpperPoints = [...upperPoints].sort((a, b) => (a.id || 0) - (b.id || 0))
+
+    if (!sortedTopPoints.length || !sortedUpperPoints.length) return []
+
+    const loopPoints: Array<{ x: number; y: number }> = []
+    sortedTopPoints.forEach((p) => loopPoints.push({ x: p.x, y: p.y }))
+    loopPoints.push({ x: sortedUpperPoints[0].x, y: sortedUpperPoints[0].y })
+    for (let i = 1; i < sortedUpperPoints.length; i++) {
+      loopPoints.push({ x: sortedUpperPoints[i].x, y: sortedUpperPoints[i].y })
+    }
+    loopPoints.push({ x: sortedTopPoints[0].x, y: sortedTopPoints[0].y })
+
+    const segments: Array<{ start: { x: number; y: number }; end: { x: number; y: number } }> = []
+    for (let i = 0; i < loopPoints.length - 1; i++) {
+      segments.push({
+        start: loopPoints[i],
+        end: loopPoints[i + 1],
+      })
+    }
+    return segments
+  }, [
+    blastBoundaryLoopSlopeTopPoints,
+    blastBoundaryLoopUpperBoundaryPoints,
+    coordTableData,
+    upperBoundaryData
+  ])
+
+  // 与上方拼环逻辑同源：用于定义线段分段范围
+  const blastBoundaryTopPointCount = useMemo(() => {
+    if (blastBoundaryLoopSlopeTopPoints?.length) return blastBoundaryLoopSlopeTopPoints.length
+    return Math.max(0, coordTableData.length - 2)
+  }, [blastBoundaryLoopSlopeTopPoints, coordTableData])
+  const blastBoundaryUpperPointCount = useMemo(() => {
+    if (blastBoundaryLoopUpperBoundaryPoints?.length) return blastBoundaryLoopUpperBoundaryPoints.length
+    return upperBoundaryData.length
+  }, [blastBoundaryLoopUpperBoundaryPoints, upperBoundaryData.length])
+
+  const buildDefaultSegmentTypes = useCallback((segLen: number): BoundarySegmentType[] => {
+    const topSegmentCount = Math.max(0, blastBoundaryTopPointCount - 1)
+    const upperSegmentStart = topSegmentCount + 1 // 跳过 topLast -> upperFirst 连接段
+    const upperSegmentEnd = upperSegmentStart + Math.max(0, blastBoundaryUpperPointCount - 1) // [start, end)
+    return Array.from({ length: segLen }, (_, i) =>
+      i >= upperSegmentStart && i < upperSegmentEnd ? "FREE" : "VARIABLE"
+    ) as BoundarySegmentType[]
+  }, [blastBoundaryTopPointCount, blastBoundaryUpperPointCount])
+
+  const boundarySignature = useMemo(() => {
+    if (!blastBoundarySegments.length) return "0"
+    const first = blastBoundarySegments[0]
+    const last = blastBoundarySegments[blastBoundarySegments.length - 1]
+    return `${blastBoundarySegments.length}|${first.start.x},${first.start.y}|${last.end.x},${last.end.y}`
+  }, [blastBoundarySegments])
+
+  const lastBoundarySignatureRef = useRef<string>("")
+
+  const SEGMENT_TYPE_OPTIONS: BoundarySegmentType[] = ["FREE", "VARIABLE", "PERMANENT"]
+  const segmentTypeLabelMap: Record<BoundarySegmentType, string> = {
+    FREE: "自由面边界",
+    VARIABLE: "可变边界",
+    PERMANENT: "永久边界"
+  }
+  const segmentTypeColorMap: Record<BoundarySegmentType, string> = {
+    FREE: "#16a34a",
+    VARIABLE: "#2563eb",
+    PERMANENT: "#dc2626"
+  }
   
   // Tooltip状态管理
   const [activeTooltip, setActiveTooltip] = useState<string | null>(null)
@@ -296,6 +410,12 @@ export default function BlastArea() {
     }
     
     setIsProcessing(true);
+    // 本次识别将覆盖旧边界：先重置边界修改态与爆区平面显示可用性
+    setHasBoundaryLineModified(false)
+    setBlastAreaPlaneAvailable(false)
+    setShowBlastAreaPlane(false)
+    setSegmentTypes([])
+    setSelectedSegmentIndex(null)
     
     try {
       console.log('[BlastArea] ===== 开始处理选区数据 =====');
@@ -372,7 +492,7 @@ export default function BlastArea() {
             }));
             setUpperBoundaryData(upperData);
             // 同时填充坡顶表格（用于显示）
-            setSlopeTopData(upperData.map(pt => ({ id: pt.id, x: pt.x, y: pt.y })));
+            setSlopeTopData(upperData.map((pt: any) => ({ id: pt.id, x: pt.x, y: pt.y })));
             console.log('[BlastArea] 已存储并填充坡顶边界线数据:', upperData.length, '个点');
           }
           
@@ -385,33 +505,58 @@ export default function BlastArea() {
             }));
             setLowerBoundaryData(lowerData);
             // 同时填充坡脚表格（用于显示）
-            setSlopeBottomData(lowerData.map(pt => ({ id: pt.id, x: pt.x, y: pt.y })));
+            setSlopeBottomData(lowerData.map((pt: any) => ({ id: pt.id, x: pt.x, y: pt.y })));
             console.log('[BlastArea] 已存储并填充坡脚边界线数据:', lowerData.length, '个点');
           }
           
-          // 使用手动选点 + 上边界线两端点形成爆区，填充框选爆区表格
-          const topPoints = selectionState.points.filter(p => p.type === 'top');
+          // 路径A：手动坡顶点 + 上边界线，保持与 createBlastAreaClosedLoop 一致
+          const topPoints = selectionState.points.filter((p) => p.type === 'top')
           if (topPoints.length > 0 && upperBoundary && upperBoundary.point_info && upperBoundary.point_info.length >= 2) {
-            // 获取上边界线的首尾两个点
-            const upperBoundaryFirst = upperBoundary.point_info[0];
-            const upperBoundaryLast = upperBoundary.point_info[upperBoundary.point_info.length - 1];
-            
-            // 合并：手动选点 + 上边界线首尾点
+            const upperBoundaryFirst = upperBoundary.point_info[0]
+            const upperBoundaryLast = upperBoundary.point_info[upperBoundary.point_info.length - 1]
+
+            // 框选爆区表格沿用当前业务展示：手动点 + 上边界首尾点
             const blastAreaPoints = [
               ...topPoints.map((pt, idx) => ({ id: idx + 1, x: pt.x, y: pt.y })),
               { id: topPoints.length + 1, x: upperBoundaryFirst.x, y: upperBoundaryFirst.y },
               { id: topPoints.length + 2, x: upperBoundaryLast.x, y: upperBoundaryLast.y }
-            ];
-            setCoordTableData(blastAreaPoints);
-            console.log('[BlastArea] 已填充爆区坐标数据（手动选点+边界线两端）:', blastAreaPoints.length, '个点');
-            
-            // 自动绘制闭环连接（爆区范围）
-            // 将坡顶点和上边界线点组合成闭环
+            ]
+            setCoordTableData(blastAreaPoints)
+            console.log('[BlastArea] 已填充爆区坐标数据（路径A）:', blastAreaPoints.length, '个点')
+
+            // 持久化：把“发给 Canvas 的闭环数据”写入 store，保证爆区边界弹窗同源
+            const slopeTopPointsForLoop = topPoints.map((pt, idx) => ({
+              id: idx + 1,
+              x: pt.x,
+              y: pt.y,
+              z: pt.z || 0,
+            }))
+
+            const upperBoundaryPointsForLoop = (upperBoundary.point_info || []).map((pt: any, idx: number) => ({
+              // 若后端没有提供 id，则用 0（全部相同 id 时 canvas sort 不会打乱原始顺序）
+              id: typeof pt?.id === "number" ? pt.id : 0,
+              x: pt.x,
+              y: pt.y,
+              z: pt.z || 0,
+            }))
+
+            const loopSignature = `${slopeTopPointsForLoop.length}|${slopeTopPointsForLoop[0]?.x ?? 0},${slopeTopPointsForLoop[0]?.y ?? 0}|${upperBoundaryPointsForLoop.length}|${upperBoundaryPointsForLoop[0]?.x ?? 0},${upperBoundaryPointsForLoop[0]?.y ?? 0}`
+            setBlastBoundaryLoop({
+              signature: loopSignature,
+              slopeTopPoints: slopeTopPointsForLoop,
+              upperBoundaryPoints: upperBoundaryPointsForLoop,
+            })
+
             eventBus.emit('createBlastAreaClosedLoop', {
-              slopeTopPoints: topPoints.map(pt => ({ id: pt.type === 'top' ? 1 : 2, x: pt.x, y: pt.y, z: pt.z })),
+              slopeTopPoints: slopeTopPointsForLoop,
               upperBoundaryPoints: upperBoundary.point_info
-            });
-            console.log('[BlastArea] 已请求绘制爆区闭环');
+            })
+            console.log('[BlastArea] 已请求绘制爆区闭环（路径A）')
+
+            setBlastAreaPlaneAvailable(true)
+          } else {
+            console.warn('[BlastArea] 路径A数据不足（坡顶点或上边界线不足），无法创建爆区闭环')
+            setBlastAreaPlaneAvailable(false)
           }
           
           // 通知Canvas3D显示边界线
@@ -520,6 +665,20 @@ export default function BlastArea() {
     });
   };
 
+  // 保存边界修改：保存“线段类型”配置（第3点）
+  const handleSaveBoundaryChanges = () => {
+    if (!hasBoundaryLineModified) return
+    // TODO: 后续可以把 segmentTypes 与每条线段的坐标/序号发送给后端或写入store
+    console.log("[BlastArea] 保存边界线段类型配置:", segmentTypes)
+    initialSegmentTypesRef.current = [...segmentTypes]
+    setHasBoundaryLineModified(false)
+  }
+
+  // 处理显示/关闭爆区平面图（复用 Network 顺序图按钮的切换写法）
+  const handleToggleBlastAreaPlane = useCallback(() => {
+    setShowBlastAreaPlane(!showBlastAreaPlane)
+  }, [showBlastAreaPlane])
+
   // 同步手动选点结果到表格
   // 使用 ref 追踪是否已经从后端获取过数据，避免手动选点覆盖后端数据
   const hasReceivedBackendDataRef = useRef(false)
@@ -580,6 +739,12 @@ export default function BlastArea() {
       setSlopeBottomPage(0)
       // 重置所有表格数据和按钮状态到默认值
       resetState()
+
+      setShowBlastAreaPlane(false)
+      setBlastAreaPlaneAvailable(false)
+      setHasBoundaryLineModified(false)
+      setSegmentTypes([])
+      setSelectedSegmentIndex(null)
     }
     const unsubscribe = eventBus.on('clearAllSceneArtifacts', handleClearAll)
     return () => unsubscribe()
@@ -598,6 +763,295 @@ export default function BlastArea() {
     const hasData = coordTableData.some(item => item.x !== 0 || item.y !== 0) || selectionPoints.length > 0
     setBlastAreaDrawEnabled(hasData)
   }, [coordTableData, selectionPoints, setBlastAreaDrawEnabled])
+
+  // 爆区边界按钮可用态：基于持久化恢复的数据自动判定，避免切页返回后置灰
+  React.useEffect(() => {
+    const canOpenBoundaryPlane =
+      blastBoundarySegments.length > 0
+    setBlastAreaPlaneAvailable(canOpenBoundaryPlane)
+  }, [blastBoundarySegments.length])
+
+  // 注：本模块的“爆区平面图”改为弹窗内独立绘制，不再控制 Canvas3D 的闭环线显隐
+
+  // 初始化并重绘：爆区边界选择弹窗（方案5：线段点击高亮 + 下拉菜单设置线段类型）
+  React.useEffect(() => {
+    if (!showBlastAreaPlane) return
+    if (blastAreaPlaneAvailable !== true) return
+
+    const segLen = blastBoundarySegments.length
+    if (segLen <= 0) return
+
+    // 边界数据发生变化时，重置为“自由面边界”并清除未保存修改态
+    const needReset =
+      lastBoundarySignatureRef.current !== boundarySignature || segmentTypes.length !== segLen
+
+    if (needReset) {
+      lastBoundarySignatureRef.current = boundarySignature
+      const hasPersisted =
+        boundaryConfigSignature === boundarySignature &&
+        Array.isArray(boundarySegmentTypes) &&
+        boundarySegmentTypes.length === segLen
+
+      const defaultTypes = buildDefaultSegmentTypes(segLen)
+      // 兼容旧持久化：若历史全 FREE（旧逻辑）则迁移到新默认分配
+      const shouldMigrateFromLegacyAllFree =
+        hasPersisted &&
+        boundarySegmentTypes.every((t) => t === "FREE") &&
+        defaultTypes.some((t) => t !== "FREE")
+
+      const nextTypes =
+        hasPersisted && !shouldMigrateFromLegacyAllFree
+          ? ([...boundarySegmentTypes] as BoundarySegmentType[])
+          : defaultTypes
+
+      initialSegmentTypesRef.current = [...nextTypes]
+      setSegmentTypes(nextTypes)
+      setHasBoundaryLineModified(false)
+    }
+
+    // 每次打开弹窗先清空选择（避免用户以为之前选择仍然有效）
+    setSelectedSegmentIndex(null)
+    setSegmentTypePopoverAnchor(null)
+  }, [
+    showBlastAreaPlane,
+    blastAreaPlaneAvailable,
+    blastBoundarySegments.length,
+    blastBoundaryTopPointCount,
+    blastBoundaryUpperPointCount,
+    buildDefaultSegmentTypes,
+    boundarySignature,
+    segmentTypes.length,
+    boundaryConfigSignature,
+    boundarySegmentTypes
+  ])
+
+  // 保存置灰：当 segmentTypes 与“打开弹窗时的初始类型”不一致才算已修改
+  React.useEffect(() => {
+    if (!showBlastAreaPlane) return
+    const init = initialSegmentTypesRef.current
+    if (!init.length) return
+    const modified = segmentTypes.some((t, i) => (init[i] || "FREE") !== t)
+    setHasBoundaryLineModified(modified)
+  }, [segmentTypes, showBlastAreaPlane])
+
+  // 边界选择模块持久化（参考 blast-area/network 的 sessionStorage persist 逻辑）
+  React.useEffect(() => {
+    if (!boundarySignature || boundarySignature === "0") return
+    if (!segmentTypes.length) return
+    setBoundaryConfig({
+      signature: boundarySignature,
+      segmentTypes: segmentTypes as Array<"FREE" | "VARIABLE" | "PERMANENT">,
+    })
+  }, [boundarySignature, segmentTypes, setBoundaryConfig])
+
+  // 绘制爆区边界线段（2D canvas，复用拾取/高亮逻辑）
+  React.useEffect(() => {
+    if (!showBlastAreaPlane) return
+    if (!blastAreaPlaneAvailable) return
+    if (!blastBoundarySegments.length) return
+
+    const canvas = blastBoundaryCanvasRef.current
+    const wrap = blastBoundaryCanvasWrapRef.current
+    if (!canvas || !wrap) return
+
+    const ctx = canvas.getContext("2d")
+    if (!ctx) return
+
+    const dpr = window.devicePixelRatio || 1
+    const width = Math.max(1, wrap.clientWidth)
+    const height = Math.max(1, wrap.clientHeight)
+
+    canvas.width = Math.floor(width * dpr)
+    canvas.height = Math.floor(height * dpr)
+    canvas.style.width = `${width}px`
+    canvas.style.height = `${height}px`
+
+    // 使用 CSS 像素坐标绘制
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+
+    const xs: number[] = []
+    const ys: number[] = []
+    blastBoundarySegments.forEach((seg) => {
+      xs.push(seg.start.x, seg.end.x)
+      ys.push(seg.start.y, seg.end.y)
+    })
+
+    const minX = Math.min(...xs)
+    const maxX = Math.max(...xs)
+    const minY = Math.min(...ys)
+    const maxY = Math.max(...ys)
+
+    const rangeX = maxX - minX || 1
+    const rangeY = maxY - minY || 1
+
+    const pad = Math.min(28, Math.max(18, Math.round(width * 0.05)))
+    const scale = Math.min((width - pad * 2) / rangeX, (height - pad * 2) / rangeY)
+
+    // 居中显示：避免长宽比不一致时贴左上
+    const drawWidth = rangeX * scale
+    const drawHeight = rangeY * scale
+    const offsetX = (width - drawWidth) / 2
+    const offsetY = (height - drawHeight) / 2
+
+    const toScreen = (p: { x: number; y: number }) => ({
+      x: (p.x - minX) * scale + offsetX,
+      y: (maxY - p.y) * scale + offsetY
+    })
+
+    const screenSegments = blastBoundarySegments.map((seg) => {
+      const s = toScreen(seg.start)
+      const e = toScreen(seg.end)
+      return { x1: s.x, y1: s.y, x2: e.x, y2: e.y }
+    })
+    segmentScreenCacheRef.current = screenSegments
+
+    // 清屏（透明背景，不绘制额外底色/边框）
+    ctx.clearRect(0, 0, width, height)
+
+    for (let i = 0; i < screenSegments.length; i++) {
+      const s = screenSegments[i]
+      const isSelected = selectedSegmentIndex === i
+      const type = segmentTypes[i] || "FREE"
+
+      ctx.beginPath()
+      ctx.moveTo(s.x1, s.y1)
+      ctx.lineTo(s.x2, s.y2)
+
+      if (selectedSegmentIndex === null) {
+        // 未选中时直接按线段类型显示颜色（不再全灰）
+        ctx.strokeStyle = segmentTypeColorMap[type] || "#3b82f6"
+        ctx.globalAlpha = 1
+        ctx.lineWidth = 2
+      } else if (isSelected) {
+        ctx.strokeStyle = segmentTypeColorMap[type] || "#3b82f6"
+        ctx.globalAlpha = 1
+        ctx.lineWidth = 4
+      } else {
+        // 其他线段保持类型色，仅降低透明度
+        ctx.strokeStyle = segmentTypeColorMap[type] || "#3b82f6"
+        ctx.globalAlpha = 0.28
+        ctx.lineWidth = 2
+      }
+
+      ctx.stroke()
+      ctx.globalAlpha = 1
+    }
+
+    // 提示（默认无面板时，仍然给一句轻提示）
+    if (selectedSegmentIndex === null) {
+      ctx.fillStyle = "rgba(100, 116, 139, 0.9)"
+      ctx.font = "12px system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial"
+      ctx.textAlign = "center"
+      ctx.fillText("点击边界线段选择类型", width / 2, 18)
+    }
+  }, [
+    showBlastAreaPlane,
+    blastAreaPlaneAvailable,
+    blastBoundarySegments,
+    boundarySignature,
+    selectedSegmentIndex,
+    segmentTypes
+  ])
+
+  // 拾取线段：点击线段则选中并弹出类型切换浮层；点击空白则关闭浮层
+  React.useEffect(() => {
+    if (!showBlastAreaPlane) return
+
+    const canvas = blastBoundaryCanvasRef.current
+    if (!canvas) return
+
+    const handlePointerDown = (e: PointerEvent) => {
+      const rect = canvas.getBoundingClientRect()
+      const px = e.clientX - rect.left
+      const py = e.clientY - rect.top
+
+      const cache = segmentScreenCacheRef.current
+      if (!cache || cache.length === 0) return
+
+      const pointToSegmentDistance = (
+        x: number,
+        y: number,
+        x1: number,
+        y1: number,
+        x2: number,
+        y2: number
+      ) => {
+        const dx = x2 - x1
+        const dy = y2 - y1
+        if (dx === 0 && dy === 0) return Math.hypot(x - x1, y - y1)
+        const t = ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy)
+        const tClamped = Math.max(0, Math.min(1, t))
+        const closestX = x1 + tClamped * dx
+        const closestY = y1 + tClamped * dy
+        return Math.hypot(x - closestX, y - closestY)
+      }
+
+      let minDist = Infinity
+      let candidate = -1
+      for (let i = 0; i < cache.length; i++) {
+        const seg = cache[i]
+        const dist = pointToSegmentDistance(px, py, seg.x1, seg.y1, seg.x2, seg.y2)
+        if (dist < minDist) {
+          minDist = dist
+          candidate = i
+        }
+      }
+
+      const threshold = 8 // CSS px
+      if (candidate >= 0 && minDist <= threshold) {
+        const seg = cache[candidate]
+        // 锚点取“点击点在线段上的最近投影点”，避免长线段中点离点击处过远
+        const dx = seg.x2 - seg.x1
+        const dy = seg.y2 - seg.y1
+        const len2 = dx * dx + dy * dy
+        let t = 0
+        if (len2 > 0) {
+          t = ((px - seg.x1) * dx + (py - seg.y1) * dy) / len2
+          t = Math.max(0, Math.min(1, t))
+        }
+        const cx = seg.x1 + t * dx
+        const cy = seg.y1 + t * dy
+        setSelectedSegmentIndex(candidate)
+        setSegmentTypePopoverAnchor({
+          x: rect.left + cx,
+          y: rect.top + cy,
+        })
+      } else {
+        setSelectedSegmentIndex(null)
+        setSegmentTypePopoverAnchor(null)
+      }
+    }
+
+    canvas.addEventListener("pointerdown", handlePointerDown)
+    return () => {
+      canvas.removeEventListener("pointerdown", handlePointerDown)
+    }
+  }, [showBlastAreaPlane])
+
+  // 点击画布外空白处关闭浮层（不影响在弹层内操作）
+  const segmentTypePopoverRef = useRef<HTMLDivElement | null>(null)
+  React.useEffect(() => {
+    if (!showBlastAreaPlane) return
+
+    const handleDocPointerDown = (e: PointerEvent) => {
+      const canvas = blastBoundaryCanvasRef.current
+      if (!canvas) return
+
+      const pop = segmentTypePopoverRef.current
+      const target = e.target as Node
+
+      // 点在弹层内：不关闭
+      if (pop && pop.contains(target)) return
+      // 点在画布内：交给画布拾取逻辑
+      if (canvas.contains(target)) return
+
+      setSelectedSegmentIndex(null)
+      setSegmentTypePopoverAnchor(null)
+    }
+
+    document.addEventListener("pointerdown", handleDocPointerDown)
+    return () => document.removeEventListener("pointerdown", handleDocPointerDown)
+  }, [showBlastAreaPlane])
 
   // 处理文件导入
   const handleFileImport = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -688,11 +1142,13 @@ export default function BlastArea() {
             padding: "1.4rem 1.5rem 0.6rem",
           }}
         >
-          <Block $style={{
-            ...panelTitleContainerStyle,
-            paddingBottom: "7px",
-            marginBottom: "0px"
-          }}>
+          <Block
+            $style={{
+              ...panelTitleContainerStyle,
+              paddingBottom: "7px",
+              marginBottom: "0px"
+            } as any}
+          >
             <span style={panelTitleNumberStyle}>2</span>
             <span style={panelTitleStyle}>爆区规划</span>
           </Block>
@@ -707,8 +1163,8 @@ export default function BlastArea() {
         <Block padding={"0 1.5rem 0"}>
           
           {/* 框选爆区平面范围 */}
-          <Block $style={containerSpacingStyle} marginTop="0">
-            <Block $style={sectionTitleContainerStyle}>
+          <Block $style={containerSpacingStyle as any} marginTop="0">
+            <Block $style={sectionTitleContainerStyle as any}>
               <span style={sectionTitleBarStyle}></span>
               <span style={sectionTitleStyle}>框选爆区平面范围</span>
             </Block>
@@ -906,8 +1362,8 @@ export default function BlastArea() {
           </Block>
 
           {/* 智能识别坡顶坡脚线 */}
-          <Block $style={containerSpacingStyle}>
-            <Block $style={sectionTitleContainerStyle}>
+          <Block $style={containerSpacingStyle as any}>
+            <Block $style={sectionTitleContainerStyle as any}>
               <span style={sectionTitleBarStyle}></span>
               <span style={sectionTitleStyle}>智能识别坡顶坡脚线</span>
               <div 
@@ -1235,11 +1691,188 @@ export default function BlastArea() {
                 </div>
                 </div>
               </div>
+
+              {/* 边界选择（第1/3点新增：暂不做多条边界线编辑/分段类型） */}
+              <Block $style={containerSpacingStyle as any}>
+                <Block $style={sectionTitleContainerStyle as any}>
+                  <span style={sectionTitleBarStyle}></span>
+                  <span style={sectionTitleStyle}>边界选择</span>
+                </Block>
+
+                <Block $style={{ marginTop: "0.75rem", marginBottom: "0.25rem" }}>
+                  <div
+                    className={css(!blastAreaPlaneAvailable ? auxiliaryDisabledStyle : auxiliaryButtonStyle)}
+                    onClick={blastAreaPlaneAvailable ? handleToggleBlastAreaPlane : undefined}
+                    style={{ marginTop: "0.5rem", cursor: !blastAreaPlaneAvailable ? "not-allowed" : "pointer" }}
+                  >
+                    <div style={!blastAreaPlaneAvailable ? disabledTextStyle : auxiliaryButtonTextStyle}>
+                      {showBlastAreaPlane ? '关闭爆区平面图' : '显示爆区平面图'}
+                    </div>
+                  </div>
+
+                  <Block
+                    marginTop="0.75rem"
+                    $style={{ ...labelStyle, color: "#999", lineHeight: 1.6 } as any}
+                  >
+                    说明：选择爆区边界某一段后修改类型，系统将自动保存。
+                  </Block>
+                </Block>
+              </Block>
               
           </Block>
 
         </Block>
       </Scrollable>
+
+      {/* 爆区边界选择弹窗（方案5：线段选择 + 下拉菜单设置类型） */}
+      <div
+        style={{
+          position: "fixed",
+          top: `${NAVBAR_HEIGHT}px`,
+          left: `${SIDEBAR_WIDTH}px`,
+          width: `calc(100% - ${SIDEBAR_WIDTH}px)`,
+          height: `calc(100vh - ${NAVBAR_HEIGHT}px)`,
+          background: "rgba(250,250,250,0.95)",
+          backdropFilter: "blur(12px)",
+          WebkitBackdropFilter: "blur(12px)",
+          zIndex: 2000,
+          boxShadow: "2px 0 20px rgba(0,0,0,0.1)",
+          transition: "all 0.3s cubic-bezier(.4,0,.2,1)",
+          display: "flex",
+          flexDirection: "column",
+          padding: "20px",
+          visibility: showBlastAreaPlane ? "visible" : "hidden",
+          opacity: showBlastAreaPlane ? 1 : 0,
+          clipPath: showBlastAreaPlane ? "inset(0 0 0 0)" : "inset(0 100% 0 0)",
+          pointerEvents: showBlastAreaPlane ? "auto" : "none",
+        }}
+      >
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "0 0 12px 0" }}>
+            <h2 style={{ margin: 0, fontSize: "18px", fontWeight: 600, color: "#333" }}>爆区边界选择</h2>
+            <button
+              onClick={() => setShowBlastAreaPlane(false)}
+              style={{
+                background: "none",
+                border: "none",
+                fontSize: "20px",
+                cursor: "pointer",
+                color: "#666",
+                padding: "5px",
+              }}
+            >
+              ×
+            </button>
+          </div>
+
+          {/* 右上角图例 */}
+          <div
+            style={{
+              position: "absolute",
+              top: "96px",
+              right: "96px",
+              zIndex: 2100,
+              background: "rgba(255,255,255,0.9)",
+              border: "1px solid rgba(229,231,235,1)",
+              borderRadius: "8px",
+              padding: "8px 10px",
+              display: "flex",
+              flexDirection: "column",
+              gap: "6px",
+              minWidth: "128px",
+            }}
+          >
+            <div style={{ fontSize: 12, fontWeight: 600, color: "#374151", marginBottom: 2 }}>图例</div>
+            {SEGMENT_TYPE_OPTIONS.map((t) => (
+              <div key={t} style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: 12, color: "#374151" }}>
+                <span
+                  style={{
+                    width: "18px",
+                    height: "3px",
+                    borderRadius: "2px",
+                    background: segmentTypeColorMap[t],
+                    display: "inline-block",
+                  }}
+                />
+                <span>{segmentTypeLabelMap[t]}</span>
+              </div>
+            ))}
+          </div>
+
+          <div style={{ display: "flex", flex: 1 }}>
+            <div
+              ref={blastBoundaryCanvasWrapRef}
+              style={{
+                flex: 1,
+                minWidth: 0,
+                borderRadius: "8px",
+                background: "transparent",
+                border: "none",
+                overflow: "hidden",
+              }}
+            >
+              <canvas
+                ref={blastBoundaryCanvasRef}
+                style={{ width: "100%", height: "100%", display: "block" }}
+              />
+            </div>
+          </div>
+
+          {/* 线段类型浮层：默认不显示，选中线段后在附近出现 */}
+          {showBlastAreaPlane &&
+            selectedSegmentIndex !== null &&
+            segmentTypePopoverAnchor && (
+              <div
+                ref={segmentTypePopoverRef}
+                style={{
+                  position: "fixed",
+                  left: segmentTypePopoverAnchor.x,
+                  top: segmentTypePopoverAnchor.y,
+                  transform: "translate(-50%, 6px)",
+                  zIndex: 3000,
+                  width: "240px",
+                  background: "rgba(255,255,255,0.95)",
+                  backdropFilter: "blur(10px)",
+                  WebkitBackdropFilter: "blur(10px)",
+                  border: "1px solid rgba(229,231,235,1)",
+                  borderRadius: "10px",
+                  padding: "12px",
+                  boxShadow: "0 10px 30px rgba(0,0,0,0.15)",
+                  pointerEvents: "auto",
+                }}
+              >
+                <div style={{ fontSize: 14, fontWeight: 600, color: "#333" }}>线段类型</div>
+                <select
+                  value={segmentTypes[selectedSegmentIndex] || "FREE"}
+                  onChange={(e) => {
+                    const nextType = e.target.value as BoundarySegmentType
+                    const curType = segmentTypes[selectedSegmentIndex] || "FREE"
+                    if (nextType === curType) return
+                    setSegmentTypes((prev) =>
+                      prev.map((t, i) => (i === selectedSegmentIndex ? nextType : t))
+                    )
+                  }}
+                  style={{
+                    width: "100%",
+                    height: "34px",
+                    borderRadius: "8px",
+                    border: "1px solid rgba(209,213,219,1)",
+                    background: "#ffffff",
+                    padding: "0 10px",
+                    fontSize: 13,
+                    color: "#111827",
+                    outline: "none",
+                    marginTop: 8,
+                  }}
+                >
+                  {SEGMENT_TYPE_OPTIONS.map((t) => (
+                    <option key={t} value={t}>
+                      {segmentTypeLabelMap[t]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+        </div>
       
       {/* Portal Tooltip */}
       {activeTooltip && createPortal(

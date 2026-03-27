@@ -2098,7 +2098,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
         console.log('[Canvas3D] 收到displayMeshBoundaryLines事件，清除网格边界线');
       }
     });
-    
+
     // 监听创建爆区闭环事件（来自BlastArea组件）
     const createBlastAreaClosedLoopSub = eventBus.on('createBlastAreaClosedLoop', (data: { 
       slopeTopPoints: Array<{id: number, x: number, y: number, z: number}>, 
