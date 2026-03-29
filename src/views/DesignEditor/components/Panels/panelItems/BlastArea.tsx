@@ -56,7 +56,8 @@ import {
   sectionTitleStyle,
   sectionTitleContainerStyle,
   sectionTitleBarStyle,
-  labelStyle
+  labelStyle,
+  successBoxStyle
 } from "~/styles/typographyStyles"
 
 
@@ -147,6 +148,8 @@ export default function BlastArea() {
   const [showBlastAreaPlane, setShowBlastAreaPlane] = useState(false)
   const [blastAreaPlaneAvailable, setBlastAreaPlaneAvailable] = useState(false)
   const [hasBoundaryLineModified, setHasBoundaryLineModified] = useState(false)
+  /** 框选爆区识别成功后的提示（样式对齐一键布孔 result + successBoxStyle） */
+  const [frameBlastAreaSuccessMessage, setFrameBlastAreaSuccessMessage] = useState<string | null>(null)
 
   // 线段类型配置（方案5：一次只编辑“线段”，不编辑端点）
   type BoundarySegmentType = "FREE" | "VARIABLE" | "PERMANENT"
@@ -416,6 +419,7 @@ export default function BlastArea() {
     setShowBlastAreaPlane(false)
     setSegmentTypes([])
     setSelectedSegmentIndex(null)
+    setFrameBlastAreaSuccessMessage(null)
     
     try {
       console.log('[BlastArea] ===== 开始处理选区数据 =====');
@@ -554,6 +558,9 @@ export default function BlastArea() {
             console.log('[BlastArea] 已请求绘制爆区闭环（路径A）')
 
             setBlastAreaPlaneAvailable(true)
+            setFrameBlastAreaSuccessMessage(
+              "爆区识别成功！\n可在「框选爆区平面范围」标题栏右侧打开爆区平面图，配置各段边界类型（修改后将自动保存）。"
+            )
           } else {
             console.warn('[BlastArea] 路径A数据不足（坡顶点或上边界线不足），无法创建爆区闭环')
             setBlastAreaPlaneAvailable(false)
@@ -731,12 +738,18 @@ export default function BlastArea() {
   // 监听一键清除事件，重置所有模块的状态和数据
   React.useEffect(() => {
     const handleClearAll = () => {
+      // 与 Canvas 一键清除对齐：先清空选点，避免本组件 selectionPoints effect 把表格再次写满
+      useSelectionStore.getState().clearSelection()
       // 重置后端数据标记
       hasReceivedBackendDataRef.current = false
       // 重置分页
       setCoordTablePage(0)
       setSlopeTopPage(0)
       setSlopeBottomPage(0)
+      // 清空本地输入缓存，否则表格仍显示旧数字（覆盖在 store 的 0 之上）
+      setLocalInputs({})
+      setEditedPoints(new Set())
+      lastBoundarySignatureRef.current = ""
       // 重置所有表格数据和按钮状态到默认值
       resetState()
 
@@ -745,6 +758,9 @@ export default function BlastArea() {
       setHasBoundaryLineModified(false)
       setSegmentTypes([])
       setSelectedSegmentIndex(null)
+      setSegmentTypePopoverAnchor(null)
+      setFrameBlastAreaSuccessMessage(null)
+      setShowConfirmDialog(false)
     }
     const unsubscribe = eventBus.on('clearAllSceneArtifacts', handleClearAll)
     return () => unsubscribe()
@@ -1164,9 +1180,56 @@ export default function BlastArea() {
           
           {/* 框选爆区平面范围 */}
           <Block $style={containerSpacingStyle as any} marginTop="0">
-            <Block $style={sectionTitleContainerStyle as any}>
-              <span style={sectionTitleBarStyle}></span>
-              <span style={sectionTitleStyle}>框选爆区平面范围</span>
+            <Block
+              $style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "8px",
+                marginBottom: "8px"
+              }}
+            >
+              <Block $style={{ display: "flex", alignItems: "center", gap: "6px", flex: 1, minWidth: 0 }}>
+                <span style={sectionTitleBarStyle}></span>
+                <span style={sectionTitleStyle}>框选爆区平面范围</span>
+              </Block>
+              <span
+                role="button"
+                tabIndex={blastAreaPlaneAvailable ? 0 : -1}
+                onClick={blastAreaPlaneAvailable ? handleToggleBlastAreaPlane : undefined}
+                onKeyDown={(e) => {
+                  if (!blastAreaPlaneAvailable) return
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault()
+                    handleToggleBlastAreaPlane()
+                  }
+                }}
+                title={
+                  blastAreaPlaneAvailable
+                    ? showBlastAreaPlane
+                      ? "关闭爆区平面图"
+                      : "在平面图中选择线段并配置边界类型"
+                    : "请先完成爆区识别并生成闭环后再打开"
+                }
+                style={{
+                  fontSize: "12px",
+                  fontWeight: 500,
+                  boxSizing: "border-box",
+                  padding: "2px 10px",
+                  borderRadius: "16px",
+                  border: blastAreaPlaneAvailable
+                    ? "1px solid #2855fc"
+                    : "1px solid #d1d5db",
+                  color: blastAreaPlaneAvailable ? "#2855fc" : "#bdbdbd",
+                  backgroundColor: "transparent",
+                  cursor: blastAreaPlaneAvailable ? "pointer" : "not-allowed",
+                  flexShrink: 0,
+                  whiteSpace: "nowrap",
+                  userSelect: "none"
+                }}
+              >
+                {showBlastAreaPlane ? "关闭平面图" : "爆区平面图"}
+              </span>
             </Block>
             
             {/* 导入坐标按钮 - 主按钮样式 */}
@@ -1359,6 +1422,18 @@ export default function BlastArea() {
                 </div>
               </div>
             </div>
+
+            {frameBlastAreaSuccessMessage && (
+              <Block
+                marginTop="1rem"
+                $style={{
+                  ...successBoxStyle,
+                  whiteSpace: "pre-line"
+                }}
+              >
+                {frameBlastAreaSuccessMessage}
+              </Block>
+            )}
           </Block>
 
           {/* 智能识别坡顶坡脚线 */}
@@ -1691,34 +1766,6 @@ export default function BlastArea() {
                 </div>
                 </div>
               </div>
-
-              {/* 边界选择（第1/3点新增：暂不做多条边界线编辑/分段类型） */}
-              <Block $style={containerSpacingStyle as any}>
-                <Block $style={sectionTitleContainerStyle as any}>
-                  <span style={sectionTitleBarStyle}></span>
-                  <span style={sectionTitleStyle}>边界选择</span>
-                </Block>
-
-                <Block $style={{ marginTop: "0.75rem", marginBottom: "0.25rem" }}>
-                  <div
-                    className={css(!blastAreaPlaneAvailable ? auxiliaryDisabledStyle : auxiliaryButtonStyle)}
-                    onClick={blastAreaPlaneAvailable ? handleToggleBlastAreaPlane : undefined}
-                    style={{ marginTop: "0.5rem", cursor: !blastAreaPlaneAvailable ? "not-allowed" : "pointer" }}
-                  >
-                    <div style={!blastAreaPlaneAvailable ? disabledTextStyle : auxiliaryButtonTextStyle}>
-                      {showBlastAreaPlane ? '关闭爆区平面图' : '显示爆区平面图'}
-                    </div>
-                  </div>
-
-                  <Block
-                    marginTop="0.75rem"
-                    $style={{ ...labelStyle, color: "#999", lineHeight: 1.6 } as any}
-                  >
-                    说明：选择爆区边界某一段后修改类型，系统将自动保存。
-                  </Block>
-                </Block>
-              </Block>
-              
           </Block>
 
         </Block>

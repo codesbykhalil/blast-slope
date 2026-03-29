@@ -1985,7 +1985,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
     clearSelectionData()
 
     // 清除 selectionStore 中的选点数据（爆区规划的选点）
-    useSelectionStore.getState().clearPoints()
+    useSelectionStore.getState().clearSelection()
     console.log('[Canvas3D] 已清除爆区规划选点数据')
 
     eventBus.emit('displayBoundaryLines', [])
