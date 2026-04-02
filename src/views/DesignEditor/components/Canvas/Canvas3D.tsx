@@ -1854,7 +1854,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
 }, [clearMeshBoundaryLines, displayMeshBoundaryLines, generatePLYContent])
 
   // 显示炮孔标记点
-  const displayHoles = useCallback((data: { holes: Array<any>, color?: number[], is3D?: boolean }) => {
+  const displayHoles = useCallback((data: { holes: Array<any>, color?: number[], is3D?: boolean, highlightIndex?: number | null }) => {
     if (!sceneRef.current) {
       console.warn('[Canvas3D] displayHoles: sceneRef为空')
       return
@@ -1870,13 +1870,13 @@ const generateMeshBoundaryLines = useCallback(async () => {
     })
     holeMarkersRef.current = []
 
-    const { holes, color = [0, 1, 0], is3D = false } = data
+    const { holes, color = [0, 1, 0], is3D = false, highlightIndex = null } = data
     if (!holes || holes.length === 0) {
       console.log('[Canvas3D] displayHoles: 没有炮孔数据')
       return
     }
 
-    console.log(`[Canvas3D] 显示 ${holes.length} 个炮孔，格式: ${is3D ? '3D' : '2D'}`)
+    console.log(`[Canvas3D] 显示 ${holes.length} 个炮孔，格式: ${is3D ? '3D' : '2D'}，高亮序号:`, highlightIndex)
 
     // 获取模型的z坐标范围，用于确定炮孔的z位置（2D模式使用）
     let defaultZ = 0
@@ -1887,6 +1887,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
 
     // 创建炮孔标记
     const holeColor = new THREE.Color(color[0], color[1], color[2])
+    const highlightColor = new THREE.Color(1, 0, 0) // 高亮时改为红色
     
     holes.forEach((hole, index) => {
       let x: number, y: number, z: number
@@ -1907,9 +1908,15 @@ const generateMeshBoundaryLines = useCallback(async () => {
         return
       }
       
-      // 创建绿色圆柱体标记（模拟炮孔）
-      const geometry = new THREE.CylinderGeometry(0.05, 0.05, 0.2, 16)
-      const material = new THREE.MeshBasicMaterial({ color: holeColor })
+      // 判断是否是高亮的炮孔（序号从1开始，所以index+1）
+      const isHighlighted = highlightIndex !== null && (index + 1) === highlightIndex
+      
+      // 创建圆柱体标记（模拟炮孔）
+      // 高亮的炮孔使用更大的几何体和红色
+      const radius = isHighlighted ? 0.08 : 0.05
+      const height = isHighlighted ? 0.3 : 0.2
+      const geometry = new THREE.CylinderGeometry(radius, radius, height, 16)
+      const material = new THREE.MeshBasicMaterial({ color: isHighlighted ? highlightColor : holeColor })
       const marker = new THREE.Mesh(geometry, material)
       
       // 旋转圆柱体使其垂直于地面（沿Z轴）
@@ -2307,7 +2314,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
     });
 
     // 监听显示炮孔事件（来自AutoHole组件）
-    const displayHolesSub = eventBus.on('displayHoles', (data: { holes: Array<[number, number]>, color?: number[] }) => {
+    const displayHolesSub = eventBus.on('displayHoles', (data: { holes: Array<any>, color?: number[], is3D?: boolean, highlightIndex?: number | null }) => {
       console.log('[Canvas3D] 收到displayHoles事件，炮孔数量:', data.holes?.length || 0);
       displayHoles(data);
     });

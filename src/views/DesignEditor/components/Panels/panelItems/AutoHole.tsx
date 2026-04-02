@@ -121,6 +121,15 @@ export default function AutoHole() {
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
   const [currentPage, setCurrentPage] = useState<number>(1)
   const pageSize = 10
+  
+  // 布孔方式状态
+  const [holeMethod, setHoleMethod] = useState<'row' | 'adaptive' | null>(null)
+  const [rowCount, setRowCount] = useState(0)
+  const [toleranceThreshold, setToleranceThreshold] = useState(0.1)
+  const [adjustmentThreshold, setAdjustmentThreshold] = useState(0.1)
+  
+  // 本地输入状态 - 用于显示用户输入的原始值
+  const [localInputs, setLocalInputs] = useState<Record<string, string>>({})
 
   // 从 store 获取数据和重置方法
   const upperBoundaryData = useBlastAreaStore((state) => state.upperBoundaryData)
@@ -143,10 +152,59 @@ export default function AutoHole() {
       setHasUnsavedChanges(false)
       // 重置 blastAreaStore 中的数据（包括 upperBoundaryData）
       resetBlastAreaState()
+      // 清除布孔参数持久化数据
+      try {
+        localStorage.removeItem("slope-auto-params")
+      } catch (err) {
+        console.warn("[AutoHole] 清除参数缓存失败:", err)
+      }
     }
     const unsubscribe = eventBus.on('clearAllSceneArtifacts', handleClearAll)
     return () => unsubscribe()
   }, [resetBlastAreaState])
+
+  // 页面初始化时从 localStorage 恢复持久化的布孔数据和参数
+  useEffect(() => {
+    try {
+      // 恢复炮孔表格数据
+      const savedHoles = localStorage.getItem("slope-auto-holes")
+      if (savedHoles) {
+        const parsed = JSON.parse(savedHoles)
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const normalized = parsed.map((h: any) => ({
+            index: h.index ?? 0,
+            collar: h.collar ?? { x: 0, y: 0, z: 0 },
+            bottom: h.bottom ?? { x: 0, y: 0, z: 0 },
+            height: h.height ?? 0
+          }))
+          setHoleTableData(normalized)
+          console.log("[AutoHole] 从 localStorage 恢复布孔数据:", normalized.length, "个炮孔")
+        }
+      }
+
+      // 恢复布孔参数（模式和参数值）
+      const savedParams = localStorage.getItem("slope-auto-params")
+      if (savedParams) {
+        const params = JSON.parse(savedParams)
+        if (params.holeMethod) {
+          setHoleMethod(params.holeMethod)
+          console.log("[AutoHole] 从 localStorage 恢复布孔模式:", params.holeMethod)
+        }
+        if (params.rowCount !== undefined) {
+          setRowCount(params.rowCount)
+        }
+        if (params.toleranceThreshold !== undefined) {
+          setToleranceThreshold(params.toleranceThreshold)
+        }
+        if (params.adjustmentThreshold !== undefined) {
+          setAdjustmentThreshold(params.adjustmentThreshold)
+        }
+        console.log("[AutoHole] 从 localStorage 恢复布孔参数:", params)
+      }
+    } catch (err) {
+      console.warn("[AutoHole] 从 localStorage 恢复布孔数据失败:", err)
+    }
+  }, [])  // 仅在初始化时运行一次
 
   // 根据当前表格数据刷新 Canvas 中的炮孔显示
   const updateCanvasHoles = useCallback(
@@ -156,11 +214,15 @@ export default function AutoHole() {
         return
       }
 
-      const payload = holes.map((h) => ({
-        collar: { ...h.collar },
-        bottom: { ...h.bottom }
-      }))
+      // 提取孔口坐标作为炮孔位置，同时保留完整的孔口和孔底数据用于高亮显示
+      const payload = holes.map((h) => {
+        // 返回孔口坐标 + 完整孔数据用于后续处理
+        return [h.collar.x, h.collar.y, h.collar.z]
+      })
 
+      console.log("[AutoHole] 更新Canvas显示，炮孔数:", holes.length, "高亮序号:", highlightIndex)
+      console.log("[AutoHole] 发送的坐标数据:", payload.slice(0, 3))  // 仅打印前3个
+      
       eventBus.emit("displayHoles", {
         holes: payload,
         color: [0, 1, 0], // 绿色
@@ -211,8 +273,14 @@ export default function AutoHole() {
 
         // 标记有未保存修改
         setHasUnsavedChanges(true)
-        // 同步更新 Canvas
+        
+        // 同步更新 Canvas - 立即调用以确保Canvas显示最新数据
+        console.log("[AutoHole] 修改炮孔坐标，序号:", next[rowIndex].index, "新坐标:", {
+          collar: next[rowIndex].collar,
+          bottom: next[rowIndex].bottom
+        })
         updateCanvasHoles(next, selectedHoleIndex)
+        
         return next
       })
     },
@@ -222,6 +290,7 @@ export default function AutoHole() {
   // 点击行，高亮对应炮孔
   const handleRowClick = useCallback(
     (index: number) => {
+      console.log("[AutoHole] 点击表格行，序号:", index)
       setSelectedHoleIndex(index)
       updateCanvasHoles(holeTableData, index)
     },
@@ -236,10 +305,118 @@ export default function AutoHole() {
     if (currentPage > totalPages) setCurrentPage(1)
   }, [currentPage, totalPages])
 
+  // 自动保存布孔参数到 localStorage
+  useEffect(() => {
+    try {
+      // 只有当设置了布孔方式时才保存
+      if (holeMethod) {
+        const params = {
+          holeMethod,
+          rowCount,
+          toleranceThreshold,
+          adjustmentThreshold
+        }
+        localStorage.setItem("slope-auto-params", JSON.stringify(params))
+        console.log("[AutoHole] 已保存布孔参数到 localStorage:", params)
+      }
+    } catch (err) {
+      console.warn("[AutoHole] 保存布孔参数到 localStorage 失败:", err)
+    }
+  }, [holeMethod, rowCount, toleranceThreshold, adjustmentThreshold])
+
   const handlePageChange = (page: number) => {
     if (page < 1) page = 1
     if (page > totalPages) page = totalPages
     setCurrentPage(page)
+  }
+
+  // 创建数字输入处理器 - 参考BlastArea的逻辑
+  const createNumberInputHandler = (updateFunction: (value: number) => void) => {
+    return {
+      handleInputChange: (value: string) => {
+        // 标记已编辑
+        // 只允许数字、负号、小数点
+        if (value === '') {
+          setLocalInputs(prev => ({ ...prev, temp: '' }))
+          return
+        }
+
+        // 特殊处理负号
+        if (value.includes('-')) {
+          if (value === '-') {
+            setLocalInputs(prev => ({ ...prev, temp: '-' }))
+            return
+          }
+          if (value.indexOf('-') > 0) {
+            // 负号不在开头，重置为负号
+            setLocalInputs(prev => ({ ...prev, temp: '-' }))
+            return
+          }
+        }
+
+        // 验证数字格式
+        if (/^-?\d*\.?\d*$/.test(value)) {
+          setLocalInputs(prev => ({ ...prev, temp: value }))
+        }
+      },
+      handleInputComplete: (value: string) => {
+        // 转换为数字并更新
+        const numValue = parseFloat(value) || 0
+        updateFunction(numValue)
+        // 清除本地输入状态
+        setLocalInputs(prev => {
+          const newState = { ...prev }
+          delete newState['temp']
+          return newState
+        })
+      }
+    }
+  }
+
+  // 创建表格坐标输入处理器
+  const createCoordInputHandler = (holeIndex: number, field: 'collar' | 'bottom', axis: 'x' | 'y' | 'z') => {
+    const key = `hole-${holeIndex}-${field}-${axis}`
+    const rowIndex = holeTableData.findIndex(h => h.index === holeIndex)
+    
+    return {
+      handleInputChange: (value: string) => {
+        if (value === '') {
+          setLocalInputs(prev => ({ ...prev, [key]: '' }))
+          return
+        }
+
+        // 特殊处理负号
+        if (value.includes('-')) {
+          if (value === '-') {
+            setLocalInputs(prev => ({ ...prev, [key]: '-' }))
+            return
+          }
+          if (value.indexOf('-') > 0) {
+            setLocalInputs(prev => ({ ...prev, [key]: '-' }))
+            return
+          }
+        }
+
+        // 验证数字格式
+        if (/^-?\d*\.?\d*$/.test(value)) {
+          setLocalInputs(prev => ({ ...prev, [key]: value }))
+        }
+      },
+      handleInputComplete: (value: string) => {
+        const numValue = parseFloat(value)
+        if (!isFinite(numValue)) return
+        
+        // 更新表格数据
+        handleHoleFieldChange(rowIndex, field, axis, value)
+        
+        // 清除本地输入状态
+        setLocalInputs(prev => {
+          const newState = { ...prev }
+          delete newState[key]
+          return newState
+        })
+      }
+    }
   }
 
   // 手动修改后保存到 localStorage
@@ -267,14 +444,17 @@ export default function AutoHole() {
       setResult("数据不足：需要至少2个上边界点和3个坡顶标记点")
       return
     }
+    
+    if (!holeMethod) {
+      setResult("请先选择布孔方式")
+      return
+    }
 
     setIsProcessing(true)
     setResult(null)
 
     try {
       // 准备数据：按后端期望的格式
-      // upper_boundary: 上边界线点（后端识别的）
-      // upper_slope: 坡顶标记点（手动选的）
       const requestData = {
         upper_boundary: upperBoundaryData.map((pt) => ({
           x: pt.x,
@@ -286,7 +466,16 @@ export default function AutoHole() {
           y: pt.y,
           z: pt.z || 0
         })),
-        hole_spacing: 1.0  // 孔间距，后续可以做成可配置
+        hole_spacing: 1.0,
+        // 布孔方式参数
+        method: holeMethod,
+        ...(holeMethod === 'row' && {
+          row_count: rowCount,
+          tolerance_threshold: toleranceThreshold
+        }),
+        ...(holeMethod === 'adaptive' && {
+          adjustment_threshold: adjustmentThreshold
+        })
       }
 
       console.log("[AutoHole] 发送布孔请求，数据:", requestData)
@@ -339,6 +528,20 @@ export default function AutoHole() {
         setSelectedHoleIndex(null)
         setHasUnsavedChanges(false)
         
+        // 持久化布孔数据到 localStorage
+        try {
+          const persistedData = normalized.map((h) => ({
+            index: h.index,
+            collar: h.collar,
+            bottom: h.bottom,
+            height: h.height
+          }))
+          localStorage.setItem("slope-auto-holes", JSON.stringify(persistedData))
+          console.log("[AutoHole] 布孔数据已持久化到 localStorage")
+        } catch (err) {
+          console.warn("[AutoHole] 持久化布孔数据失败:", err)
+        }
+        
         // 通知 Canvas3D 显示炮孔（使用规范化后的 collar / bottom 数据）
         if (normalized.length > 0) {
           console.log("[AutoHole] 发送 displayHoles 事件，数据格式:", is3D ? "3D" : "2D")
@@ -355,7 +558,7 @@ export default function AutoHole() {
       console.log("[AutoHole] 请求完成，重置 isProcessing")
       setIsProcessing(false)
     }
-  }, [hasValidData, slopeTopPoints, upperBoundaryData])
+  }, [hasValidData, slopeTopPoints, upperBoundaryData, holeMethod, rowCount, toleranceThreshold, adjustmentThreshold])
 
   return (
     <Block $style={{ flex: 1, display: "flex", flexDirection: "column" }}>
@@ -400,13 +603,205 @@ export default function AutoHole() {
             </Block>
           </Block>
 
-          {/* 一键布孔按钮 - 布孔中状态也使用主按钮样式 */}
+          {/* 布孔方式选择 */}
+          <Block marginBottom="1.5rem">
+            <Block
+              $style={{
+                ...sectionTitleContainerStyle,
+                marginBottom: "12px",
+                display: "flex",
+                alignItems: "center",
+                gap: "6px"
+              }}
+            >
+              <div style={sectionTitleBarStyle} />
+              <span style={sectionTitleStyle}>布孔方式</span>
+            </Block>
+            <Block $style={{ display: "flex", gap: "8px" }}>
+              <div
+                className={css(holeMethod === 'row' ? primaryButtonStyle : {
+                  ...primaryButtonStyle,
+                  backgroundColor: "#f5f5f5",
+                  borderColor: "#d9d9d9",
+                  cursor: "pointer"
+                })}
+                onClick={() => setHoleMethod('row')}
+              >
+                <div style={holeMethod === 'row' ? primaryButtonTextStyle : {
+                  ...primaryButtonTextStyle,
+                  color: "#666"
+                }}>
+                  按排布孔
+                </div>
+              </div>
+              <div
+                className={css(holeMethod === 'adaptive' ? primaryButtonStyle : {
+                  ...primaryButtonStyle,
+                  backgroundColor: "#f5f5f5",
+                  borderColor: "#d9d9d9",
+                  cursor: "pointer"
+                })}
+                onClick={() => setHoleMethod('adaptive')}
+              >
+                <div style={holeMethod === 'adaptive' ? primaryButtonTextStyle : {
+                  ...primaryButtonTextStyle,
+                  color: "#666"
+                }}>
+                  自适应布孔
+                </div>
+              </div>
+            </Block>
+          </Block>
+
+          {/* 按排布孔参数 */}
+          {holeMethod === 'row' && (
+            <Block marginBottom="1rem">
+              <Block marginBottom="8px">
+                <Block $style={{ fontSize: "12px", fontWeight: 600, marginBottom: "4px", color: "#333333" }}>
+                  布孔排数
+                </Block>
+                <input
+                  type="text"
+                  value={localInputs['rowCount'] !== undefined ? localInputs['rowCount'] : rowCount.toString()}
+                  onChange={(e) => {
+                    const handler = createNumberInputHandler((val) => setRowCount(val))
+                    handler.handleInputChange(e.target.value)
+                    setLocalInputs(prev => ({ ...prev, rowCount: e.target.value }))
+                  }}
+                  onBlur={(e) => {
+                    const handler = createNumberInputHandler((val) => setRowCount(val))
+                    handler.handleInputComplete(e.target.value)
+                    setLocalInputs(prev => {
+                      const newState = { ...prev }
+                      delete newState['rowCount']
+                      return newState
+                    })
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      const handler = createNumberInputHandler((val) => setRowCount(val))
+                      handler.handleInputComplete(e.currentTarget.value)
+                      setLocalInputs(prev => {
+                        const newState = { ...prev }
+                        delete newState['rowCount']
+                        return newState
+                      })
+                      e.currentTarget.blur()
+                    }
+                  }}
+                  placeholder="默认为0"
+                  style={{
+                    width: "100%",
+                    padding: "8px",
+                    border: "1px solid #d9d9d9",
+                    borderRadius: "4px",
+                    fontSize: "12px",
+                    boxSizing: "border-box"
+                  }}
+                />
+              </Block>
+              <Block>
+                <Block $style={{ fontSize: "12px", fontWeight: 600, marginBottom: "4px", color: "#333333" }}>
+                  容差阈值
+                </Block>
+                <input
+                  type="text"
+                  value={localInputs['toleranceThreshold'] !== undefined ? localInputs['toleranceThreshold'] : toleranceThreshold.toString()}
+                  onChange={(e) => {
+                    const handler = createNumberInputHandler((val) => setToleranceThreshold(val))
+                    handler.handleInputChange(e.target.value)
+                    setLocalInputs(prev => ({ ...prev, toleranceThreshold: e.target.value }))
+                  }}
+                  onBlur={(e) => {
+                    const handler = createNumberInputHandler((val) => setToleranceThreshold(val))
+                    handler.handleInputComplete(e.target.value)
+                    setLocalInputs(prev => {
+                      const newState = { ...prev }
+                      delete newState['toleranceThreshold']
+                      return newState
+                    })
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      const handler = createNumberInputHandler((val) => setToleranceThreshold(val))
+                      handler.handleInputComplete(e.currentTarget.value)
+                      setLocalInputs(prev => {
+                        const newState = { ...prev }
+                        delete newState['toleranceThreshold']
+                        return newState
+                      })
+                      e.currentTarget.blur()
+                    }
+                  }}
+                  placeholder="默认为0.1"
+                  style={{
+                    width: "100%",
+                    padding: "8px",
+                    border: "1px solid #d9d9d9",
+                    borderRadius: "4px",
+                    fontSize: "12px",
+                    boxSizing: "border-box"
+                  }}
+                />
+              </Block>
+            </Block>
+          )}
+
+          {/* 自适应布孔参数 */}
+          {holeMethod === 'adaptive' && (
+            <Block marginBottom="1rem">
+              <Block>
+                <Block $style={{ fontSize: "12px", fontWeight: 600, marginBottom: "4px", color: "#333333" }}>
+                  微调阈值
+                </Block>
+                <input
+                  type="text"
+                  value={localInputs['adjustmentThreshold'] !== undefined ? localInputs['adjustmentThreshold'] : adjustmentThreshold.toString()}
+                  onChange={(e) => {
+                    const handler = createNumberInputHandler((val) => setAdjustmentThreshold(val))
+                    handler.handleInputChange(e.target.value)
+                    setLocalInputs(prev => ({ ...prev, adjustmentThreshold: e.target.value }))
+                  }}
+                  onBlur={(e) => {
+                    const handler = createNumberInputHandler((val) => setAdjustmentThreshold(val))
+                    handler.handleInputComplete(e.target.value)
+                    setLocalInputs(prev => {
+                      const newState = { ...prev }
+                      delete newState['adjustmentThreshold']
+                      return newState
+                    })
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      const handler = createNumberInputHandler((val) => setAdjustmentThreshold(val))
+                      handler.handleInputComplete(e.currentTarget.value)
+                      setLocalInputs(prev => {
+                        const newState = { ...prev }
+                        delete newState['adjustmentThreshold']
+                        return newState
+                      })
+                      e.currentTarget.blur()
+                    }
+                  }}
+                  placeholder="默认为0.1"
+                  style={{
+                    width: "100%",
+                    padding: "8px",
+                    border: "1px solid #d9d9d9",
+                    borderRadius: "4px",
+                    fontSize: "12px",
+                    boxSizing: "border-box"
+                  }}
+                />
+              </Block>
+            </Block>
+          )}
           <div
-            className={css(hasValidData ? primaryButtonStyle : primaryDisabledStyle)}
-            onClick={hasValidData && !isProcessing ? handleAutoHole : undefined}
+            className={css((hasValidData && holeMethod) ? primaryButtonStyle : primaryDisabledStyle)}
+            onClick={(hasValidData && holeMethod && !isProcessing) ? handleAutoHole : undefined}
             style={isProcessing ? { cursor: "wait" } : undefined}
           >
-            <div style={hasValidData ? primaryButtonTextStyle : disabledTextStyle}>
+            <div style={(hasValidData && holeMethod) ? primaryButtonTextStyle : disabledTextStyle}>
               {isProcessing ? "布孔中..." : "一键布孔"}
             </div>
           </div>
@@ -470,56 +865,146 @@ export default function AutoHole() {
                           <td style={tableCellStyle}>{hole.index}</td>
                           <td style={tableCellStyle}>
                             <input
+                              type="text"
                               style={tableInputStyle}
-                              value={formatNumber(hole.collar.x)}
-                              onChange={(e) =>
-                                handleHoleFieldChange(globalIdx, "collar", "x", e.target.value)
-                              }
+                              value={localInputs[`hole-${hole.index}-collar-x`] !== undefined ? localInputs[`hole-${hole.index}-collar-x`] : formatNumber(hole.collar.x)}
+                              onChange={(e) => {
+                                const handler = createCoordInputHandler(hole.index, "collar", "x")
+                                handler.handleInputChange(e.target.value)
+                              }}
+                              onBlur={(e) => {
+                                const handler = createCoordInputHandler(hole.index, "collar", "x")
+                                handler.handleInputComplete(e.target.value)
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  const handler = createCoordInputHandler(hole.index, "collar", "x")
+                                  handler.handleInputComplete(e.currentTarget.value)
+                                  e.currentTarget.blur()
+                                }
+                              }}
+                              onClick={(e) => e.stopPropagation()}
+                              onFocus={() => handleRowClick(hole.index)}
                             />
                           </td>
                           <td style={tableCellStyle}>
                             <input
+                              type="text"
                               style={tableInputStyle}
-                              value={formatNumber(hole.collar.y)}
-                              onChange={(e) =>
-                                handleHoleFieldChange(globalIdx, "collar", "y", e.target.value)
-                              }
+                              value={localInputs[`hole-${hole.index}-collar-y`] !== undefined ? localInputs[`hole-${hole.index}-collar-y`] : formatNumber(hole.collar.y)}
+                              onChange={(e) => {
+                                const handler = createCoordInputHandler(hole.index, "collar", "y")
+                                handler.handleInputChange(e.target.value)
+                              }}
+                              onBlur={(e) => {
+                                const handler = createCoordInputHandler(hole.index, "collar", "y")
+                                handler.handleInputComplete(e.target.value)
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  const handler = createCoordInputHandler(hole.index, "collar", "y")
+                                  handler.handleInputComplete(e.currentTarget.value)
+                                  e.currentTarget.blur()
+                                }
+                              }}
+                              onClick={(e) => e.stopPropagation()}
+                              onFocus={() => handleRowClick(hole.index)}
                             />
                           </td>
                           <td style={tableCellStyle}>
                             <input
+                              type="text"
                               style={tableInputStyle}
-                              value={formatNumber(hole.collar.z)}
-                              onChange={(e) =>
-                                handleHoleFieldChange(globalIdx, "collar", "z", e.target.value)
-                              }
+                              value={localInputs[`hole-${hole.index}-collar-z`] !== undefined ? localInputs[`hole-${hole.index}-collar-z`] : formatNumber(hole.collar.z)}
+                              onChange={(e) => {
+                                const handler = createCoordInputHandler(hole.index, "collar", "z")
+                                handler.handleInputChange(e.target.value)
+                              }}
+                              onBlur={(e) => {
+                                const handler = createCoordInputHandler(hole.index, "collar", "z")
+                                handler.handleInputComplete(e.target.value)
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  const handler = createCoordInputHandler(hole.index, "collar", "z")
+                                  handler.handleInputComplete(e.currentTarget.value)
+                                  e.currentTarget.blur()
+                                }
+                              }}
+                              onClick={(e) => e.stopPropagation()}
+                              onFocus={() => handleRowClick(hole.index)}
                             />
                           </td>
                           <td style={tableCellStyle}>
                             <input
+                              type="text"
                               style={tableInputStyle}
-                              value={formatNumber(hole.bottom.x)}
-                              onChange={(e) =>
-                                handleHoleFieldChange(globalIdx, "bottom", "x", e.target.value)
-                              }
+                              value={localInputs[`hole-${hole.index}-bottom-x`] !== undefined ? localInputs[`hole-${hole.index}-bottom-x`] : formatNumber(hole.bottom.x)}
+                              onChange={(e) => {
+                                const handler = createCoordInputHandler(hole.index, "bottom", "x")
+                                handler.handleInputChange(e.target.value)
+                              }}
+                              onBlur={(e) => {
+                                const handler = createCoordInputHandler(hole.index, "bottom", "x")
+                                handler.handleInputComplete(e.target.value)
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  const handler = createCoordInputHandler(hole.index, "bottom", "x")
+                                  handler.handleInputComplete(e.currentTarget.value)
+                                  e.currentTarget.blur()
+                                }
+                              }}
+                              onClick={(e) => e.stopPropagation()}
+                              onFocus={() => handleRowClick(hole.index)}
                             />
                           </td>
                           <td style={tableCellStyle}>
                             <input
+                              type="text"
                               style={tableInputStyle}
-                              value={formatNumber(hole.bottom.y)}
-                              onChange={(e) =>
-                                handleHoleFieldChange(globalIdx, "bottom", "y", e.target.value)
-                              }
+                              value={localInputs[`hole-${hole.index}-bottom-y`] !== undefined ? localInputs[`hole-${hole.index}-bottom-y`] : formatNumber(hole.bottom.y)}
+                              onChange={(e) => {
+                                const handler = createCoordInputHandler(hole.index, "bottom", "y")
+                                handler.handleInputChange(e.target.value)
+                              }}
+                              onBlur={(e) => {
+                                const handler = createCoordInputHandler(hole.index, "bottom", "y")
+                                handler.handleInputComplete(e.target.value)
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  const handler = createCoordInputHandler(hole.index, "bottom", "y")
+                                  handler.handleInputComplete(e.currentTarget.value)
+                                  e.currentTarget.blur()
+                                }
+                              }}
+                              onClick={(e) => e.stopPropagation()}
+                              onFocus={() => handleRowClick(hole.index)}
                             />
                           </td>
                           <td style={tableCellStyle}>
                             <input
+                              type="text"
                               style={tableInputStyle}
-                              value={formatNumber(hole.bottom.z)}
-                              onChange={(e) =>
-                                handleHoleFieldChange(globalIdx, "bottom", "z", e.target.value)
-                              }
+                              value={localInputs[`hole-${hole.index}-bottom-z`] !== undefined ? localInputs[`hole-${hole.index}-bottom-z`] : formatNumber(hole.bottom.z)}
+                              onChange={(e) => {
+                                const handler = createCoordInputHandler(hole.index, "bottom", "z")
+                                handler.handleInputChange(e.target.value)
+                              }}
+                              onBlur={(e) => {
+                                const handler = createCoordInputHandler(hole.index, "bottom", "z")
+                                handler.handleInputComplete(e.target.value)
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  const handler = createCoordInputHandler(hole.index, "bottom", "z")
+                                  handler.handleInputComplete(e.currentTarget.value)
+                                  e.currentTarget.blur()
+                                }
+                              }}
+                              onClick={(e) => e.stopPropagation()}
+                              onFocus={() => handleRowClick(hole.index)}
                             />
                           </td>
                           {/* 删除炮孔高度列 */}
