@@ -129,6 +129,13 @@ export default function Import() {
     const file = event.target.files?.[0]
     if (!file) return
 
+    // 仅在已有模型时清理场景，避免首次导入时重复清空/重绘造成卡顿
+    const prevFileUrl = useModelStore.getState().plyFileUrl
+    if (prevFileUrl) {
+      URL.revokeObjectURL(prevFileUrl)
+      eventBus.emit('clearModel')
+    }
+
     // 显示加载弹窗
     setShowLoadingModal(true)
     setLoadingProgress({ model: false, thumbnail: false })

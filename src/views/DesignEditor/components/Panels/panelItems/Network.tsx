@@ -36,7 +36,8 @@ import {
   tableContainerStyle,
   tableStyle,
   tableHeaderStyle,
-  tableCellStyle
+  tableCellStyle,
+  tableInputStyle
 } from "~/styles/tableStyles"
 
 // 常量定义
@@ -55,6 +56,7 @@ interface DetonationSequence {
   sequence: number
   row_index: number
   holes: DetonationHole[]
+  detonation_time?: number
 }
 
 export default function Network() {
@@ -62,6 +64,7 @@ export default function Network() {
   const setIsSidebarOpen = useSetIsSidebarOpen()
   const [isProcessing, setIsProcessing] = useState(false)
   const [hasModified, setHasModified] = useState(false) // 跟踪表格是否被修改
+  const [editingTimes, setEditingTimes] = useState<Record<number, string>>({})
   const [hasHolesData, setHasHolesData] = useState(false) // 跟踪是否有布孔数据
   const canvasRef = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<THREE.Scene | null>(null)
@@ -76,6 +79,8 @@ export default function Network() {
   const setNetworkData = useNetworkStore(state => state.setNetworkData)
   const detonationSequences = useNetworkStore(state => state.detonationSequences)
   const setDetonationSequences = useNetworkStore(state => state.setDetonationSequences)
+  const detonationMode = useNetworkStore(state => state.detonationMode)
+  const setDetonationMode = useNetworkStore(state => state.setDetonationMode)
 
   // 使用全局状态管理弹窗显示
   const showOrderChart = usePanelStore(state => state.networkOrderChart)
@@ -224,7 +229,10 @@ export default function Network() {
       const response = await fetch(apiUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ holes_by_row })
+        body: JSON.stringify({
+          holes_by_row,
+          detonation_mode: detonationMode
+        })
       })
 
       if (!response.ok) {
@@ -237,7 +245,15 @@ export default function Network() {
       
       if (data.success) {
         setNetworkData(data)
-        setDetonationSequences(data.detonation_sequence || [])
+      const normalizedSequences: DetonationSequence[] = (data.detonation_sequence || []).map((seq: DetonationSequence) => ({
+        ...seq,
+        detonation_time:
+          typeof seq.detonation_time === "number" && !Number.isNaN(seq.detonation_time)
+            ? seq.detonation_time
+            : (seq.sequence - 1) * 25
+      }))
+      setDetonationSequences(normalizedSequences)
+      setEditingTimes({})
         setResult(`起爆网络设计成功！共 ${data.total_sequences} 次起爆，${data.total_holes} 个炮孔`)
         setHasModified(false) // 重新计算后重置修改状态
       } else {
@@ -249,7 +265,7 @@ export default function Network() {
     } finally {
       setIsProcessing(false)
     }
-  }, [setResult, setNetworkData, setDetonationSequences])
+  }, [setResult, setNetworkData, setDetonationSequences, detonationMode])
 
   // 处理显示/关闭起爆顺序图
   const handleToggleOrderChart = useCallback(() => {
@@ -258,10 +274,18 @@ export default function Network() {
 
   // 保存修改后的数据
   const handleSaveModifications = useCallback(() => {
-    // TODO: 实现保存逻辑，将修改后的数据保存到store或发送到后端
-    console.log("[Network] 保存修改的起爆网络数据")
+    // 保存到持久化store（detonationSequences本身已是持久化字段）
+    setDetonationSequences([...detonationSequences])
+    if (networkData) {
+      setNetworkData({
+        ...networkData,
+        detonation_sequence: detonationSequences
+      })
+    }
+    setEditingTimes({})
+    setResult("起爆时间修改保存成功！")
     setHasModified(false)
-  }, [])
+  }, [detonationSequences, networkData, setDetonationSequences, setNetworkData, setResult])
 
   // 初始化Three.js场景
   useEffect(() => {
@@ -612,8 +636,102 @@ export default function Network() {
             </Block>
           </Block>
 
-          <Block marginBottom="1rem" $style={{ ...labelStyle, lineHeight: 1.6 }}>
-            排间顺序起爆：同一排的炮孔一起起爆，按排的顺序依次起爆
+          {/* 起爆方式选择 - 复用一键布孔切换滑块样式 */}
+          <Block marginBottom="1rem">
+            <Block
+              $style={{
+                position: "relative",
+                display: "flex",
+                backgroundColor: "#ffffff",
+                borderRadius: "18px",
+                boxShadow: "0 2px 8px rgba(0, 0, 0, 0.12)",
+                padding: "2px",
+                overflow: "hidden"
+              }}
+            >
+              <Block
+                $style={{
+                  position: "absolute",
+                  top: "2px",
+                  left:
+                    detonationMode === "row"
+                      ? "2px"
+                      : detonationMode === "v"
+                        ? "calc(33.333% + 1px)"
+                        : "calc(66.666% + 1px)",
+                  width: "calc(33.333% - 3px)",
+                  height: "calc(100% - 4px)",
+                  backgroundColor: "#2855fc",
+                  borderRadius: "18px",
+                  transition: "left 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
+                  zIndex: 0,
+                  pointerEvents: "none"
+                }}
+              />
+              <Block
+                $style={{
+                  flex: 1,
+                  padding: "8px 0",
+                  textAlign: "center",
+                  cursor: "pointer",
+                  transition: "color 0.2s ease, font-weight 0.2s ease",
+                  borderRadius: "18px",
+                  color: detonationMode === "row" ? "#ffffff" : "#000000",
+                  fontSize: "12px",
+                  fontWeight: detonationMode === "row" ? 600 : 500,
+                  position: "relative",
+                  zIndex: 1,
+                  ":hover": {
+                    backgroundColor: detonationMode === "row" ? "transparent" : "rgba(40, 85, 252, 0.08)"
+                  }
+                }}
+                onClick={() => setDetonationMode("row")}
+              >
+                排间起爆
+              </Block>
+              <Block
+                $style={{
+                  flex: 1,
+                  padding: "8px 0",
+                  textAlign: "center",
+                  cursor: "pointer",
+                  transition: "color 0.2s ease, font-weight 0.2s ease",
+                  borderRadius: "18px",
+                  color: detonationMode === "v" ? "#ffffff" : "#000000",
+                  fontSize: "12px",
+                  fontWeight: detonationMode === "v" ? 600 : 500,
+                  position: "relative",
+                  zIndex: 1,
+                  ":hover": {
+                    backgroundColor: detonationMode === "v" ? "transparent" : "rgba(40, 85, 252, 0.08)"
+                  }
+                }}
+                onClick={() => setDetonationMode("v")}
+              >
+                V型起爆
+              </Block>
+              <Block
+                $style={{
+                  flex: 1,
+                  padding: "8px 0",
+                  textAlign: "center",
+                  cursor: "pointer",
+                  transition: "color 0.2s ease, font-weight 0.2s ease",
+                  borderRadius: "18px",
+                  color: detonationMode === "wave" ? "#ffffff" : "#000000",
+                  fontSize: "12px",
+                  fontWeight: detonationMode === "wave" ? 600 : 500,
+                  position: "relative",
+                  zIndex: 1,
+                  ":hover": {
+                    backgroundColor: detonationMode === "wave" ? "transparent" : "rgba(40, 85, 252, 0.08)"
+                  }
+                }}
+                onClick={() => setDetonationMode("wave")}
+              >
+                波浪起爆
+              </Block>
+            </Block>
           </Block>
 
           {/* 计算按钮 - 根据是否有布孔数据决定状态 */}
@@ -672,20 +790,75 @@ export default function Network() {
               <table style={tableStyle}>
                 <thead>
                   <tr>
-                    <th style={tableHeaderStyle}>起爆序号</th>
-                    <th style={tableHeaderStyle}>排号</th>
-                    <th style={tableHeaderStyle}>炮孔数</th>
-                    <th style={tableHeaderStyle}>起爆时间(ms)</th>
+                    <th style={{ ...tableHeaderStyle, width: "25%" }}>起爆序号</th>
+                    <th style={{ ...tableHeaderStyle, width: "25%" }}>排号</th>
+                    <th style={{ ...tableHeaderStyle, width: "25%" }}>炮孔数</th>
+                    <th style={{ ...tableHeaderStyle, width: "25%" }}>起爆时间(ms)</th>
                   </tr>
                 </thead>
                 <tbody>
                   {detonationSequences.length > 0 ? (
                     detonationSequences.map((seq) => (
                       <tr key={seq.sequence}>
-                        <td style={tableCellStyle}>{seq.sequence}</td>
-                        <td style={tableCellStyle}>第{seq.row_index}排</td>
-                        <td style={tableCellStyle}>{seq.holes.length}</td>
-                        <td style={tableCellStyle}>{(seq.sequence - 1) * 25}</td>
+                        <td style={{ ...tableCellStyle, width: "25%" }}>{seq.sequence}</td>
+                        <td style={{ ...tableCellStyle, width: "25%" }}>第{seq.row_index}排</td>
+                        <td style={{ ...tableCellStyle, width: "25%" }}>{seq.holes.length}</td>
+                        <td style={{ ...tableCellStyle, width: "25%" }}>
+                          <input
+                            type="number"
+                            value={
+                              editingTimes[seq.sequence] ??
+                              (typeof seq.detonation_time === "number"
+                                ? String(seq.detonation_time)
+                                : String((seq.sequence - 1) * 25))
+                            }
+                            onChange={(e) => {
+                              const rawText = e.target.value
+                              setEditingTimes((prev) => ({ ...prev, [seq.sequence]: rawText }))
+                              if (rawText.trim() === "") {
+                                setHasModified(true)
+                                return
+                              }
+                              const raw = Number(rawText)
+                              if (!Number.isFinite(raw)) {
+                                return
+                              }
+                              const next = Math.max(0, raw)
+                              setDetonationSequences(
+                                detonationSequences.map((item) =>
+                                  item.sequence === seq.sequence
+                                    ? { ...item, detonation_time: next }
+                                    : item
+                                )
+                              )
+                              setHasModified(true)
+                            }}
+                            onBlur={() => {
+                              setEditingTimes((prev) => {
+                                const draft = prev[seq.sequence]
+                                if (typeof draft === "undefined") return prev
+                                const nextState = { ...prev }
+                                delete nextState[seq.sequence]
+                                return nextState
+                              })
+                            }}
+                            className={css({
+                              ...tableInputStyle,
+                              width: "100%",
+                              boxSizing: "border-box",
+                              minWidth: 0,
+                              MozAppearance: "textfield",
+                              "::-webkit-outer-spin-button": {
+                                WebkitAppearance: "none",
+                                margin: 0
+                              },
+                              "::-webkit-inner-spin-button": {
+                                WebkitAppearance: "none",
+                                margin: 0
+                              }
+                            })}
+                          />
+                        </td>
                       </tr>
                     ))
                   ) : (

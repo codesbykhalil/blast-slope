@@ -1992,7 +1992,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
     clearSelectionData()
 
     // 清除 selectionStore 中的选点数据（爆区规划的选点）
-    useSelectionStore.getState().clearPoints()
+    useSelectionStore.getState().clearSelection()
     console.log('[Canvas3D] 已清除爆区规划选点数据')
 
     eventBus.emit('displayBoundaryLines', [])
@@ -2105,7 +2105,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
         console.log('[Canvas3D] 收到displayMeshBoundaryLines事件，清除网格边界线');
       }
     });
-    
+
     // 监听创建爆区闭环事件（来自BlastArea组件）
     const createBlastAreaClosedLoopSub = eventBus.on('createBlastAreaClosedLoop', (data: { 
       slopeTopPoints: Array<{id: number, x: number, y: number, z: number}>, 
@@ -2336,21 +2336,16 @@ const generateMeshBoundaryLines = useCallback(async () => {
     };
   }, [clearAllSceneArtifacts, clearMeshBoundaryLines, clearSlopeLines, clearSlopeBoundaryLines, displayHoles, displayMeshBoundaryLines, displaySlopeBoundaryLines, drawSlopeLines, expandSelectionRegion, generateBoundaryLines, generateMeshBoundaryLines, generatePLYContent, markPointByCoordinates, restoreOriginalVertexColors, setSelectionData]);
 
-  // 初始化和清理
+  // 初始化 Three.js（模型加载由下方 plyFileUrl / fileType 的 effect 统一触发，避免首次导入时连续两次 loadContent）
   useEffect(() => {
     if (!shouldRender || !canvasRef.current) return;
 
-    // 初始化 Three.js
     initThreeJS();
 
-    // 加载内容
-    loadContent();
-
-    // 清理函数
     return () => {
       disposeAxesOverlay();
     };
-  }, [shouldRender, initThreeJS, loadContent, disposeAxesOverlay]);
+  }, [shouldRender, initThreeJS, disposeAxesOverlay]);
 
   // 当 plyFileUrl 或 fileType 变化时重新加载内容
   useEffect(() => {

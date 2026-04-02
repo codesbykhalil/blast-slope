@@ -370,6 +370,7 @@ export default function () {
                 onClick={handleUploadClick}
                 title="AiBlast支持 .png，.jpg 和 .jpeg 的图片格式"
                 className={css(primaryButtonStyle)}
+                style={{ position: "relative", zIndex: 0 }}
               >
                 <div style={primaryButtonTextStyle}>
                   点击上传岩样图片识别
