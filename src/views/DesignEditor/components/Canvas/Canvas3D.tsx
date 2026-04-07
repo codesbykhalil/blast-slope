@@ -102,7 +102,8 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
   // 边界线和标记点存储
   const boundaryLinesRef = useRef<THREE.Line[]>([]);
   const meshBoundaryLinesRef = useRef<THREE.LineSegments[]>([]);
-  const closedLoopRef = useRef<Line2 | null>(null); // 使用Line2支持粗线条
+  const closedLoopRefs = useRef<Line2[]>([]); // 闭环按线段绘制，支持每段独立颜色
+  const closedLoopPointsRef = useRef<THREE.Vector3[]>([]);
   const slopeLinesRef = useRef<Line2[]>([]); // 坡顶线和坡脚线，使用Line2
   const coordMarkersRef = useRef<THREE.Mesh[]>([]);
   const holeMarkersRef = useRef<THREE.Mesh[]>([]); // 炮孔标记点
@@ -1622,16 +1623,23 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
   }, [clearSlopeBoundaryLines, displaySlopeBoundaryLines, generatePLYContent]);
 
 const clearClosedLoop = useCallback(() => {
-  if (closedLoopRef.current && sceneRef.current) {
-    sceneRef.current.remove(closedLoopRef.current)
-    closedLoopRef.current.geometry.dispose()
-    const material = closedLoopRef.current.material as LineMaterial | undefined
-    if (material) {
-      material.dispose()
-    }
-    closedLoopRef.current = null
-    needsUpdateRef.current = true
-  }
+  if (!sceneRef.current) return
+  closedLoopRefs.current.forEach((line) => {
+    sceneRef.current?.remove(line)
+    line.geometry.dispose()
+    const material = line.material as LineMaterial | undefined
+    if (material) material.dispose()
+  })
+  closedLoopRefs.current = []
+  closedLoopPointsRef.current = []
+  needsUpdateRef.current = true
+}, [])
+
+const setClosedLoopVisible = useCallback((visible: boolean) => {
+  closedLoopRefs.current.forEach((line) => {
+    line.visible = visible
+  })
+  needsUpdateRef.current = true
 }, [])
 
 // 清除坡顶线和坡脚线
@@ -1678,7 +1686,7 @@ const drawSlopeLines = useCallback((data: {
     topGeometry.setPositions(topPositions);
     
     const topMaterial = new LineMaterial({
-      color: 0x0066ff, // 蓝色
+      color: 0x16a34a, // 绿色（与自由边界一致）
       linewidth: 4, // 像素单位的线宽
       resolution: size,
       dashed: false
@@ -2109,7 +2117,8 @@ const generateMeshBoundaryLines = useCallback(async () => {
     // 监听创建爆区闭环事件（来自BlastArea组件）
     const createBlastAreaClosedLoopSub = eventBus.on('createBlastAreaClosedLoop', (data: { 
       slopeTopPoints: Array<{id: number, x: number, y: number, z: number}>, 
-      upperBoundaryPoints: Array<{id: number, x: number, y: number, z: number}> 
+      upperBoundaryPoints: Array<{id: number, x: number, y: number, z: number}>,
+      segmentTypes?: Array<"FREE" | "VARIABLE" | "PERMANENT">
     }) => {
       console.log('[Canvas3D] 收到createBlastAreaClosedLoop事件');
       
@@ -2131,14 +2140,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
       }
       
       // 清除之前的闭环线条
-      if (closedLoopRef.current) {
-        sceneRef.current.remove(closedLoopRef.current);
-        closedLoopRef.current.geometry.dispose();
-        if (closedLoopRef.current.material instanceof THREE.Material) {
-          closedLoopRef.current.material.dispose();
-        }
-        closedLoopRef.current = null;
-      }
+      clearClosedLoop();
       
       // 恢复之前被标记为黄色的点的原始颜色
       restoreOriginalVertexColors();
@@ -2172,15 +2174,14 @@ const generateMeshBoundaryLines = useCallback(async () => {
         loopPoints.push(new THREE.Vector3(sortedTopPoints[0].x, sortedTopPoints[0].y, sortedTopPoints[0].z));
       }
       
-      // 创建闭环线条（使用Line2实现粗线条）
-      const loopPositions: number[] = [];
-      loopPoints.forEach(p => {
-        loopPositions.push(p.x, p.y, p.z);
-      });
-      
-      const lineGeometry = new LineGeometry();
-      lineGeometry.setPositions(loopPositions);
-      
+      // 创建闭环线条（按线段绘制，支持每段独立颜色）
+      const segmentTypeColorMap: Record<"FREE" | "VARIABLE" | "PERMANENT", number> = {
+        FREE: 0x16a34a,
+        VARIABLE: 0x2563eb,
+        PERMANENT: 0xdc2626
+      }
+      const incomingSegmentTypes = data.segmentTypes || []
+
       // 获取渲染器尺寸
       const size = new THREE.Vector2();
       if (rendererRef.current) {
@@ -2188,18 +2189,27 @@ const generateMeshBoundaryLines = useCallback(async () => {
       } else {
         size.set(window.innerWidth, window.innerHeight);
       }
-      
-      const lineMaterial = new LineMaterial({
-        color: 0x00ff00,  // 绿色
-        linewidth: 4, // 像素单位的线宽
-        resolution: size,
-        dashed: false
-      });
-      
-      const closedLoopLine = new Line2(lineGeometry, lineMaterial);
-      closedLoopLine.computeLineDistances();
-      sceneRef.current.add(closedLoopLine);
-      closedLoopRef.current = closedLoopLine;
+
+      for (let i = 0; i < loopPoints.length - 1; i++) {
+        const p1 = loopPoints[i]
+        const p2 = loopPoints[i + 1]
+        const segType = incomingSegmentTypes[i] || "FREE"
+        const segColor = segmentTypeColorMap[segType]
+
+        const segGeometry = new LineGeometry()
+        segGeometry.setPositions([p1.x, p1.y, p1.z, p2.x, p2.y, p2.z])
+        const segMaterial = new LineMaterial({
+          color: segColor,
+          linewidth: 4,
+          resolution: size,
+          dashed: false
+        })
+        const segLine = new Line2(segGeometry, segMaterial)
+        segLine.computeLineDistances()
+        sceneRef.current.add(segLine)
+        closedLoopRefs.current.push(segLine)
+      }
+      closedLoopPointsRef.current = loopPoints.map((p) => p.clone())
       
       // 标记闭环内的点云数据为黄色（参考three3.html的实现）
       if (plyMeshRef.current && plyMeshRef.current.geometry) {
@@ -2266,6 +2276,54 @@ const generateMeshBoundaryLines = useCallback(async () => {
       console.log('[Canvas3D] 已创建爆区闭环，点数:', loopPoints.length);
     });
 
+    const updateBlastAreaClosedLoopSegmentTypesSub = eventBus.on("updateBlastAreaClosedLoopSegmentTypes", (data: {
+      segmentTypes?: Array<"FREE" | "VARIABLE" | "PERMANENT">
+    }) => {
+      if (!sceneRef.current || closedLoopPointsRef.current.length < 2) return
+
+      const segmentTypeColorMap: Record<"FREE" | "VARIABLE" | "PERMANENT", number> = {
+        FREE: 0x16a34a,
+        VARIABLE: 0x2563eb,
+        PERMANENT: 0xdc2626
+      }
+      const segTypes = data.segmentTypes || []
+
+      const points = closedLoopPointsRef.current.map((p) => p.clone())
+      clearClosedLoop()
+      closedLoopPointsRef.current = points
+
+      const size = new THREE.Vector2()
+      if (rendererRef.current) {
+        rendererRef.current.getSize(size)
+      } else {
+        size.set(window.innerWidth, window.innerHeight)
+      }
+
+      for (let i = 0; i < points.length - 1; i++) {
+        const p1 = points[i]
+        const p2 = points[i + 1]
+        const segType = segTypes[i] || "FREE"
+        const segColor = segmentTypeColorMap[segType]
+        const segGeometry = new LineGeometry()
+        segGeometry.setPositions([p1.x, p1.y, p1.z, p2.x, p2.y, p2.z])
+        const segMaterial = new LineMaterial({
+          color: segColor,
+          linewidth: 4,
+          resolution: size,
+          dashed: false
+        })
+        const segLine = new Line2(segGeometry, segMaterial)
+        segLine.computeLineDistances()
+        sceneRef.current.add(segLine)
+        closedLoopRefs.current.push(segLine)
+      }
+      needsUpdateRef.current = true
+    })
+
+    const setBlastAreaClosedLoopVisibleSub = eventBus.on("setBlastAreaClosedLoopVisible", (visible: boolean) => {
+      setClosedLoopVisible(Boolean(visible))
+    })
+
     // 监听手动选点模式启用事件
     const enableSlopePointSelectionSub = eventBus.on('enableSlopePointSelection', (pointType?: 'top' | 'bottom', callback?: () => void) => {
       console.log('[Canvas3D] 收到enableSlopePointSelection事件，选点类型:', pointType, '回调函数:', typeof callback);
@@ -2329,12 +2387,14 @@ const generateMeshBoundaryLines = useCallback(async () => {
       displayBoundaryLinesSub();
       displayMeshBoundaryLinesSub();
       createBlastAreaClosedLoopSub();
+      updateBlastAreaClosedLoopSegmentTypesSub();
+      setBlastAreaClosedLoopVisibleSub();
       enableSlopePointSelectionSub();
       updateSlopePointSelectionTypeSub();
       disableSlopePointSelectionSub();
       displayHolesSub();
     };
-  }, [clearAllSceneArtifacts, clearMeshBoundaryLines, clearSlopeLines, clearSlopeBoundaryLines, displayHoles, displayMeshBoundaryLines, displaySlopeBoundaryLines, drawSlopeLines, expandSelectionRegion, generateBoundaryLines, generateMeshBoundaryLines, generatePLYContent, markPointByCoordinates, restoreOriginalVertexColors, setSelectionData]);
+  }, [clearAllSceneArtifacts, clearClosedLoop, clearMeshBoundaryLines, clearSlopeLines, clearSlopeBoundaryLines, displayHoles, displayMeshBoundaryLines, displaySlopeBoundaryLines, drawSlopeLines, expandSelectionRegion, generateBoundaryLines, generateMeshBoundaryLines, generatePLYContent, markPointByCoordinates, restoreOriginalVertexColors, setClosedLoopVisible, setSelectionData]);
 
   // 初始化 Three.js（模型加载由下方 plyFileUrl / fileType 的 effect 统一触发，避免首次导入时连续两次 loadContent）
   useEffect(() => {

@@ -56,8 +56,7 @@ import {
   sectionTitleStyle,
   sectionTitleContainerStyle,
   sectionTitleBarStyle,
-  labelStyle,
-  successBoxStyle
+  labelStyle
 } from "~/styles/typographyStyles"
 
 
@@ -148,8 +147,7 @@ export default function BlastArea() {
   const [showBlastAreaPlane, setShowBlastAreaPlane] = useState(false)
   const [blastAreaPlaneAvailable, setBlastAreaPlaneAvailable] = useState(false)
   const [hasBoundaryLineModified, setHasBoundaryLineModified] = useState(false)
-  /** 框选爆区识别成功后的提示（样式对齐一键布孔 result + successBoxStyle） */
-  const [frameBlastAreaSuccessMessage, setFrameBlastAreaSuccessMessage] = useState<string | null>(null)
+  const [showSlopeLinesInCanvas, setShowSlopeLinesInCanvas] = useState(false)
 
   // 线段类型配置（方案5：一次只编辑“线段”，不编辑端点）
   type BoundarySegmentType = "FREE" | "VARIABLE" | "PERMANENT"
@@ -398,10 +396,30 @@ export default function BlastArea() {
   
   // 检查是否有手动选点数据（用于触发后端API）
   const hasManualSelectionPoints = selectionPoints.length > 0;
-  
   // 后端API调用状态
   const [isProcessing, setIsProcessing] = useState(false);
+  const step1Done = hasValidCoordData || hasManualSelectionPoints
+  const step2Done = hasBoundaryData
+  const step3Done =
+    blastBoundarySegments.length > 0 &&
+    boundaryConfigSignature === boundarySignature &&
+    boundarySegmentTypes.length === blastBoundarySegments.length
+  const step1InProgress = (isSelectingPoints || isProcessing) && !step1Done
+  const step2InProgress = step1Done && isProcessing && !step2Done
+  const step3InProgress = step2Done && !step3Done && showBlastAreaPlane
 
+  const stepWaveClass = css({
+    backgroundImage: "linear-gradient(180deg, #22c55e 0%, #86efac 50%, #22c55e 100%)",
+    backgroundSize: "100% 200%",
+    animationName: {
+      "0%": { backgroundPosition: "0% 0%" },
+      "100%": { backgroundPosition: "0% 200%" }
+    },
+    animationDuration: "1.1s",
+    animationTimingFunction: "linear",
+    animationIterationCount: "infinite"
+  })
+  
   // 调用后端API处理选点数据
   const callBackendAPI = useCallback(async () => {
     const selectionState = useSelectionStore.getState();
@@ -419,7 +437,9 @@ export default function BlastArea() {
     setShowBlastAreaPlane(false)
     setSegmentTypes([])
     setSelectedSegmentIndex(null)
-    setFrameBlastAreaSuccessMessage(null)
+    eventBus.emit('drawSlopeLines', { topPoints: [], bottomPoints: [] })
+    setShowSlopeLinesInCanvas(false)
+    eventBus.emit("setBlastAreaClosedLoopVisible", true)
     
     try {
       console.log('[BlastArea] ===== 开始处理选区数据 =====');
@@ -545,6 +565,17 @@ export default function BlastArea() {
             }))
 
             const loopSignature = `${slopeTopPointsForLoop.length}|${slopeTopPointsForLoop[0]?.x ?? 0},${slopeTopPointsForLoop[0]?.y ?? 0}|${upperBoundaryPointsForLoop.length}|${upperBoundaryPointsForLoop[0]?.x ?? 0},${upperBoundaryPointsForLoop[0]?.y ?? 0}`
+            const segLenForLoop = slopeTopPointsForLoop.length + upperBoundaryPointsForLoop.length
+            const topSegmentCount = Math.max(0, slopeTopPointsForLoop.length - 1)
+            const upperSegmentStart = topSegmentCount + 1
+            const upperSegmentEnd = upperSegmentStart + Math.max(0, upperBoundaryPointsForLoop.length - 1)
+            const defaultSegmentTypesForLoop = Array.from({ length: segLenForLoop }, (_, i) =>
+              i >= upperSegmentStart && i < upperSegmentEnd ? "FREE" : "VARIABLE"
+            ) as Array<"FREE" | "VARIABLE" | "PERMANENT">
+            const segmentTypesForLoop =
+              boundaryConfigSignature === loopSignature && boundarySegmentTypes.length === segLenForLoop
+                ? boundarySegmentTypes
+                : defaultSegmentTypesForLoop
             setBlastBoundaryLoop({
               signature: loopSignature,
               slopeTopPoints: slopeTopPointsForLoop,
@@ -553,14 +584,12 @@ export default function BlastArea() {
 
             eventBus.emit('createBlastAreaClosedLoop', {
               slopeTopPoints: slopeTopPointsForLoop,
-              upperBoundaryPoints: upperBoundary.point_info
+              upperBoundaryPoints: upperBoundary.point_info,
+              segmentTypes: segmentTypesForLoop
             })
             console.log('[BlastArea] 已请求绘制爆区闭环（路径A）')
 
             setBlastAreaPlaneAvailable(true)
-            setFrameBlastAreaSuccessMessage(
-              "爆区识别成功！\n可在「框选爆区平面范围」标题栏右侧打开爆区平面图，配置各段边界类型（修改后将自动保存）。"
-            )
           } else {
             console.warn('[BlastArea] 路径A数据不足（坡顶点或上边界线不足），无法创建爆区闭环')
             setBlastAreaPlaneAvailable(false)
@@ -655,21 +684,21 @@ export default function BlastArea() {
       alert('没有边界线数据，请先完成框选爆区的识别操作');
       return;
     }
-    
-    // 准备坡顶线数据（使用后端返回的上边界线数据）
+
+    // 再次点击：关闭坡顶坡脚线并恢复闭环线
+    if (showSlopeLinesInCanvas) {
+      eventBus.emit('drawSlopeLines', { topPoints: [], bottomPoints: [] })
+      eventBus.emit("setBlastAreaClosedLoopVisible", true)
+      setShowSlopeLinesInCanvas(false)
+      return
+    }
+
+    // 首次点击：显示坡顶坡脚线并隐藏闭环线，避免重叠冲突
     const topLinePoints = upperBoundaryData.map(p => ({ x: p.x, y: p.y, z: p.z }));
-    
-    // 准备坡脚线数据（使用后端返回的下边界线数据）
     const bottomLinePoints = lowerBoundaryData.map(p => ({ x: p.x, y: p.y, z: p.z }));
-    
-    console.log('[BlastArea] 绘制坡顶线（上边界线），点数:', topLinePoints.length);
-    console.log('[BlastArea] 绘制坡脚线（下边界线），点数:', bottomLinePoints.length);
-    
-    // 发送事件到Canvas3D绘制坡顶线和坡脚线
-    eventBus.emit('drawSlopeLines', {
-      topPoints: topLinePoints,
-      bottomPoints: bottomLinePoints
-    });
+    eventBus.emit('drawSlopeLines', { topPoints: topLinePoints, bottomPoints: bottomLinePoints })
+    eventBus.emit("setBlastAreaClosedLoopVisible", false)
+    setShowSlopeLinesInCanvas(true)
   };
 
   // 保存边界修改：保存“线段类型”配置（第3点）
@@ -683,8 +712,17 @@ export default function BlastArea() {
 
   // 处理显示/关闭爆区平面图（复用 Network 顺序图按钮的切换写法）
   const handleToggleBlastAreaPlane = useCallback(() => {
-    setShowBlastAreaPlane(!showBlastAreaPlane)
-  }, [showBlastAreaPlane])
+    const nextOpen = !showBlastAreaPlane
+    setShowBlastAreaPlane(nextOpen)
+    // 打开平面图时恢复闭环显示，并关闭坡顶坡脚线，避免视觉冲突
+    if (nextOpen) {
+      if (showSlopeLinesInCanvas) {
+        eventBus.emit('drawSlopeLines', { topPoints: [], bottomPoints: [] })
+        setShowSlopeLinesInCanvas(false)
+      }
+      eventBus.emit("setBlastAreaClosedLoopVisible", true)
+    }
+  }, [showBlastAreaPlane, showSlopeLinesInCanvas])
 
   // 同步手动选点结果到表格
   // 使用 ref 追踪是否已经从后端获取过数据，避免手动选点覆盖后端数据
@@ -755,12 +793,14 @@ export default function BlastArea() {
 
       setShowBlastAreaPlane(false)
       setBlastAreaPlaneAvailable(false)
+      setShowSlopeLinesInCanvas(false)
       setHasBoundaryLineModified(false)
       setSegmentTypes([])
       setSelectedSegmentIndex(null)
       setSegmentTypePopoverAnchor(null)
-      setFrameBlastAreaSuccessMessage(null)
       setShowConfirmDialog(false)
+      eventBus.emit('drawSlopeLines', { topPoints: [], bottomPoints: [] })
+      eventBus.emit("setBlastAreaClosedLoopVisible", true)
     }
     const unsubscribe = eventBus.on('clearAllSceneArtifacts', handleClearAll)
     return () => unsubscribe()
@@ -855,6 +895,10 @@ export default function BlastArea() {
     if (!boundarySignature || boundarySignature === "0") return
     if (!segmentTypes.length) return
     setBoundaryConfig({
+      signature: boundarySignature,
+      segmentTypes: segmentTypes as Array<"FREE" | "VARIABLE" | "PERMANENT">,
+    })
+    eventBus.emit("updateBlastAreaClosedLoopSegmentTypes", {
       signature: boundarySignature,
       segmentTypes: segmentTypes as Array<"FREE" | "VARIABLE" | "PERMANENT">,
     })
@@ -1179,57 +1223,75 @@ export default function BlastArea() {
         <Block padding={"0 1.5rem 0"}>
           
           {/* 框选爆区平面范围 */}
-          <Block $style={containerSpacingStyle as any} marginTop="0">
+          <Block $style={{ ...(containerSpacingStyle as any), position: "relative", paddingLeft: "24px" }} marginTop="0">
             <Block
               $style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "8px",
-                marginBottom: "8px"
+                position: "absolute",
+                left: 0,
+                top: "0px",
+                bottom: "0px",
+                width: "16px"
               }}
             >
-              <Block $style={{ display: "flex", alignItems: "center", gap: "6px", flex: 1, minWidth: 0 }}>
-                <span style={sectionTitleBarStyle}></span>
-                <span style={sectionTitleStyle}>框选爆区平面范围</span>
-              </Block>
-              <span
-                role="button"
-                tabIndex={blastAreaPlaneAvailable ? 0 : -1}
-                onClick={blastAreaPlaneAvailable ? handleToggleBlastAreaPlane : undefined}
-                onKeyDown={(e) => {
-                  if (!blastAreaPlaneAvailable) return
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault()
-                    handleToggleBlastAreaPlane()
-                  }
-                }}
-                title={
-                  blastAreaPlaneAvailable
-                    ? showBlastAreaPlane
-                      ? "关闭爆区平面图"
-                      : "在平面图中选择线段并配置边界类型"
-                    : "请先完成爆区识别并生成闭环后再打开"
-                }
-                style={{
-                  fontSize: "12px",
-                  fontWeight: 500,
-                  boxSizing: "border-box",
-                  padding: "2px 10px",
-                  borderRadius: "16px",
-                  border: blastAreaPlaneAvailable
-                    ? "1px solid #2855fc"
-                    : "1px solid #d1d5db",
-                  color: blastAreaPlaneAvailable ? "#2855fc" : "#bdbdbd",
-                  backgroundColor: "transparent",
-                  cursor: blastAreaPlaneAvailable ? "pointer" : "not-allowed",
-                  flexShrink: 0,
-                  whiteSpace: "nowrap",
-                  userSelect: "none"
+              <Block
+                $style={{
+                  position: "absolute",
+                  left: "50%",
+                  top: "50%",
+                  width: "2px",
+                  height: "calc(50% - 8px)",
+                  transform: "translate(-50%, -50%)",
                 }}
               >
-                {showBlastAreaPlane ? "关闭平面图" : "爆区平面图"}
-              </span>
+                <Block
+                  className={step1InProgress ? stepWaveClass : undefined}
+                  $style={{
+                    position: "absolute",
+                    left: 0,
+                    top: 0,
+                    width: "2px",
+                    height: "calc(100% - 6px)",
+                    backgroundColor: step1Done ? "#28a745" : (step1InProgress ? "transparent" : "#e5e7eb"),
+                  }}
+                />
+                <Block
+                  $style={{
+                    position: "absolute",
+                    left: "50%",
+                    bottom: 0,
+                    transform: "translateX(-50%)",
+                    width: 0,
+                    height: 0,
+                    borderLeft: "4px solid transparent",
+                    borderRight: "4px solid transparent",
+                    borderTop: `6px solid ${step1Done ? "#28a745" : (step1InProgress ? "#28a745" : "#e5e7eb")}`,
+                  }}
+                />
+              </Block>
+              <Block
+                className={step1InProgress ? stepWaveClass : undefined}
+                $style={{
+                  position: "absolute",
+                  left: 0,
+                  top: 0,
+                  width: "16px",
+                  height: "16px",
+                  borderRadius: "50%",
+                  backgroundColor: step1Done ? "#28a745" : (step1InProgress ? "transparent" : "#d1d5db"),
+                  color: "#fff",
+                  fontSize: "10px",
+                  fontWeight: 600,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center"
+                }}
+              >
+                1
+              </Block>
+            </Block>
+            <Block $style={sectionTitleContainerStyle as any}>
+              <span style={sectionTitleBarStyle}></span>
+              <span style={sectionTitleStyle}>框选爆区平面范围</span>
             </Block>
             
             {/* 导入坐标按钮 - 主按钮样式 */}
@@ -1423,21 +1485,75 @@ export default function BlastArea() {
               </div>
             </div>
 
-            {frameBlastAreaSuccessMessage && (
-              <Block
-                marginTop="1rem"
-                $style={{
-                  ...successBoxStyle,
-                  whiteSpace: "pre-line"
-                }}
-              >
-                {frameBlastAreaSuccessMessage}
-              </Block>
-            )}
           </Block>
 
           {/* 智能识别坡顶坡脚线 */}
-          <Block $style={containerSpacingStyle as any}>
+          <Block $style={{ ...(containerSpacingStyle as any), position: "relative", paddingLeft: "24px" }}>
+            <Block
+              $style={{
+                position: "absolute",
+                left: 0,
+                top: "0px",
+                bottom: "0px",
+                width: "16px"
+              }}
+            >
+              <Block
+                $style={{
+                  position: "absolute",
+                  left: "50%",
+                  top: "50%",
+                  width: "2px",
+                  height: "calc(50% - 8px)",
+                  transform: "translate(-50%, -50%)",
+                }}
+              >
+                <Block
+                  className={step2InProgress ? stepWaveClass : undefined}
+                  $style={{
+                    position: "absolute",
+                    left: 0,
+                    top: 0,
+                    width: "2px",
+                    height: "calc(100% - 6px)",
+                    backgroundColor: step2Done ? "#28a745" : (step2InProgress ? "transparent" : "#e5e7eb"),
+                  }}
+                />
+                <Block
+                  $style={{
+                    position: "absolute",
+                    left: "50%",
+                    bottom: 0,
+                    transform: "translateX(-50%)",
+                    width: 0,
+                    height: 0,
+                    borderLeft: "4px solid transparent",
+                    borderRight: "4px solid transparent",
+                    borderTop: `6px solid ${step2Done ? "#28a745" : (step2InProgress ? "#28a745" : "#e5e7eb")}`,
+                  }}
+                />
+              </Block>
+              <Block
+                className={step2InProgress ? stepWaveClass : undefined}
+                $style={{
+                  position: "absolute",
+                  left: 0,
+                  top: 0,
+                  width: "16px",
+                  height: "16px",
+                  borderRadius: "50%",
+                  backgroundColor: step2Done ? "#28a745" : (step2InProgress ? "transparent" : (step1Done ? "#a7e9b8" : "#d1d5db")),
+                  color: "#fff",
+                  fontSize: "10px",
+                  fontWeight: 600,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center"
+                }}
+              >
+                2
+              </Block>
+            </Block>
             <Block $style={sectionTitleContainerStyle as any}>
               <span style={sectionTitleBarStyle}></span>
               <span style={sectionTitleStyle}>智能识别坡顶坡脚线</span>
@@ -1762,10 +1878,70 @@ export default function BlastArea() {
                 style={{ cursor: slopeDrawEnabled ? 'pointer' : 'not-allowed' }}
               >
                 <div style={slopeDrawEnabled ? auxiliaryButtonTextStyle : disabledTextStyle}>
-                  确定并绘图
+                  {showSlopeLinesInCanvas ? "再次点击关闭坡顶坡脚线" : "确定并绘图"}
                 </div>
+                </div>
+            </div>
+          </Block>
+
+          {/* 边界设置 */}
+          <Block $style={{ ...(containerSpacingStyle as any), position: "relative", paddingLeft: "24px" }} marginTop="1rem">
+              <Block
+                $style={{
+                  position: "absolute",
+                  left: 0,
+                  top: "0px",
+                  bottom: "0px",
+                  width: "16px"
+                }}
+              >
+                <Block
+                  className={step3InProgress ? stepWaveClass : undefined}
+                  $style={{
+                    position: "absolute",
+                    left: 0,
+                    top: 0,
+                    width: "16px",
+                    height: "16px",
+                    borderRadius: "50%",
+                    backgroundColor: step3Done ? "#28a745" : (step3InProgress ? "transparent" : (step2Done ? "#a7e9b8" : "#d1d5db")),
+                    color: "#fff",
+                    fontSize: "10px",
+                    fontWeight: 600,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center"
+                  }}
+                >
+                  3
+                </Block>
+              </Block>
+
+              <Block $style={sectionTitleContainerStyle as any}>
+                <span style={sectionTitleBarStyle}></span>
+                <span style={sectionTitleStyle}>边界设置</span>
+              </Block>
+
+              <div
+                className={css(!blastAreaPlaneAvailable ? auxiliaryDisabledStyle : auxiliaryButtonStyle)}
+                onClick={blastAreaPlaneAvailable ? handleToggleBlastAreaPlane : undefined}
+                style={{ marginTop: "0.5rem", cursor: !blastAreaPlaneAvailable ? "not-allowed" : "pointer" }}
+                title={
+                  blastAreaPlaneAvailable
+                    ? showBlastAreaPlane
+                      ? "关闭爆区平面图"
+                      : "在平面图中选择线段并配置边界类型"
+                    : "请先完成前两步后再设置边界"
+                }
+              >
+                <div style={!blastAreaPlaneAvailable ? disabledTextStyle : auxiliaryButtonTextStyle}>
+                  {showBlastAreaPlane ? "关闭爆区平面图" : "打开爆区平面图"}
                 </div>
               </div>
+
+              <Block marginTop="0.75rem" $style={{ ...labelStyle, color: "#999", lineHeight: 1.6 } as any}>
+                说明：选择爆区边界某一段后修改类型，系统将自动保存。
+              </Block>
           </Block>
 
         </Block>
