@@ -1417,71 +1417,11 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     console.log('[Canvas3D] 选中的顶点索引:', lastSelectedIndicesRef.current);
   }, []);
 
-  // 显示边坡边界线(参考three3.html的displaySlopeBoundaryLines)
-  const displaySlopeBoundaryLines = useCallback((boundaryData: BoundaryLineData[]) => {
-    if (!sceneRef.current) {
-      console.warn('[Canvas3D] displaySlopeBoundaryLines: sceneRef.current为空');
-      return;
-    }
-
-    console.log('[Canvas3D] displaySlopeBoundaryLines被调用，边界线数据:', boundaryData);
-    console.log('[Canvas3D] 边界线数据长度:', boundaryData.length);
-
-    clearSlopeBoundaryLines();
-
-    // 参考three3.html第1271-1316行的逻辑
-    for (const boundary of boundaryData) {
-      const { type, points, color, point_info } = boundary;
-      
-      console.log('[Canvas3D] 处理边界线:', { type, pointsLength: points?.length, color, hasPointInfo: !!point_info });
-
-      if (points && points.length >= 2) {
-        const geometry = new THREE.BufferGeometry();
-        const positions = new Float32Array(points.length * 3);
-
-        // 参考three3.html第1278-1283行：使用Vector3处理点坐标
-        for (let i = 0; i < points.length; i++) {
-          // 确保points[i]是数组格式 [x, y, z]
-          const point = Array.isArray(points[i]) ? points[i] : [points[i].x || 0, points[i].y || 0, points[i].z || 0];
-          positions[i * 3] = point[0];
-          positions[i * 3 + 1] = point[1];
-          positions[i * 3 + 2] = point[2];
-        }
-
-        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-
-        // 参考three3.html第1287-1292行：使用LineBasicMaterial
-        const material = new THREE.LineBasicMaterial({
-          color: new THREE.Color(
-            (color?.[0] || 1) * 0.7, 
-            (color?.[1] || 1) * 0.7, 
-            (color?.[2] || 1) * 0.7
-          ),
-          linewidth: 3, // three3.html使用25，但我们使用3以保持一致性
-          transparent: true,
-          opacity: 1.0
-        });
-
-        const line = new THREE.Line(geometry, material);
-        
-        // 存储点信息到userData（参考three3.html第1306行）
-        line.userData = { 
-          pointInfo: point_info || [], 
-          boundaryType: type || 'unknown'
-        };
-        
-        sceneRef.current.add(line);
-        boundaryLinesRef.current.push(line);
-        
-        console.log('[Canvas3D] 已添加边界线到场景:', { type, pointsCount: points.length });
-      } else {
-        console.warn('[Canvas3D] 边界线数据无效:', { type, points, pointsLength: points?.length });
-      }
-    }
-
-    needsUpdateRef.current = true;
-    console.log('[Canvas3D] 已显示', boundaryLinesRef.current.length, '条边界线（共', boundaryData.length, '条数据）');
-  }, [clearSlopeBoundaryLines]);
+  // 智能识别接口返回的边坡边界线不在 3D 中绘制，避免与「确定并绘图」产生的 Line2 坡顶/坡脚线重叠；仍通过 eventBus 供 2D 等使用
+  const displaySlopeBoundaryLines = useCallback((_boundaryData: BoundaryLineData[]) => {
+    clearSlopeBoundaryLines()
+    needsUpdateRef.current = true
+  }, [clearSlopeBoundaryLines])
 
   // 调用后端API生成边界线(参考three3.html的generateBoundaryLines)
   const generateBoundaryLines = useCallback(async () => {
@@ -1596,7 +1536,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
           displaySlopeBoundaryLines(data.slope_boundary_lines);
           // 同时通知Canvas2D显示边界线
           eventBus.emit('displayBoundaryLines', data.slope_boundary_lines);
-          console.log('[Canvas3D] 边界线生成成功，已显示', data.slope_boundary_lines.length, '条边界线');
+          console.log('[Canvas3D] 边界线生成成功（3D 不绘制 API 细线，已清除旧线）', data.slope_boundary_lines.length, '条数据');
           
           // 输出结果信息（参考three3.html）
           if (data.result_info) {
@@ -2096,7 +2036,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
     const displayBoundaryLinesSub = eventBus.on('displayBoundaryLines', (boundaryData: BoundaryLineData[]) => {
       if (boundaryData && boundaryData.length > 0) {
         displaySlopeBoundaryLines(boundaryData);
-        console.log('[Canvas3D] 收到displayBoundaryLines事件，显示', boundaryData.length, '条边界线');
+        console.log('[Canvas3D] 收到displayBoundaryLines事件，不绘制 3D API 细线（已清除）', boundaryData.length, '条数据');
       } else {
         clearSlopeBoundaryLines();
         console.log('[Canvas3D] 收到displayBoundaryLines事件，清除边界线');

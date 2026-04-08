@@ -1,8 +1,15 @@
 import React, { useState, useCallback, useRef, useMemo, useEffect } from "react"
+import type { Placement } from "@floating-ui/react"
 import { useStyletron } from "baseui"
 import { Block } from "baseui/block"
 import { Button } from "baseui/button"
 import { createPortal } from "react-dom"
+import { Z_INDEX } from "~/constants/zIndex"
+import {
+  midpointOnPolylineChain,
+  placementFromCanvasNormal,
+} from "~/views/DesignEditor/components/Panels/panelItems/blastBoundaryGeometry"
+import { BlastSegmentTypePopover } from "~/views/DesignEditor/components/Panels/panelItems/BlastSegmentTypePopover"
 import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft"
 import Scrollable from "~/components/Scrollable"
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
@@ -59,6 +66,102 @@ import {
   labelStyle
 } from "~/styles/typographyStyles"
 
+/** 爆区闭环微线段 → 业务上的「整条边界」分组（与 createBlastAreaClosedLoop 折线顺序一致） */
+type BlastBoundaryLogicalGroup = {
+  label: "top" | "bridge" | "upper" | "close"
+  microIndices: number[]
+}
+
+type BlastBoundarySegType = "FREE" | "VARIABLE" | "PERMANENT"
+
+function buildBlastBoundaryLogicalGroups(nTop: number, nUpper: number): BlastBoundaryLogicalGroup[] {
+  const numTopEdges = Math.max(0, nTop - 1)
+  const numUpperEdges = Math.max(0, nUpper - 1)
+  const bridgeIdx = numTopEdges
+  const upperStart = numTopEdges + 1
+  const closeIdx = numTopEdges + numUpperEdges + 1
+  const groups: BlastBoundaryLogicalGroup[] = []
+  if (numTopEdges > 0) {
+    groups.push({
+      label: "top",
+      microIndices: Array.from({ length: numTopEdges }, (_, i) => i),
+    })
+  }
+  groups.push({ label: "bridge", microIndices: [bridgeIdx] })
+  if (numUpperEdges > 0) {
+    groups.push({
+      label: "upper",
+      microIndices: Array.from({ length: numUpperEdges }, (_, i) => upperStart + i),
+    })
+  }
+  groups.push({ label: "close", microIndices: [closeIdx] })
+  return groups
+}
+
+function buildMicroToLogicalMap(groups: BlastBoundaryLogicalGroup[], totalMicro: number): number[] {
+  const map = new Array<number>(totalMicro).fill(-1)
+  groups.forEach((g, logicalIdx) => {
+    g.microIndices.forEach((mi) => {
+      if (mi >= 0 && mi < totalMicro) map[mi] = logicalIdx
+    })
+  })
+  return map
+}
+
+function expandLogicalSegmentTypesToMicro(
+  logicalTypes: BlastBoundarySegType[],
+  groups: BlastBoundaryLogicalGroup[],
+  totalMicro: number
+): BlastBoundarySegType[] {
+  const out = Array.from({ length: totalMicro }, () => "VARIABLE" as BlastBoundarySegType)
+  groups.forEach((g, logicalIdx) => {
+    const t = logicalTypes[logicalIdx] || "FREE"
+    g.microIndices.forEach((mi) => {
+      if (mi >= 0 && mi < totalMicro) out[mi] = t
+    })
+  })
+  return out
+}
+
+function buildDefaultLogicalSegmentTypes(groups: BlastBoundaryLogicalGroup[]): BlastBoundarySegType[] {
+  return groups.map((g) => (g.label === "upper" ? "FREE" : "VARIABLE"))
+}
+
+/** 与弹窗内 boundarySignature 一致，供 API 回调里判断是否沿用已保存的线段类型 */
+function computeBlastBoundaryConfigSignature(
+  sortedTop: Array<{ x: number; y: number }>,
+  sortedUpper: Array<{ x: number; y: number }>
+): string {
+  const nTop = sortedTop.length
+  const nUpper = sortedUpper.length
+  if (nTop < 1 || nUpper < 1) return "0"
+  const groups = buildBlastBoundaryLogicalGroups(nTop, nUpper)
+  const microCount = Math.max(0, nTop - 1) + 1 + Math.max(0, nUpper - 1) + 1
+  const t0 = sortedTop[0]
+  const u0 = sortedUpper[0]
+  const uL = sortedUpper[sortedUpper.length - 1]
+  return `lg|${groups.length}|${microCount}|${nTop}|${nUpper}|t0:${t0.x},${t0.y}|u0:${u0.x},${u0.y}|uL:${uL.x},${uL.y}`
+}
+
+/** 视口参考点 + Floating UI placement（法向由画布坐标推出） */
+function buildBlastSegmentPopoverState(
+  cache: Array<{ x1: number; y1: number; x2: number; y2: number }>,
+  microToLogical: number[],
+  logicalIdx: number,
+  rect: DOMRect
+): { refClientX: number; refClientY: number; placement: Placement } | null {
+  const micros: number[] = []
+  for (let i = 0; i < microToLogical.length; i++) {
+    if (microToLogical[i] === logicalIdx) micros.push(i)
+  }
+  if (micros.length === 0) return null
+  const { mx, my, nx, ny } = midpointOnPolylineChain(cache, micros)
+  return {
+    refClientX: rect.left + mx,
+    refClientY: rect.top + my,
+    placement: placementFromCanvasNormal(nx, ny),
+  }
+}
 
 export default function BlastArea() {
   const [css, theme] = useStyletron()
@@ -160,14 +263,26 @@ export default function BlastArea() {
   const SIDEBAR_PANEL_WIDTH = 364
   const SIDEBAR_WIDTH = SIDEBAR_ICON_WIDTH + SIDEBAR_PANEL_WIDTH
   const NAVBAR_HEIGHT = 56
-
   // 2D canvas 弹窗内：绘制/拾取爆区边界线段
   const blastBoundaryCanvasWrapRef = useRef<HTMLDivElement | null>(null)
   const blastBoundaryCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const segmentScreenCacheRef = useRef<Array<{ x1: number; y1: number; x2: number; y2: number }>>([])
 
-  // 线段类型切换弹窗锚点（屏幕坐标）
-  const [segmentTypePopoverAnchor, setSegmentTypePopoverAnchor] = useState<{ x: number; y: number } | null>(null)
+  const [segmentPopoverState, setSegmentPopoverState] = useState<{
+    refClientX: number
+    refClientY: number
+    placement: Placement
+  } | null>(null)
+
+  const closeBlastSegmentPopover = useCallback(() => {
+    setSelectedSegmentIndex(null)
+    setSegmentPopoverState(null)
+    blastBoundaryCanvasRef.current?.focus({ preventScroll: true })
+  }, [])
+  const closeBlastAreaPlane = useCallback(() => {
+    setShowBlastAreaPlane(false)
+    closeBlastSegmentPopover()
+  }, [closeBlastSegmentPopover])
 
   // 路径A（用于爆区边界图）：与 createBlastAreaClosedLoop 一致的数据拓扑
   // 坡顶段来自“框选爆区平面范围”表格中的坡顶部分，后半段来自后端上边界线
@@ -221,21 +336,37 @@ export default function BlastArea() {
     return upperBoundaryData.length
   }, [blastBoundaryLoopUpperBoundaryPoints, upperBoundaryData.length])
 
-  const buildDefaultSegmentTypes = useCallback((segLen: number): BoundarySegmentType[] => {
-    const topSegmentCount = Math.max(0, blastBoundaryTopPointCount - 1)
-    const upperSegmentStart = topSegmentCount + 1 // 跳过 topLast -> upperFirst 连接段
-    const upperSegmentEnd = upperSegmentStart + Math.max(0, blastBoundaryUpperPointCount - 1) // [start, end)
-    return Array.from({ length: segLen }, (_, i) =>
-      i >= upperSegmentStart && i < upperSegmentEnd ? "FREE" : "VARIABLE"
-    ) as BoundarySegmentType[]
-  }, [blastBoundaryTopPointCount, blastBoundaryUpperPointCount])
+  /** 业务边界段：坡顶整条折线、过桥、后端上边界整条折线、闭合边 —— 每段对应一种类型，不再按折线边逐段点击 */
+  const blastBoundaryLogicalGroups = useMemo(
+    () => buildBlastBoundaryLogicalGroups(blastBoundaryTopPointCount, blastBoundaryUpperPointCount),
+    [blastBoundaryTopPointCount, blastBoundaryUpperPointCount]
+  )
+  const blastBoundaryLogicalSegmentCount = blastBoundaryLogicalGroups.length
+  const blastBoundaryMicroCount = blastBoundarySegments.length
+  const microToLogical = useMemo(
+    () => buildMicroToLogicalMap(blastBoundaryLogicalGroups, blastBoundaryMicroCount),
+    [blastBoundaryLogicalGroups, blastBoundaryMicroCount]
+  )
 
   const boundarySignature = useMemo(() => {
     if (!blastBoundarySegments.length) return "0"
-    const first = blastBoundarySegments[0]
-    const last = blastBoundarySegments[blastBoundarySegments.length - 1]
-    return `${blastBoundarySegments.length}|${first.start.x},${first.start.y}|${last.end.x},${last.end.y}`
-  }, [blastBoundarySegments])
+    const sortedTop = blastBoundaryLoopSlopeTopPoints?.length
+      ? [...blastBoundaryLoopSlopeTopPoints].sort((a, b) => (a.id || 0) - (b.id || 0))
+      : coordTableData
+          .slice(0, Math.max(0, coordTableData.length - 2))
+          .map((p) => ({ x: p.x, y: p.y }))
+    const sortedUpper = blastBoundaryLoopUpperBoundaryPoints?.length
+      ? [...blastBoundaryLoopUpperBoundaryPoints].sort((a, b) => (a.id || 0) - (b.id || 0))
+      : upperBoundaryData.map((p) => ({ x: p.x, y: p.y }))
+    if (!sortedTop.length || !sortedUpper.length) return "0"
+    return computeBlastBoundaryConfigSignature(sortedTop, sortedUpper)
+  }, [
+    blastBoundarySegments.length,
+    blastBoundaryLoopSlopeTopPoints,
+    blastBoundaryLoopUpperBoundaryPoints,
+    coordTableData,
+    upperBoundaryData,
+  ])
 
   const lastBoundarySignatureRef = useRef<string>("")
 
@@ -403,23 +534,29 @@ export default function BlastArea() {
   const step3Done =
     blastBoundarySegments.length > 0 &&
     boundaryConfigSignature === boundarySignature &&
-    boundarySegmentTypes.length === blastBoundarySegments.length
+    boundarySegmentTypes.length === blastBoundaryLogicalSegmentCount
   const step1InProgress = (isSelectingPoints || isProcessing) && !step1Done
   const step2InProgress = step1Done && isProcessing && !step2Done
   const step3InProgress = step2Done && !step3Done && showBlastAreaPlane
 
-  const stepWaveClass = css({
-    backgroundImage: "linear-gradient(180deg, #22c55e 0%, #86efac 50%, #22c55e 100%)",
-    backgroundSize: "100% 200%",
-    animationName: {
-      "0%": { backgroundPosition: "0% 0%" },
-      "100%": { backgroundPosition: "0% 200%" }
-    },
-    animationDuration: "1.1s",
-    animationTimingFunction: "linear",
-    animationIterationCount: "infinite"
-  })
-  
+  const stepColorDone = "#111111"
+  const stepColorActive = "#a3a3a3"
+  const stepColorPending = "#e5e7eb"
+  const stepTextPrimary = "#111111"
+  const stepTextMuted = "#9ca3af"
+
+  const step1ConnectorColor = step1Done
+    ? stepColorDone
+    : step1InProgress
+      ? stepColorActive
+      : stepColorPending
+  // 仅随步骤 2 的完成/进行态变色；勿用 step1Done，否则重做步骤 1 时仍会显示「已完成」的黑色连线
+  const step2ConnectorColor = step2Done
+    ? stepColorDone
+    : step2InProgress
+      ? stepColorActive
+      : stepColorPending
+
   // 调用后端API处理选点数据
   const callBackendAPI = useCallback(async () => {
     const selectionState = useSelectionStore.getState();
@@ -437,6 +574,7 @@ export default function BlastArea() {
     setShowBlastAreaPlane(false)
     setSegmentTypes([])
     setSelectedSegmentIndex(null)
+    setSegmentPopoverState(null)
     eventBus.emit('drawSlopeLines', { topPoints: [], bottomPoints: [] })
     setShowSlopeLinesInCanvas(false)
     eventBus.emit("setBlastAreaClosedLoopVisible", true)
@@ -564,18 +702,28 @@ export default function BlastArea() {
               z: pt.z || 0,
             }))
 
-            const loopSignature = `${slopeTopPointsForLoop.length}|${slopeTopPointsForLoop[0]?.x ?? 0},${slopeTopPointsForLoop[0]?.y ?? 0}|${upperBoundaryPointsForLoop.length}|${upperBoundaryPointsForLoop[0]?.x ?? 0},${upperBoundaryPointsForLoop[0]?.y ?? 0}`
-            const segLenForLoop = slopeTopPointsForLoop.length + upperBoundaryPointsForLoop.length
-            const topSegmentCount = Math.max(0, slopeTopPointsForLoop.length - 1)
-            const upperSegmentStart = topSegmentCount + 1
-            const upperSegmentEnd = upperSegmentStart + Math.max(0, upperBoundaryPointsForLoop.length - 1)
-            const defaultSegmentTypesForLoop = Array.from({ length: segLenForLoop }, (_, i) =>
-              i >= upperSegmentStart && i < upperSegmentEnd ? "FREE" : "VARIABLE"
-            ) as Array<"FREE" | "VARIABLE" | "PERMANENT">
-            const segmentTypesForLoop =
-              boundaryConfigSignature === loopSignature && boundarySegmentTypes.length === segLenForLoop
+            const sortedTopForSig = [...slopeTopPointsForLoop].sort((a, b) => (a.id || 0) - (b.id || 0))
+            const sortedUpperForSig = [...upperBoundaryPointsForLoop].sort((a, b) => (a.id || 0) - (b.id || 0))
+            const loopSignature = computeBlastBoundaryConfigSignature(
+              sortedTopForSig.map((p) => ({ x: p.x, y: p.y })),
+              sortedUpperForSig.map((p) => ({ x: p.x, y: p.y }))
+            )
+            const nTop = slopeTopPointsForLoop.length
+            const nUpper = upperBoundaryPointsForLoop.length
+            const logicalGroupsForLoop = buildBlastBoundaryLogicalGroups(nTop, nUpper)
+            const logicalLen = logicalGroupsForLoop.length
+            const totalMicroForLoop =
+              Math.max(0, nTop - 1) + 1 + Math.max(0, nUpper - 1) + 1
+            const defaultLogicalTypes = buildDefaultLogicalSegmentTypes(logicalGroupsForLoop)
+            const segmentTypesLogical =
+              boundaryConfigSignature === loopSignature && boundarySegmentTypes.length === logicalLen
                 ? boundarySegmentTypes
-                : defaultSegmentTypesForLoop
+                : defaultLogicalTypes
+            const segmentTypesForLoop = expandLogicalSegmentTypesToMicro(
+              segmentTypesLogical,
+              logicalGroupsForLoop,
+              totalMicroForLoop
+            )
             setBlastBoundaryLoop({
               signature: loopSignature,
               slopeTopPoints: slopeTopPointsForLoop,
@@ -797,7 +945,7 @@ export default function BlastArea() {
       setHasBoundaryLineModified(false)
       setSegmentTypes([])
       setSelectedSegmentIndex(null)
-      setSegmentTypePopoverAnchor(null)
+      setSegmentPopoverState(null)
       setShowConfirmDialog(false)
       eventBus.emit('drawSlopeLines', { topPoints: [], bottomPoints: [] })
       eventBus.emit("setBlastAreaClosedLoopVisible", true)
@@ -834,21 +982,27 @@ export default function BlastArea() {
     if (!showBlastAreaPlane) return
     if (blastAreaPlaneAvailable !== true) return
 
-    const segLen = blastBoundarySegments.length
-    if (segLen <= 0) return
+    const logicalLen = blastBoundaryLogicalSegmentCount
+    if (logicalLen <= 0 || !blastBoundarySegments.length) return
 
     // 边界数据发生变化时，重置为“自由面边界”并清除未保存修改态
     const needReset =
-      lastBoundarySignatureRef.current !== boundarySignature || segmentTypes.length !== segLen
+      lastBoundarySignatureRef.current !== boundarySignature || segmentTypes.length !== logicalLen
 
     if (needReset) {
       lastBoundarySignatureRef.current = boundarySignature
       const hasPersisted =
         boundaryConfigSignature === boundarySignature &&
         Array.isArray(boundarySegmentTypes) &&
-        boundarySegmentTypes.length === segLen
+        boundarySegmentTypes.length === logicalLen
 
-      const defaultTypes = buildDefaultSegmentTypes(segLen)
+      const defaultTypes = buildDefaultLogicalSegmentTypes(blastBoundaryLogicalGroups)
+      // 兼容旧持久化：微段数量与逻辑段数量不一致时丢弃旧配置
+      const legacyMicroPersisted =
+        boundaryConfigSignature === boundarySignature &&
+        Array.isArray(boundarySegmentTypes) &&
+        boundarySegmentTypes.length === blastBoundaryMicroCount &&
+        blastBoundaryMicroCount !== logicalLen
       // 兼容旧持久化：若历史全 FREE（旧逻辑）则迁移到新默认分配
       const shouldMigrateFromLegacyAllFree =
         hasPersisted &&
@@ -856,7 +1010,7 @@ export default function BlastArea() {
         defaultTypes.some((t) => t !== "FREE")
 
       const nextTypes =
-        hasPersisted && !shouldMigrateFromLegacyAllFree
+        hasPersisted && !shouldMigrateFromLegacyAllFree && !legacyMicroPersisted
           ? ([...boundarySegmentTypes] as BoundarySegmentType[])
           : defaultTypes
 
@@ -867,14 +1021,14 @@ export default function BlastArea() {
 
     // 每次打开弹窗先清空选择（避免用户以为之前选择仍然有效）
     setSelectedSegmentIndex(null)
-    setSegmentTypePopoverAnchor(null)
+    setSegmentPopoverState(null)
   }, [
     showBlastAreaPlane,
     blastAreaPlaneAvailable,
     blastBoundarySegments.length,
-    blastBoundaryTopPointCount,
-    blastBoundaryUpperPointCount,
-    buildDefaultSegmentTypes,
+    blastBoundaryLogicalSegmentCount,
+    blastBoundaryLogicalGroups,
+    blastBoundaryMicroCount,
     boundarySignature,
     segmentTypes.length,
     boundaryConfigSignature,
@@ -894,15 +1048,27 @@ export default function BlastArea() {
   React.useEffect(() => {
     if (!boundarySignature || boundarySignature === "0") return
     if (!segmentTypes.length) return
+    if (!blastBoundaryMicroCount) return
     setBoundaryConfig({
       signature: boundarySignature,
       segmentTypes: segmentTypes as Array<"FREE" | "VARIABLE" | "PERMANENT">,
     })
+    const microTypes = expandLogicalSegmentTypesToMicro(
+      segmentTypes as BlastBoundarySegType[],
+      blastBoundaryLogicalGroups,
+      blastBoundaryMicroCount
+    )
     eventBus.emit("updateBlastAreaClosedLoopSegmentTypes", {
       signature: boundarySignature,
-      segmentTypes: segmentTypes as Array<"FREE" | "VARIABLE" | "PERMANENT">,
+      segmentTypes: microTypes,
     })
-  }, [boundarySignature, segmentTypes, setBoundaryConfig])
+  }, [
+    boundarySignature,
+    segmentTypes,
+    setBoundaryConfig,
+    blastBoundaryLogicalGroups,
+    blastBoundaryMicroCount,
+  ])
 
   // 绘制爆区边界线段（2D canvas，复用拾取/高亮逻辑）
   React.useEffect(() => {
@@ -970,8 +1136,9 @@ export default function BlastArea() {
 
     for (let i = 0; i < screenSegments.length; i++) {
       const s = screenSegments[i]
-      const isSelected = selectedSegmentIndex === i
-      const type = segmentTypes[i] || "FREE"
+      const li = microToLogical[i]
+      const isSelected = selectedSegmentIndex !== null && li >= 0 && selectedSegmentIndex === li
+      const type = li >= 0 ? segmentTypes[li] || "FREE" : "FREE"
 
       ctx.beginPath()
       ctx.moveTo(s.x1, s.y1)
@@ -1002,7 +1169,7 @@ export default function BlastArea() {
       ctx.fillStyle = "rgba(100, 116, 139, 0.9)"
       ctx.font = "12px system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial"
       ctx.textAlign = "center"
-      ctx.fillText("点击边界线段选择类型", width / 2, 18)
+      ctx.fillText("点击边界链选择类型", width / 2, 18)
     }
   }, [
     showBlastAreaPlane,
@@ -1010,7 +1177,8 @@ export default function BlastArea() {
     blastBoundarySegments,
     boundarySignature,
     selectedSegmentIndex,
-    segmentTypes
+    segmentTypes,
+    microToLogical
   ])
 
   // 拾取线段：点击线段则选中并弹出类型切换浮层；点击空白则关闭浮层
@@ -1059,26 +1227,19 @@ export default function BlastArea() {
 
       const threshold = 8 // CSS px
       if (candidate >= 0 && minDist <= threshold) {
-        const seg = cache[candidate]
-        // 锚点取“点击点在线段上的最近投影点”，避免长线段中点离点击处过远
-        const dx = seg.x2 - seg.x1
-        const dy = seg.y2 - seg.y1
-        const len2 = dx * dx + dy * dy
-        let t = 0
-        if (len2 > 0) {
-          t = ((px - seg.x1) * dx + (py - seg.y1) * dy) / len2
-          t = Math.max(0, Math.min(1, t))
+        const logicalIdx = microToLogical[candidate]
+        if (logicalIdx < 0) return
+        const pop = buildBlastSegmentPopoverState(cache, microToLogical, logicalIdx, rect)
+        if (pop) {
+          setSelectedSegmentIndex(logicalIdx)
+          setSegmentPopoverState(pop)
+        } else {
+          setSelectedSegmentIndex(null)
+          setSegmentPopoverState(null)
         }
-        const cx = seg.x1 + t * dx
-        const cy = seg.y1 + t * dy
-        setSelectedSegmentIndex(candidate)
-        setSegmentTypePopoverAnchor({
-          x: rect.left + cx,
-          y: rect.top + cy,
-        })
       } else {
         setSelectedSegmentIndex(null)
-        setSegmentTypePopoverAnchor(null)
+        setSegmentPopoverState(null)
       }
     }
 
@@ -1086,7 +1247,41 @@ export default function BlastArea() {
     return () => {
       canvas.removeEventListener("pointerdown", handlePointerDown)
     }
-  }, [showBlastAreaPlane])
+  }, [showBlastAreaPlane, microToLogical])
+
+  // 窗口缩放或画布区域尺寸变化时，按同一套法向逻辑刷新锚点（避免浮层与线脱节）
+  React.useEffect(() => {
+    if (!showBlastAreaPlane || selectedSegmentIndex === null) return
+    const canvas = blastBoundaryCanvasRef.current
+    const wrap = blastBoundaryCanvasWrapRef.current
+    if (!canvas) return
+
+    const refreshAnchor = () => {
+      const cache = segmentScreenCacheRef.current
+      const idx = selectedSegmentIndex
+      if (!cache?.length || idx === null) return
+      const rect = canvas.getBoundingClientRect()
+      const next = buildBlastSegmentPopoverState(cache, microToLogical, idx, rect)
+      if (next) setSegmentPopoverState(next)
+    }
+
+    let timeoutId: ReturnType<typeof setTimeout>
+    const debounced = () => {
+      clearTimeout(timeoutId)
+      timeoutId = setTimeout(refreshAnchor, 80)
+    }
+
+    window.addEventListener("resize", debounced)
+    const ro =
+      wrap && typeof ResizeObserver !== "undefined" ? new ResizeObserver(debounced) : null
+    if (wrap && ro) ro.observe(wrap)
+
+    return () => {
+      clearTimeout(timeoutId)
+      window.removeEventListener("resize", debounced)
+      ro?.disconnect()
+    }
+  }, [showBlastAreaPlane, selectedSegmentIndex, microToLogical])
 
   // 点击画布外空白处关闭浮层（不影响在弹层内操作）
   const segmentTypePopoverRef = useRef<HTMLDivElement | null>(null)
@@ -1105,13 +1300,12 @@ export default function BlastArea() {
       // 点在画布内：交给画布拾取逻辑
       if (canvas.contains(target)) return
 
-      setSelectedSegmentIndex(null)
-      setSegmentTypePopoverAnchor(null)
+      closeBlastSegmentPopover()
     }
 
     document.addEventListener("pointerdown", handleDocPointerDown)
     return () => document.removeEventListener("pointerdown", handleDocPointerDown)
-  }, [showBlastAreaPlane])
+  }, [showBlastAreaPlane, closeBlastSegmentPopover])
 
   // 处理文件导入
   const handleFileImport = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -1244,14 +1438,13 @@ export default function BlastArea() {
                 }}
               >
                 <Block
-                  className={step1InProgress ? stepWaveClass : undefined}
                   $style={{
                     position: "absolute",
                     left: 0,
                     top: 0,
                     width: "2px",
                     height: "calc(100% - 6px)",
-                    backgroundColor: step1Done ? "#28a745" : (step1InProgress ? "transparent" : "#e5e7eb"),
+                    backgroundColor: step1ConnectorColor,
                   }}
                 />
                 <Block
@@ -1264,29 +1457,38 @@ export default function BlastArea() {
                     height: 0,
                     borderLeft: "4px solid transparent",
                     borderRight: "4px solid transparent",
-                    borderTop: `6px solid ${step1Done ? "#28a745" : (step1InProgress ? "#28a745" : "#e5e7eb")}`,
+                    borderTop: `6px solid ${step1ConnectorColor}`,
                   }}
                 />
               </Block>
               <Block
-                className={step1InProgress ? stepWaveClass : undefined}
                 $style={{
                   position: "absolute",
                   left: 0,
                   top: 0,
+                  boxSizing: "border-box",
                   width: "16px",
                   height: "16px",
                   borderRadius: "50%",
-                  backgroundColor: step1Done ? "#28a745" : (step1InProgress ? "transparent" : "#d1d5db"),
-                  color: "#fff",
+                  backgroundColor: "transparent",
+                  border: `2px solid ${
+                    step1Done
+                      ? stepColorDone
+                      : step1InProgress
+                        ? stepColorActive
+                        : stepColorPending
+                  }`,
+                  color:
+                    step1Done || step1InProgress ? stepTextPrimary : stepTextMuted,
                   fontSize: "10px",
                   fontWeight: 600,
+                  lineHeight: 1,
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center"
                 }}
               >
-                1
+                <span style={{ display: "block", transform: "translateY(-1px)" }}>1</span>
               </Block>
             </Block>
             <Block $style={sectionTitleContainerStyle as any}>
@@ -1509,14 +1711,13 @@ export default function BlastArea() {
                 }}
               >
                 <Block
-                  className={step2InProgress ? stepWaveClass : undefined}
                   $style={{
                     position: "absolute",
                     left: 0,
                     top: 0,
                     width: "2px",
                     height: "calc(100% - 6px)",
-                    backgroundColor: step2Done ? "#28a745" : (step2InProgress ? "transparent" : "#e5e7eb"),
+                    backgroundColor: step2ConnectorColor,
                   }}
                 />
                 <Block
@@ -1529,29 +1730,40 @@ export default function BlastArea() {
                     height: 0,
                     borderLeft: "4px solid transparent",
                     borderRight: "4px solid transparent",
-                    borderTop: `6px solid ${step2Done ? "#28a745" : (step2InProgress ? "#28a745" : "#e5e7eb")}`,
+                    borderTop: `6px solid ${step2ConnectorColor}`,
                   }}
                 />
               </Block>
               <Block
-                className={step2InProgress ? stepWaveClass : undefined}
                 $style={{
                   position: "absolute",
                   left: 0,
                   top: 0,
+                  boxSizing: "border-box",
                   width: "16px",
                   height: "16px",
                   borderRadius: "50%",
-                  backgroundColor: step2Done ? "#28a745" : (step2InProgress ? "transparent" : (step1Done ? "#a7e9b8" : "#d1d5db")),
-                  color: "#fff",
+                  backgroundColor: "transparent",
+                  border: `2px solid ${
+                    step2Done
+                      ? stepColorDone
+                      : step2InProgress
+                        ? stepColorActive
+                        : stepColorPending
+                  }`,
+                  color:
+                    step2Done || step2InProgress || step1Done
+                      ? stepTextPrimary
+                      : stepTextMuted,
                   fontSize: "10px",
                   fontWeight: 600,
+                  lineHeight: 1,
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center"
                 }}
               >
-                2
+                <span style={{ display: "block", transform: "translateY(-1px)" }}>2</span>
               </Block>
             </Block>
             <Block $style={sectionTitleContainerStyle as any}>
@@ -1896,24 +2108,35 @@ export default function BlastArea() {
                 }}
               >
                 <Block
-                  className={step3InProgress ? stepWaveClass : undefined}
                   $style={{
                     position: "absolute",
                     left: 0,
                     top: 0,
+                    boxSizing: "border-box",
                     width: "16px",
                     height: "16px",
                     borderRadius: "50%",
-                    backgroundColor: step3Done ? "#28a745" : (step3InProgress ? "transparent" : (step2Done ? "#a7e9b8" : "#d1d5db")),
-                    color: "#fff",
+                    backgroundColor: "transparent",
+                    border: `2px solid ${
+                      step3Done
+                        ? stepColorDone
+                        : step3InProgress
+                          ? stepColorActive
+                          : stepColorPending
+                    }`,
+                    color:
+                      step3Done || step3InProgress || step2Done
+                        ? stepTextPrimary
+                        : stepTextMuted,
                     fontSize: "10px",
                     fontWeight: 600,
+                    lineHeight: 1,
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center"
                   }}
                 >
-                  3
+                  <span style={{ display: "block", transform: "translateY(-1px)" }}>3</span>
                 </Block>
               </Block>
 
@@ -1958,7 +2181,7 @@ export default function BlastArea() {
           background: "rgba(250,250,250,0.95)",
           backdropFilter: "blur(12px)",
           WebkitBackdropFilter: "blur(12px)",
-          zIndex: 2000,
+          zIndex: Z_INDEX.blastAreaPlane,
           boxShadow: "2px 0 20px rgba(0,0,0,0.1)",
           transition: "all 0.3s cubic-bezier(.4,0,.2,1)",
           display: "flex",
@@ -1973,7 +2196,7 @@ export default function BlastArea() {
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "0 0 12px 0" }}>
             <h2 style={{ margin: 0, fontSize: "18px", fontWeight: 600, color: "#333" }}>爆区边界选择</h2>
             <button
-              onClick={() => setShowBlastAreaPlane(false)}
+              onClick={closeBlastAreaPlane}
               style={{
                 background: "none",
                 border: "none",
@@ -1993,7 +2216,7 @@ export default function BlastArea() {
               position: "absolute",
               top: "96px",
               right: "96px",
-              zIndex: 2100,
+              zIndex: Z_INDEX.blastAreaPlaneChild,
               background: "rgba(255,255,255,0.9)",
               border: "1px solid rgba(229,231,235,1)",
               borderRadius: "8px",
@@ -2035,65 +2258,35 @@ export default function BlastArea() {
             >
               <canvas
                 ref={blastBoundaryCanvasRef}
+                tabIndex={-1}
+                aria-label="爆区边界平面图"
                 style={{ width: "100%", height: "100%", display: "block" }}
               />
             </div>
           </div>
 
-          {/* 线段类型浮层：默认不显示，选中线段后在附近出现 */}
           {showBlastAreaPlane &&
             selectedSegmentIndex !== null &&
-            segmentTypePopoverAnchor && (
-              <div
+            segmentPopoverState && (
+              <BlastSegmentTypePopover
                 ref={segmentTypePopoverRef}
-                style={{
-                  position: "fixed",
-                  left: segmentTypePopoverAnchor.x,
-                  top: segmentTypePopoverAnchor.y,
-                  transform: "translate(-50%, 6px)",
-                  zIndex: 3000,
-                  width: "240px",
-                  background: "rgba(255,255,255,0.95)",
-                  backdropFilter: "blur(10px)",
-                  WebkitBackdropFilter: "blur(10px)",
-                  border: "1px solid rgba(229,231,235,1)",
-                  borderRadius: "10px",
-                  padding: "12px",
-                  boxShadow: "0 10px 30px rgba(0,0,0,0.15)",
-                  pointerEvents: "auto",
+                open
+                refClientX={segmentPopoverState.refClientX}
+                refClientY={segmentPopoverState.refClientY}
+                placement={segmentPopoverState.placement}
+                segmentTypes={segmentTypes}
+                selectedSegmentIndex={selectedSegmentIndex}
+                onSegmentTypeChange={(nextType) => {
+                  const curType = segmentTypes[selectedSegmentIndex] || "FREE"
+                  if (nextType === curType) return
+                  setSegmentTypes((prev) =>
+                    prev.map((t, i) => (i === selectedSegmentIndex ? nextType : t))
+                  )
                 }}
-              >
-                <div style={{ fontSize: 14, fontWeight: 600, color: "#333" }}>线段类型</div>
-                <select
-                  value={segmentTypes[selectedSegmentIndex] || "FREE"}
-                  onChange={(e) => {
-                    const nextType = e.target.value as BoundarySegmentType
-                    const curType = segmentTypes[selectedSegmentIndex] || "FREE"
-                    if (nextType === curType) return
-                    setSegmentTypes((prev) =>
-                      prev.map((t, i) => (i === selectedSegmentIndex ? nextType : t))
-                    )
-                  }}
-                  style={{
-                    width: "100%",
-                    height: "34px",
-                    borderRadius: "8px",
-                    border: "1px solid rgba(209,213,219,1)",
-                    background: "#ffffff",
-                    padding: "0 10px",
-                    fontSize: 13,
-                    color: "#111827",
-                    outline: "none",
-                    marginTop: 8,
-                  }}
-                >
-                  {SEGMENT_TYPE_OPTIONS.map((t) => (
-                    <option key={t} value={t}>
-                      {segmentTypeLabelMap[t]}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                onRequestClose={closeBlastSegmentPopover}
+                options={SEGMENT_TYPE_OPTIONS}
+                optionLabels={segmentTypeLabelMap}
+              />
             )}
         </div>
       
@@ -2113,7 +2306,7 @@ export default function BlastArea() {
             whiteSpace: "normal",
             maxWidth: "300px",
             wordWrap: "break-word",
-            zIndex: 9999,
+            zIndex: Z_INDEX.tooltip,
             pointerEvents: "none",
             boxShadow: "0 4px 12px rgba(0, 0, 0, 0.3)"
           }}
@@ -2136,7 +2329,7 @@ export default function BlastArea() {
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            zIndex: 10000
+            zIndex: Z_INDEX.modalBackdrop
           }}
           onClick={(e) => {
             if (e.target === e.currentTarget) {
@@ -2146,6 +2339,8 @@ export default function BlastArea() {
         >
           <div
             style={{
+              position: "relative",
+              zIndex: Z_INDEX.modalContent,
               backgroundColor: "white",
               borderRadius: "12px",
               padding: "24px",
