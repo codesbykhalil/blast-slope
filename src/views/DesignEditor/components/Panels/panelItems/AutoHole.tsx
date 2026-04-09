@@ -127,6 +127,7 @@ export default function AutoHole() {
   const [rowCount, setRowCount] = useState(0)
   const [toleranceThreshold, setToleranceThreshold] = useState(0.1)
   const [adjustmentThreshold, setAdjustmentThreshold] = useState(0.1)
+  const [adaptiveType, setAdaptiveType] = useState<'rectangular' | 'plum' | null>(null)
   
   // 本地输入状态 - 用于显示用户输入的原始值
   const [localInputs, setLocalInputs] = useState<Record<string, string>>({})
@@ -140,7 +141,7 @@ export default function AutoHole() {
   // upper_slope: 坡顶点（手动选的点，type='top'）
   // upper_boundary: 上边界线（后端识别返回的）
   const slopeTopPoints = selectionPoints.filter((p) => p.type === "top")
-  const hasValidData = upperBoundaryData.length >= 2 && slopeTopPoints.length >= 3
+  const hasValidData = upperBoundaryData.length >= 2 && slopeTopPoints.length >= 2
 
   // 监听一键清除事件，重置布孔结果状态和store数据
   useEffect(() => {
@@ -198,6 +199,10 @@ export default function AutoHole() {
         }
         if (params.adjustmentThreshold !== undefined) {
           setAdjustmentThreshold(params.adjustmentThreshold)
+        }
+        if (params.adaptiveType) {
+          setAdaptiveType(params.adaptiveType)
+          console.log("[AutoHole] 从 localStorage 恢复自适应布孔形式:", params.adaptiveType)
         }
         console.log("[AutoHole] 从 localStorage 恢复布孔参数:", params)
       }
@@ -314,7 +319,8 @@ export default function AutoHole() {
           holeMethod,
           rowCount,
           toleranceThreshold,
-          adjustmentThreshold
+          adjustmentThreshold,
+          adaptiveType
         }
         localStorage.setItem("slope-auto-params", JSON.stringify(params))
         console.log("[AutoHole] 已保存布孔参数到 localStorage:", params)
@@ -322,7 +328,7 @@ export default function AutoHole() {
     } catch (err) {
       console.warn("[AutoHole] 保存布孔参数到 localStorage 失败:", err)
     }
-  }, [holeMethod, rowCount, toleranceThreshold, adjustmentThreshold])
+  }, [holeMethod, rowCount, toleranceThreshold, adjustmentThreshold, adaptiveType])
 
   const handlePageChange = (page: number) => {
     if (page < 1) page = 1
@@ -441,12 +447,17 @@ export default function AutoHole() {
   // 一键布孔处理函数
   const handleAutoHole = useCallback(async () => {
     if (!hasValidData) {
-      setResult("数据不足：需要至少2个上边界点和3个坡顶标记点")
+      setResult("数据不足：需要至少2个坡顶线点和2个上坡面标记点")
       return
     }
     
     if (!holeMethod) {
       setResult("请先选择布孔方式")
+      return
+    }
+
+    if (holeMethod === 'adaptive' && !adaptiveType) {
+      setResult("请先选择自适应布孔方式（矩形或梅花形）")
       return
     }
 
@@ -474,7 +485,8 @@ export default function AutoHole() {
           tolerance_threshold: toleranceThreshold
         }),
         ...(holeMethod === 'adaptive' && {
-          adjustment_threshold: adjustmentThreshold
+          adjustment_threshold: adjustmentThreshold,
+          adaptive_type: adaptiveType
         })
       }
 
@@ -558,7 +570,7 @@ export default function AutoHole() {
       console.log("[AutoHole] 请求完成，重置 isProcessing")
       setIsProcessing(false)
     }
-  }, [hasValidData, slopeTopPoints, upperBoundaryData, holeMethod, rowCount, toleranceThreshold, adjustmentThreshold])
+  }, [hasValidData, slopeTopPoints, upperBoundaryData, holeMethod, rowCount, toleranceThreshold, adjustmentThreshold, adaptiveType])
 
   return (
     <Block $style={{ flex: 1, display: "flex", flexDirection: "column" }}>
@@ -590,16 +602,16 @@ export default function AutoHole() {
           {/* 数据状态提示 - 简化显示 */}
           <Block marginBottom="1rem">
             <Block $style={{ 
-              ...slopeTopPoints.length >= 3 ? successTextStyle : errorTextStyle,
+              ...slopeTopPoints.length >= 2 ? successTextStyle : errorTextStyle,
               marginBottom: "4px" 
             }}>
-              坡顶标记点: {slopeTopPoints.length} 个 {slopeTopPoints.length >= 3 ? "✓" : "(需≥3个)"}
+              上坡面标记点: {slopeTopPoints.length} 个 {slopeTopPoints.length >= 2 ? "✓" : "(需≥2个)"}
             </Block>
             <Block $style={{ 
               ...upperBoundaryData.length >= 2 ? successTextStyle : errorTextStyle,
               marginBottom: "8px"
             }}>
-              上边界线点: {upperBoundaryData.length} 个 {upperBoundaryData.length >= 2 ? "✓" : "(需≥2个)"}
+              坡顶线点: {upperBoundaryData.length} 个 {upperBoundaryData.length >= 2 ? "✓" : "(需≥2个)"}
             </Block>
           </Block>
 
@@ -625,7 +637,10 @@ export default function AutoHole() {
                   borderColor: "#d9d9d9",
                   cursor: "pointer"
                 })}
-                onClick={() => setHoleMethod('row')}
+                onClick={() => {
+                  setHoleMethod('row')
+                  setAdaptiveType(null)
+                }}
               >
                 <div style={holeMethod === 'row' ? primaryButtonTextStyle : {
                   ...primaryButtonTextStyle,
@@ -641,7 +656,10 @@ export default function AutoHole() {
                   borderColor: "#d9d9d9",
                   cursor: "pointer"
                 })}
-                onClick={() => setHoleMethod('adaptive')}
+                onClick={() => {
+                  setHoleMethod('adaptive')
+                  setAdaptiveType(null)
+                }}
               >
                 <div style={holeMethod === 'adaptive' ? primaryButtonTextStyle : {
                   ...primaryButtonTextStyle,
@@ -750,6 +768,52 @@ export default function AutoHole() {
           {/* 自适应布孔参数 */}
           {holeMethod === 'adaptive' && (
             <Block marginBottom="1rem">
+              <Block
+                $style={{
+                  ...sectionTitleContainerStyle,
+                  marginBottom: "12px",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "6px"
+                }}
+              >
+                <div style={sectionTitleBarStyle} />
+                <span style={sectionTitleStyle}>布孔规则</span>
+              </Block>
+              <Block $style={{ display: "flex", gap: "8px", marginBottom: "12px" }}>
+                <div
+                  className={css(adaptiveType === 'rectangular' ? primaryButtonStyle : {
+                    ...primaryButtonStyle,
+                    backgroundColor: "#f5f5f5",
+                    borderColor: "#d9d9d9",
+                    cursor: "pointer"
+                  })}
+                  onClick={() => setAdaptiveType('rectangular')}
+                >
+                  <div style={adaptiveType === 'rectangular' ? primaryButtonTextStyle : {
+                    ...primaryButtonTextStyle,
+                    color: "#666"
+                  }}>
+                    矩形布孔
+                  </div>
+                </div>
+                <div
+                  className={css(adaptiveType === 'plum' ? primaryButtonStyle : {
+                    ...primaryButtonStyle,
+                    backgroundColor: "#f5f5f5",
+                    borderColor: "#d9d9d9",
+                    cursor: "pointer"
+                  })}
+                  onClick={() => setAdaptiveType('plum')}
+                >
+                  <div style={adaptiveType === 'plum' ? primaryButtonTextStyle : {
+                    ...primaryButtonTextStyle,
+                    color: "#666"
+                  }}>
+                    梅花形布孔
+                  </div>
+                </div>
+              </Block>
               <Block>
                 <Block $style={{ fontSize: "12px", fontWeight: 600, marginBottom: "4px", color: "#333333" }}>
                   微调阈值
@@ -797,11 +861,11 @@ export default function AutoHole() {
             </Block>
           )}
           <div
-            className={css((hasValidData && holeMethod) ? primaryButtonStyle : primaryDisabledStyle)}
-            onClick={(hasValidData && holeMethod && !isProcessing) ? handleAutoHole : undefined}
+            className={css((hasValidData && holeMethod && (holeMethod === 'row' || (holeMethod === 'adaptive' && adaptiveType))) ? primaryButtonStyle : primaryDisabledStyle)}
+            onClick={(hasValidData && holeMethod && (holeMethod === 'row' || (holeMethod === 'adaptive' && adaptiveType)) && !isProcessing) ? handleAutoHole : undefined}
             style={isProcessing ? { cursor: "wait" } : undefined}
           >
-            <div style={(hasValidData && holeMethod) ? primaryButtonTextStyle : disabledTextStyle}>
+            <div style={(hasValidData && holeMethod && (holeMethod === 'row' || (holeMethod === 'adaptive' && adaptiveType))) ? primaryButtonTextStyle : disabledTextStyle}>
               {isProcessing ? "布孔中..." : "一键布孔"}
             </div>
           </div>
