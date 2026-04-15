@@ -280,60 +280,132 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     console.log('Canvas2D 正在加载PLY模型，路径:', plyFileUrl);
 
     loader.load(plyFileUrl, geometry => {
+      // 检查是否需要抽稀（大型点云）
+      const vertexCount = geometry.attributes.position.count;
+      const maxVertices = 300000; // 2D视图最大渲染顶点数（比3D视图更小）
+      let processedGeometry = geometry;
+      
+      if (vertexCount > maxVertices) {
+        console.log(`[Canvas2D] 点云顶点数(${vertexCount})超过阈值(${maxVertices})，进行抽稀处理`);
+        const step = Math.ceil(vertexCount / maxVertices);
+        const newVertexCount = Math.floor(vertexCount / step);
+        
+        const positions = geometry.attributes.position;
+        const hasColors = geometry.attributes.color !== undefined;
+        
+        const newPositions = new Float32Array(newVertexCount * 3);
+        const newColors = hasColors ? new Float32Array(newVertexCount * 3) : null;
+        
+        // 抽稀采样
+        for (let i = 0, j = 0; i < vertexCount; i += step, j++) {
+          newPositions[j * 3] = positions.getX(i);
+          newPositions[j * 3 + 1] = positions.getY(i);
+          newPositions[j * 3 + 2] = positions.getZ(i);
+          
+          if (hasColors && newColors) {
+            newColors[j * 3] = geometry.attributes.color.getX(i);
+            newColors[j * 3 + 1] = geometry.attributes.color.getY(i);
+            newColors[j * 3 + 2] = geometry.attributes.color.getZ(i);
+          }
+        }
+        
+        processedGeometry = new THREE.BufferGeometry();
+        processedGeometry.setAttribute('position', new THREE.BufferAttribute(newPositions, 3));
+        if (newColors) {
+          processedGeometry.setAttribute('color', new THREE.BufferAttribute(newColors, 3));
+        }
+        
+        console.log(`[Canvas2D] 抽稀完成，新顶点数: ${newVertexCount}`);
+      }
+      
+      const finalVertexCount = processedGeometry.attributes.position.count;
+
       // 根据文件类型创建不同的材质
       let material: THREE.Material;
       let mesh: THREE.Mesh | THREE.Points;
 
       if (fileType === FileType.POINT_CLOUD) {
         // 点云材质
-        const vertexCount = geometry.attributes.position.count;
-        const colors = new Float32Array(vertexCount * 3);
+        if (!processedGeometry.attributes.color) {
+          const colors = new Float32Array(finalVertexCount * 3);
+          const box = new THREE.Box3().setFromBufferAttribute(processedGeometry.attributes.position as THREE.BufferAttribute);
+          const minY = box.min.y;
+          const maxY = box.max.y;
+          const heightRange = maxY - minY || 1;
 
-        // 获取几何体的边界框，用于计算相对高度
-        const box = new THREE.Box3().setFromBufferAttribute(geometry.attributes.position as THREE.BufferAttribute);
-        const minY = box.min.y;
-        const maxY = box.max.y;
-        const heightRange = maxY - minY;
-
-        // 为每个顶点设置颜色
-        for (let i = 0; i < vertexCount; i++) {
-          const y = geometry.attributes.position.getY(i);
-          const normalizedHeight = (y - minY) / heightRange;
-          colors[i * 3 + 0] = 0.4 - normalizedHeight * 0.2;
-          colors[i * 3 + 1] = 0.6 - normalizedHeight * 0.2;
-          colors[i * 3 + 2] = 0.9 - normalizedHeight * 0.1;
+          for (let i = 0; i < finalVertexCount; i++) {
+            const y = processedGeometry.attributes.position.getY(i);
+            const normalizedHeight = (y - minY) / heightRange;
+            colors[i * 3 + 0] = 0.4 - normalizedHeight * 0.2;
+            colors[i * 3 + 1] = 0.6 - normalizedHeight * 0.2;
+            colors[i * 3 + 2] = 0.9 - normalizedHeight * 0.1;
+          }
+          processedGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
         }
-
-        geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        
+        // 根据顶点数调整点大小
+        const pointSize = finalVertexCount > 100000 ? 0.02 : 0.05;
         material = new THREE.PointsMaterial({
-          size: 0.05,
+          size: pointSize,
           vertexColors: true,
           transparent: true,
-          opacity: 1.0
-          // 注意：three3.html中没有设置depthWrite和alphaTest，保持默认值即可
+          opacity: 1.0,
+          sizeAttenuation: true
         });
-        mesh = new THREE.Points(geometry, material);
-        // 保存材质引用
+        mesh = new THREE.Points(processedGeometry, material);
         if (materialRef) materialRef.current = material;
-        console.log('[Canvas2D] 点云材质创建完成，已保存到materialRef');
+        console.log('[Canvas2D] 点云材质创建完成，顶点数:', finalVertexCount);
       } else {
-        // 3D模型材质（完全参考three3.html的实现）
-        geometry.computeVertexNormals();
-        material = new THREE.MeshStandardMaterial({
-          vertexColors: geometry.attributes.color ? true : false,
-          side: THREE.DoubleSide,
-          transparent: true,
-          opacity: 1.0, // 默认不透明，由透明度控件控制
-          roughness: 0.7,
-          metalness: 0.2,
-          flatShading: false,
-          color: 0xffffff
-          // 注意：three3.html中没有设置depthWrite和alphaTest，保持默认值即可
-        });
-        mesh = new THREE.Mesh(geometry, material);
-        // 保存材质引用
+        // 检查是Mesh还是Points（根据是否有索引）
+        const hasIndices = geometry.index !== null && geometry.index.count > 0;
+        
+        if (hasIndices && vertexCount <= maxVertices) {
+          // 真正的3D网格模型
+          processedGeometry.computeVertexNormals();
+          material = new THREE.MeshStandardMaterial({
+            vertexColors: processedGeometry.attributes.color ? true : false,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 1.0,
+            roughness: 0.7,
+            metalness: 0.2,
+            flatShading: false,
+            color: 0xffffff
+          });
+          mesh = new THREE.Mesh(processedGeometry, material);
+          console.log('[Canvas2D] 3D网格模型创建完成');
+        } else {
+          // 没有索引的点云（OSGB转换的PLY）
+          if (!processedGeometry.attributes.color) {
+            const colors = new Float32Array(finalVertexCount * 3);
+            const box = new THREE.Box3().setFromBufferAttribute(processedGeometry.attributes.position as THREE.BufferAttribute);
+            const minY = box.min.y;
+            const maxY = box.max.y;
+            const heightRange = maxY - minY || 1;
+
+            for (let i = 0; i < finalVertexCount; i++) {
+              const y = processedGeometry.attributes.position.getY(i);
+              const normalizedHeight = (y - minY) / heightRange;
+              colors[i * 3 + 0] = 0.4 - normalizedHeight * 0.2;
+              colors[i * 3 + 1] = 0.6 - normalizedHeight * 0.2;
+              colors[i * 3 + 2] = 0.9 - normalizedHeight * 0.1;
+            }
+            processedGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+          }
+          
+          const pointSize = finalVertexCount > 100000 ? 0.02 : 0.05;
+          material = new THREE.PointsMaterial({
+            size: pointSize,
+            vertexColors: true,
+            transparent: true,
+            opacity: 1.0,
+            sizeAttenuation: true
+          });
+          mesh = new THREE.Points(processedGeometry, material);
+          console.log('[Canvas2D] 点云模型创建完成（无索引），顶点数:', finalVertexCount);
+        }
+        
         if (materialRef) materialRef.current = material;
-        console.log('[Canvas2D] 3D模型材质创建完成，已保存到materialRef');
       }
 
       sceneRef.current?.add(mesh);

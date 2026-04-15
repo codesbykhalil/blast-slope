@@ -605,39 +605,142 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     console.log('正在加载3D模型，路径:', modelFilePath);
 
     loader.load(modelFilePath, geometry => {
-      geometry.computeVertexNormals();
+      // 检查几何体是否有索引（面片数据）
+      const hasIndices = geometry.index !== null && geometry.index.count > 0;
+      // 检查顶点数量，如果超过一定阈值可能是点云
+      const vertexCount = geometry.attributes.position.count;
       
-      // 为3D模型创建材质（完全参考three3.html的实现）
-      const material = new THREE.MeshStandardMaterial({
-        vertexColors: geometry.attributes.color ? true : false,
-        side: THREE.DoubleSide,
-        transparent: true, // three3.html中直接设置
-        opacity: 1.0, // 默认不透明，由透明度控件控制
-        roughness: 0.7,
-        metalness: 0.2,
-        flatShading: false,
-        color: 0xffffff
-        // 注意：three3.html中没有设置depthWrite和alphaTest，保持默认值即可
+      console.log('[Canvas3D] PLY文件分析:', {
+        hasIndices,
+        indexCount: hasIndices ? geometry.index!.count : 0,
+        vertexCount,
+        hasNormals: geometry.attributes.normal !== undefined,
+        hasColors: geometry.attributes.color !== undefined
       });
       
-      // 保存材质引用 - 确保在mesh创建之前保存
-      materialRef.current = material;
-      console.log('[Canvas3D] 3D模型材质创建完成，已保存到materialRef，opacity:', material.opacity, 'transparent:', material.transparent);
-
-      const mesh = new THREE.Mesh(geometry, material);
-      // 确保材质引用正确（mesh.material可能是数组，需要处理）
-      if (mesh.material instanceof Array) {
-        materialRef.current = mesh.material[0];
-      } else {
-        materialRef.current = mesh.material as THREE.MeshStandardMaterial;
-      }
-      // 不进行旋转，保持原始方向
-      // mesh.rotation.x = Math.PI / 2; 
-      sceneRef.current?.add(mesh);
-      plyMeshRef.current = mesh;
+      // 如果没有索引数据，作为点云处理
+      const shouldLoadAsPoints = !hasIndices || vertexCount > 1000000;
       
-      // 自动调整相机位置 - 参考three2.html的逻辑
-      const boundingBox = new THREE.Box3().setFromObject(mesh);
+      if (shouldLoadAsPoints) {
+        console.log('[Canvas3D] 检测到点云数据，使用Points模式加载');
+        
+        // 对于超大型点云进行抽稀（降采样）
+        let processedGeometry = geometry;
+        const maxVertices = 500000; // 最大渲染顶点数
+        
+        if (vertexCount > maxVertices) {
+          console.log(`[Canvas3D] 点云顶点数(${vertexCount})超过阈值(${maxVertices})，进行抽稀处理`);
+          const step = Math.ceil(vertexCount / maxVertices);
+          console.log(`[Canvas3D] 抽稀步长: ${step}`);
+          
+          const positions = geometry.attributes.position;
+          const colors = geometry.attributes.color;
+          const hasColor = colors !== undefined;
+          
+          const newVertexCount = Math.floor(vertexCount / step);
+          const newPositions = new Float32Array(newVertexCount * 3);
+          const newColors = hasColor ? new Float32Array(newVertexCount * 3) : null;
+          
+          // 抽稀采样
+          for (let i = 0, j = 0; i < vertexCount; i += step, j++) {
+            newPositions[j * 3] = positions.getX(i);
+            newPositions[j * 3 + 1] = positions.getY(i);
+            newPositions[j * 3 + 2] = positions.getZ(i);
+            
+            if (hasColor && newColors) {
+              newColors[j * 3] = colors.getX(i);
+              newColors[j * 3 + 1] = colors.getY(i);
+              newColors[j * 3 + 2] = colors.getZ(i);
+            }
+          }
+          
+          // 创建新的几何体
+          processedGeometry = new THREE.BufferGeometry();
+          processedGeometry.setAttribute('position', new THREE.BufferAttribute(newPositions, 3));
+          if (newColors) {
+            processedGeometry.setAttribute('color', new THREE.BufferAttribute(newColors, 3));
+          }
+          
+          console.log(`[Canvas3D] 抽稀完成，新顶点数: ${newVertexCount}`);
+        }
+        
+        const finalVertexCount = processedGeometry.attributes.position.count;
+        
+        // 初始化颜色属性（如果没有）
+        if (!processedGeometry.attributes.color) {
+          const colors = new Float32Array(finalVertexCount * 3);
+          const box = new THREE.Box3().setFromBufferAttribute(processedGeometry.attributes.position as THREE.BufferAttribute);
+          const minY = box.min.y;
+          const maxY = box.max.y;
+          const heightRange = maxY - minY || 1;
+
+          for (let i = 0; i < finalVertexCount; i++) {
+            const y = processedGeometry.attributes.position.getY(i);
+            const normalizedHeight = (y - minY) / heightRange;
+            colors[i * 3 + 0] = 0.4 - normalizedHeight * 0.2;
+            colors[i * 3 + 1] = 0.6 - normalizedHeight * 0.2;
+            colors[i * 3 + 2] = 0.9 - normalizedHeight * 0.1;
+          }
+          processedGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        }
+
+        // 创建点云材质 - 根据点云规模调整点大小
+        const pointSize = finalVertexCount > 100000 ? 0.02 : 0.05;
+        const material = new THREE.PointsMaterial({
+          size: pointSize,
+          vertexColors: true,
+          transparent: true,
+          opacity: 1.0,
+          sizeAttenuation: true // 根据距离调整点大小
+        });
+        
+        materialRef.current = material;
+        
+        const points = new THREE.Points(processedGeometry, material);
+        points.castShadow = false;
+        points.receiveShadow = false;
+        
+        // 保存原始几何体引用（用于精确选点）
+        (points as any).originalGeometry = geometry;
+        (points as any).decimationStep = vertexCount > maxVertices ? Math.ceil(vertexCount / maxVertices) : 1;
+        
+        sceneRef.current?.add(points);
+        plyMeshRef.current = points;
+        
+        console.log('[Canvas3D] 点云加载完成，渲染顶点数:', finalVertexCount, '原始顶点数:', vertexCount);
+      } else {
+        // 有索引数据，作为Mesh加载
+        console.log('[Canvas3D] 检测到网格数据，使用Mesh模式加载');
+        
+        geometry.computeVertexNormals();
+        
+        // 为3D模型创建材质
+        const material = new THREE.MeshStandardMaterial({
+          vertexColors: geometry.attributes.color ? true : false,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 1.0,
+          roughness: 0.7,
+          metalness: 0.2,
+          flatShading: false,
+          color: 0xffffff
+        });
+        
+        materialRef.current = material;
+        console.log('[Canvas3D] 3D模型材质创建完成，已保存到materialRef，opacity:', material.opacity, 'transparent:', material.transparent);
+
+        const mesh = new THREE.Mesh(geometry, material);
+        if (mesh.material instanceof Array) {
+          materialRef.current = mesh.material[0];
+        } else {
+          materialRef.current = mesh.material as THREE.MeshStandardMaterial;
+        }
+        sceneRef.current?.add(mesh);
+        plyMeshRef.current = mesh;
+      }
+      
+      // 自动调整相机位置
+      const boundingBox = new THREE.Box3().setFromObject(plyMeshRef.current!);
       const center = boundingBox.getCenter(new THREE.Vector3());
       const size = boundingBox.getSize(new THREE.Vector3());
 
@@ -645,7 +748,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       const fov = cameraRef.current!.fov * (Math.PI / 180);
       const cameraDistance = Math.abs(maxDim / Math.sin(fov / 2) / 2);
 
-      // 相机位置调整 - 更合理的视角
+      // 相机位置调整
       cameraRef.current!.position.set(
         center.x + cameraDistance, 
         center.y + cameraDistance * 0.5,
@@ -922,14 +1025,25 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
   const generatePLYContent = useCallback((selectedIndices: number[]): string => {
     if (!plyMeshRef.current) return '';
 
-    const geometry = plyMeshRef.current.geometry;
+    // 获取原始几何体（如果有抽稀的话）
+    const originalGeometry = (plyMeshRef.current as any).originalGeometry;
+    const geometry = originalGeometry || plyMeshRef.current.geometry;
+    
     const positions = geometry.getAttribute('position');
     const colors = geometry.getAttribute('color');
     const normals = geometry.getAttribute('normal');
     const worldMatrix = plyMeshRef.current.matrixWorld;
 
+    // 验证索引范围
+    const maxIndex = positions.count - 1;
+    const validIndices = selectedIndices.filter(idx => idx >= 0 && idx <= maxIndex);
+    
+    if (validIndices.length !== selectedIndices.length) {
+      console.warn(`[Canvas3D] 过滤无效索引: ${selectedIndices.length - validIndices.length} 个索引超出范围 [0, ${maxIndex}]`);
+    }
+
     let header = 'ply\nformat ascii 1.0\n';
-    header += `element vertex ${selectedIndices.length}\n`;
+    header += `element vertex ${validIndices.length}\n`;
     header += 'property float x\nproperty float y\nproperty float z\n';
     if (normals) header += 'property float nx\nproperty float ny\nproperty float nz\n';
     if (colors) header += 'property uchar red\nproperty uchar green\nproperty uchar blue\n';
@@ -938,13 +1052,22 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     let content = '';
     const worldPos = new THREE.Vector3();
 
-    selectedIndices.forEach((index, idx) => {
+    validIndices.forEach((index, idx) => {
+      // 安全检查索引
+      if (index < 0 || index >= positions.count) {
+        console.warn(`[Canvas3D] 跳过无效索引: ${index}`);
+        return;
+      }
+      
       worldPos.fromBufferAttribute(positions, index);
       worldPos.applyMatrix4(worldMatrix);
 
       if (idx < 4) {
+        const localX = positions.getX(index);
+        const localY = positions.getY(index);
+        const localZ = positions.getZ(index);
         console.log(
-          `[Canvas3D] PLY内容生成 - 顶点${idx + 1}: 索引=${index}, 局部坐标=(${positions.getX(index).toFixed(3)}, ${positions.getY(index).toFixed(3)}, ${positions.getZ(index).toFixed(3)}), 世界坐标=(${worldPos.x.toFixed(3)}, ${worldPos.y.toFixed(3)}, ${worldPos.z.toFixed(3)})`
+          `[Canvas3D] PLY内容生成 - 顶点${idx + 1}: 索引=${index}, 局部坐标=(${localX?.toFixed?.(3) ?? 'N/A'}, ${localY?.toFixed?.(3) ?? 'N/A'}, ${localZ?.toFixed?.(3) ?? 'N/A'}), 世界坐标=(${worldPos.x.toFixed(3)}, ${worldPos.y.toFixed(3)}, ${worldPos.z.toFixed(3)})`
         );
       }
 
@@ -969,7 +1092,9 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
 
     const ply = header + content
     console.log('[Canvas3D] 生成PLY内容', {
-      vertexCount: selectedIndices.length,
+      originalIndexCount: selectedIndices.length,
+      validIndexCount: validIndices.length,
+      vertexCount: validIndices.length,
       preview: ply.split('\n').slice(0, 10),
     })
     return ply;
@@ -981,7 +1106,9 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       return 0
     }
 
-    const geometry = plyMeshRef.current.geometry
+    // 使用原始几何体进行扩展（如果有的话）
+    const originalGeometry = (plyMeshRef.current as any).originalGeometry;
+    const geometry = originalGeometry || plyMeshRef.current.geometry;
     const positions = geometry.getAttribute('position') as THREE.BufferAttribute | null
     if (!positions) {
       return 0
@@ -1103,23 +1230,89 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
         }
       } else if (plyMeshRef.current instanceof THREE.Points) {
         console.log('[Canvas3D] 模型类型: Points');
-        // 先尝试使用内置的射线检测
+        
+        // 获取原始几何体（如果有抽稀的话）
+        const originalGeometry = (plyMeshRef.current as any).originalGeometry;
+        const decimationStep = (plyMeshRef.current as any).decimationStep || 1;
+        
+        // 使用原始几何体进行选点（更精确）
+        const searchGeometry = originalGeometry || plyMeshRef.current.geometry;
+        const positions = searchGeometry.attributes.position;
+        const originalVertexCount = positions.count;
+        
+        // 获取渲染用的顶点数
+        const renderPositions = plyMeshRef.current.geometry.getAttribute('position');
+        const renderVertexCount = renderPositions.count;
+        
+        console.log('[Canvas3D] 点云顶点数 - 原始:', originalVertexCount, '渲染:', renderVertexCount, '抽稀步长:', decimationStep);
+        
+        // 根据点云规模动态调整阈值
+        const baseThreshold = originalVertexCount > 500000 ? 5.0 : 2.0;
+        raycaster.params.Points.threshold = baseThreshold;
+        console.log('[Canvas3D] 射线检测阈值设置为:', baseThreshold);
+        
+        // 先尝试使用内置的射线检测（在渲染几何体上）
         const intersects = raycaster.intersectObject(plyMeshRef.current);
         console.log('[Canvas3D] 点云射线检测结果数量:', intersects.length);
         
         if (intersects.length > 0) {
-          intersectionPoint = intersects[0].point.clone();
-          selectedVertexIndex = intersects[0].index || -1;
-          console.log('[Canvas3D] 点云选点成功（内置方法）- 交点坐标:', {
-            x: intersectionPoint.x,
-            y: intersectionPoint.y,
-            z: intersectionPoint.z,
-            index: selectedVertexIndex
-          });
+          // 获取在渲染几何体上的索引
+          const renderIndex = intersects[0].index || -1;
+          
+          // 如果使用了抽稀，将渲染索引映射回原始索引
+          if (decimationStep > 1 && renderIndex >= 0) {
+            // 在原始索引附近搜索最近的实际顶点
+            const approximateOriginalIndex = renderIndex * decimationStep;
+            const searchRange = Math.floor(decimationStep / 2);
+            
+            const rayOrigin = raycaster.ray.origin.clone();
+            const rayDirection = raycaster.ray.direction.clone();
+            
+            let minDistance = Infinity;
+            let bestOriginalIndex = approximateOriginalIndex;
+            
+            // 在近似索引附近搜索
+            const startIdx = Math.max(0, approximateOriginalIndex - searchRange);
+            const endIdx = Math.min(originalVertexCount, approximateOriginalIndex + searchRange);
+            
+            for (let i = startIdx; i < endIdx; i++) {
+              const vertex = new THREE.Vector3();
+              vertex.fromBufferAttribute(positions, i);
+              vertex.applyMatrix4(plyMeshRef.current.matrixWorld);
+              
+              // 计算点到射线的距离
+              const vecToPoint = new THREE.Vector3().subVectors(vertex, rayOrigin);
+              const projected = vecToPoint.dot(rayDirection);
+              const closestPointOnRay = rayOrigin.clone().add(rayDirection.clone().multiplyScalar(projected));
+              const distance = vertex.distanceTo(closestPointOnRay);
+              
+              if (distance < minDistance) {
+                minDistance = distance;
+                bestOriginalIndex = i;
+              }
+            }
+            
+            selectedVertexIndex = bestOriginalIndex;
+            intersectionPoint = new THREE.Vector3();
+            intersectionPoint.fromBufferAttribute(positions, selectedVertexIndex);
+            intersectionPoint.applyMatrix4(plyMeshRef.current.matrixWorld);
+            
+            console.log('[Canvas3D] 点云选点成功（抽稀映射）- 渲染索引:', renderIndex, '原始索引:', selectedVertexIndex);
+          } else {
+            // 没有抽稀，直接使用索引
+            intersectionPoint = intersects[0].point.clone();
+            selectedVertexIndex = renderIndex;
+            console.log('[Canvas3D] 点云选点成功（内置方法）- 交点坐标:', {
+              x: intersectionPoint.x,
+              y: intersectionPoint.y,
+              z: intersectionPoint.z,
+              index: selectedVertexIndex
+            });
+          }
         } else {
-          // 如果内置方法失败，使用手动查找最近顶点的方法
+          // 如果内置方法失败，使用手动查找最近顶点的方法（在原始几何体上）
           console.log('[Canvas3D] 内置方法失败，尝试手动查找最近顶点');
-          const positions = plyMeshRef.current.geometry.getAttribute('position');
+          
           let minDistance = Infinity;
           let closestPoint = new THREE.Vector3();
           let closestIndex = -1;
@@ -1129,18 +1322,34 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
           const inverseMatrix = new THREE.Matrix4().copy(plyMeshRef.current.matrixWorld).invert();
           localRay.applyMatrix4(inverseMatrix);
           
-          const searchThreshold = 2.0; // 增加阈值，使选点更容易
+          // 根据点云规模动态调整搜索阈值和步长
+          const searchThreshold = originalVertexCount > 1000000 ? 15.0 : 10.0;
+          const step = originalVertexCount > 2000000 ? 50 : (originalVertexCount > 1000000 ? 20 : 1);
           
-          for (let i = 0; i < positions.count; i++) {
+          console.log('[Canvas3D] 手动搜索阈值:', searchThreshold, '步长:', step);
+          
+          // 使用空间分区优化 - 只检查射线附近的点
+          const rayOriginLocal = localRay.origin.clone();
+          const rayDirectionLocal = localRay.direction.clone();
+          
+          for (let i = 0; i < originalVertexCount; i += step) {
             const vertex = new THREE.Vector3();
             vertex.fromBufferAttribute(positions, i);
             
-            // 在局部坐标系中计算距离
-            const distanceToRay = localRay.distanceToPoint(vertex);
+            // 快速包围盒检查 - 只检查射线附近的点
+            const vecToPoint = new THREE.Vector3().subVectors(vertex, rayOriginLocal);
+            const projected = vecToPoint.dot(rayDirectionLocal);
+            
+            // 如果点在射线后方很远，跳过
+            if (projected < -searchThreshold) continue;
+            
+            // 计算点到射线的垂直距离
+            const closestPointOnRay = rayOriginLocal.clone().add(rayDirectionLocal.clone().multiplyScalar(projected));
+            const distanceToRay = vertex.distanceTo(closestPointOnRay);
+            
             if (distanceToRay < minDistance && distanceToRay < searchThreshold) {
               minDistance = distanceToRay;
               closestIndex = i;
-              // 将局部坐标转换为世界坐标
               closestPoint.fromBufferAttribute(positions, i);
               closestPoint.applyMatrix4(plyMeshRef.current.matrixWorld);
             }
@@ -1195,21 +1404,55 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
         }
         
         // 在模型上标记选中的顶点（改变颜色）
+        // 注意：如果使用抽稀，selectedVertexIndex是原始索引，需要映射到渲染索引
         if (plyMeshRef.current) {
+          const decimationStep = (plyMeshRef.current as any).decimationStep || 1;
+          const renderIndex = decimationStep > 1 ? Math.floor(selectedVertexIndex / decimationStep) : selectedVertexIndex;
+          
           const colors = plyMeshRef.current.geometry.getAttribute('color');
-          if (colors) {
+          const maxRenderIndex = plyMeshRef.current.geometry.attributes.position.count - 1;
+          
+          if (colors && renderIndex >= 0 && renderIndex <= maxRenderIndex) {
             if (!plyMeshRef.current.geometry.userData.originalColors) {
-                plyMeshRef.current.geometry.userData.originalColors = colors.clone();
-              }
-              // 标记为红色
-              colors.setXYZ(selectedVertexIndex, 1.0, 0.0, 0.0);
-              colors.needsUpdate = true;
+              plyMeshRef.current.geometry.userData.originalColors = colors.clone();
             }
+            // 标记为红色
+            colors.setXYZ(renderIndex, 1.0, 0.0, 0.0);
+            colors.needsUpdate = true;
+            console.log('[Canvas3D] 已标记顶点颜色 - 原始索引:', selectedVertexIndex, '渲染索引:', renderIndex);
+          } else {
+            console.warn('[Canvas3D] 无法标记顶点颜色 - 渲染索引越界:', renderIndex, '最大索引:', maxRenderIndex);
           }
+        }
           
           // 创建标记点（坡顶点用蓝色，坡底点用红色）
           const markerColor = pointType === 'top' ? 0x0000ff : 0xff0000;
-          const markerGeometry = new THREE.SphereGeometry(0.15, 16, 16);
+          // 根据模型大小调整标记点大小（改为原来的1/10）
+          const boundingBox = new THREE.Box3().setFromObject(plyMeshRef.current);
+          const modelSize = boundingBox.getSize(new THREE.Vector3());
+          const maxDimension = Math.max(modelSize.x, modelSize.y, modelSize.z);
+          
+          // 标记点半径为最大尺寸的0.1%（原来的1/10）
+          let markerRadius = maxDimension * 0.0008;
+          
+          // 根据点云规模微调
+          if (maxDimension > 1000) {
+            markerRadius = maxDimension * 0.0003; // 超大型点云
+          } else if (maxDimension > 100) {
+            markerRadius = maxDimension * 0.0005; // 大型点云
+          } else if (maxDimension < 10) {
+            markerRadius = maxDimension * 0.002; // 小型点云
+          }
+          
+          // 确保标记点不会太小（至少0.01）
+          markerRadius = Math.max(0.01, markerRadius);
+          
+          console.log('[Canvas3D] 标记点大小计算:', {
+            maxDimension: maxDimension.toFixed(2),
+            markerRadius: markerRadius.toFixed(4)
+          });
+          
+          const markerGeometry = new THREE.SphereGeometry(markerRadius, 16, 16);
           const markerMaterial = new THREE.MeshBasicMaterial({ color: markerColor });
           const marker = new THREE.Mesh(markerGeometry, markerMaterial);
           marker.position.copy(intersectionPoint);
