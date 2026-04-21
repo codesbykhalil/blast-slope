@@ -131,7 +131,7 @@ export default function AutoHole() {
   const [holeMethod, setHoleMethod] = useState<'row' | 'adaptive' | null>(null)
   const [rowCount, setRowCount] = useState(0)
   const [toleranceThreshold, setToleranceThreshold] = useState(0.1)
-  const [adjustmentThreshold, setAdjustmentThreshold] = useState(0.1)
+  const [adjustmentThreshold, setAdjustmentThreshold] = useState(0)
   const [adaptiveType, setAdaptiveType] = useState<'rectangular' | 'plum' | null>(null)
   
   // 本地输入状态 - 用于显示用户输入的原始值
@@ -508,6 +508,10 @@ export default function AutoHole() {
       const maxRows =
         holeMethod === "row" && rowCount > 0 ? Math.min(500, Math.floor(rowCount)) : 200
 
+      const holePattern = adaptiveType === "plum" ? "TRIANGULAR" : "RECTANGULAR"
+      const permanentBoundarySpacing =
+        holeMethod === "adaptive" ? Math.max(0, adjustmentThreshold) : undefined
+
       const layoutResult = await postSlopeLayout({
         blastBoundaryLoopSlopeTopPoints,
         blastBoundaryLoopUpperBoundaryPoints,
@@ -521,7 +525,9 @@ export default function AutoHole() {
         minResistanceLine,
         toleranceRatio: Math.max(0, toleranceThreshold),
         maxRows,
-        holePattern: "RECTANGULAR",
+        holePattern,
+        holeMethod,
+        permanentBoundarySpacing,
       })
 
       if (!layoutResult.ok) {
@@ -554,7 +560,8 @@ export default function AutoHole() {
         )
       )
 
-      let resultMsg = `布孔成功（${data.algorithm === "permanent" ? "永久边" : "可变边"}算法）！共 ${holesFlat.length} 个炮孔`
+      const methodLabel = data.algorithm === "permanent" ? "自适应布孔（永久边）" : "按排布孔（可变边）"
+      let resultMsg = `布孔成功（${methodLabel}）！共 ${holesFlat.length} 个炮孔`
       setResult(resultMsg)
 
       setHoleTableData(normalized)
@@ -659,45 +666,79 @@ export default function AutoHole() {
               <div style={sectionTitleBarStyle} />
               <span style={sectionTitleStyle}>布孔方式</span>
             </Block>
-            <Block $style={{ display: "flex", gap: "8px" }}>
-              <div
-                className={css(holeMethod === 'row' ? primaryButtonStyle : {
-                  ...primaryButtonStyle,
-                  backgroundColor: "#f5f5f5",
-                  borderColor: "#d9d9d9",
-                  cursor: "pointer"
-                })}
+            <Block
+              $style={{
+                position: "relative",
+                display: "flex",
+                backgroundColor: "#ffffff",
+                borderRadius: "18px",
+                boxShadow: "0 2px 8px rgba(0, 0, 0, 0.12)",
+                padding: "2px",
+                overflow: "hidden"
+              }}
+            >
+              <Block
+                $style={{
+                  position: "absolute",
+                  top: "2px",
+                  left: holeMethod === "adaptive" ? "calc(50% + 1px)" : "2px",
+                  width: "calc(50% - 3px)",
+                  height: "calc(100% - 4px)",
+                  backgroundColor: "#2855fc",
+                  borderRadius: "18px",
+                  transition: "left 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
+                  zIndex: 0,
+                  pointerEvents: "none"
+                }}
+              />
+              <Block
+                $style={{
+                  flex: 1,
+                  padding: "8px 0",
+                  textAlign: "center",
+                  cursor: "pointer",
+                  transition: "color 0.2s ease, font-weight 0.2s ease",
+                  borderRadius: "18px",
+                  color: holeMethod !== "adaptive" ? "#ffffff" : "#000000",
+                  fontSize: "12px",
+                  fontWeight: holeMethod !== "adaptive" ? 600 : 500,
+                  position: "relative",
+                  zIndex: 1,
+                  ":hover": {
+                    backgroundColor: holeMethod !== "adaptive" ? "transparent" : "rgba(40, 85, 252, 0.08)"
+                  }
+                }}
                 onClick={() => {
                   setHoleMethod('row')
                   setAdaptiveType(null)
                 }}
               >
-                <div style={holeMethod === 'row' ? primaryButtonTextStyle : {
-                  ...primaryButtonTextStyle,
-                  color: "#666"
-                }}>
-                  按排布孔
-                </div>
-              </div>
-              <div
-                className={css(holeMethod === 'adaptive' ? primaryButtonStyle : {
-                  ...primaryButtonStyle,
-                  backgroundColor: "#f5f5f5",
-                  borderColor: "#d9d9d9",
-                  cursor: "pointer"
-                })}
+                按排布孔
+              </Block>
+              <Block
+                $style={{
+                  flex: 1,
+                  padding: "8px 0",
+                  textAlign: "center",
+                  cursor: "pointer",
+                  transition: "color 0.2s ease, font-weight 0.2s ease",
+                  borderRadius: "18px",
+                  color: holeMethod === "adaptive" ? "#ffffff" : "#000000",
+                  fontSize: "12px",
+                  fontWeight: holeMethod === "adaptive" ? 600 : 500,
+                  position: "relative",
+                  zIndex: 1,
+                  ":hover": {
+                    backgroundColor: holeMethod === "adaptive" ? "transparent" : "rgba(40, 85, 252, 0.08)"
+                  }
+                }}
                 onClick={() => {
                   setHoleMethod('adaptive')
-                  setAdaptiveType(null)
+                  setAdaptiveType('rectangular')
                 }}
               >
-                <div style={holeMethod === 'adaptive' ? primaryButtonTextStyle : {
-                  ...primaryButtonTextStyle,
-                  color: "#666"
-                }}>
-                  自适应布孔
-                </div>
-              </div>
+                自适应布孔
+              </Block>
             </Block>
           </Block>
 
@@ -810,43 +851,78 @@ export default function AutoHole() {
                 <div style={sectionTitleBarStyle} />
                 <span style={sectionTitleStyle}>布孔规则</span>
               </Block>
-              <Block $style={{ display: "flex", gap: "8px", marginBottom: "12px" }}>
-                <div
-                  className={css(adaptiveType === 'rectangular' ? primaryButtonStyle : {
-                    ...primaryButtonStyle,
-                    backgroundColor: "#f5f5f5",
-                    borderColor: "#d9d9d9",
-                    cursor: "pointer"
-                  })}
+              <Block
+                $style={{
+                  position: "relative",
+                  display: "flex",
+                  backgroundColor: "#ffffff",
+                  borderRadius: "18px",
+                  boxShadow: "0 2px 8px rgba(0, 0, 0, 0.12)",
+                  padding: "2px",
+                  overflow: "hidden",
+                  marginBottom: "12px"
+                }}
+              >
+                <Block
+                  $style={{
+                    position: "absolute",
+                    top: "2px",
+                    left: adaptiveType === "plum" ? "calc(50% + 1px)" : "2px",
+                    width: "calc(50% - 3px)",
+                    height: "calc(100% - 4px)",
+                    backgroundColor: "#2855fc",
+                    borderRadius: "18px",
+                    transition: "left 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
+                    zIndex: 0,
+                    pointerEvents: "none"
+                  }}
+                />
+                <Block
+                  $style={{
+                    flex: 1,
+                    padding: "8px 0",
+                    textAlign: "center",
+                    cursor: "pointer",
+                    transition: "color 0.2s ease, font-weight 0.2s ease",
+                    borderRadius: "18px",
+                    color: adaptiveType !== "plum" ? "#ffffff" : "#000000",
+                    fontSize: "12px",
+                    fontWeight: adaptiveType !== "plum" ? 600 : 500,
+                    position: "relative",
+                    zIndex: 1,
+                    ":hover": {
+                      backgroundColor: adaptiveType !== "plum" ? "transparent" : "rgba(40, 85, 252, 0.08)"
+                    }
+                  }}
                   onClick={() => setAdaptiveType('rectangular')}
                 >
-                  <div style={adaptiveType === 'rectangular' ? primaryButtonTextStyle : {
-                    ...primaryButtonTextStyle,
-                    color: "#666"
-                  }}>
-                    矩形布孔
-                  </div>
-                </div>
-                <div
-                  className={css(adaptiveType === 'plum' ? primaryButtonStyle : {
-                    ...primaryButtonStyle,
-                    backgroundColor: "#f5f5f5",
-                    borderColor: "#d9d9d9",
-                    cursor: "pointer"
-                  })}
+                  矩形布孔
+                </Block>
+                <Block
+                  $style={{
+                    flex: 1,
+                    padding: "8px 0",
+                    textAlign: "center",
+                    cursor: "pointer",
+                    transition: "color 0.2s ease, font-weight 0.2s ease",
+                    borderRadius: "18px",
+                    color: adaptiveType === "plum" ? "#ffffff" : "#000000",
+                    fontSize: "12px",
+                    fontWeight: adaptiveType === "plum" ? 600 : 500,
+                    position: "relative",
+                    zIndex: 1,
+                    ":hover": {
+                      backgroundColor: adaptiveType === "plum" ? "transparent" : "rgba(40, 85, 252, 0.08)"
+                    }
+                  }}
                   onClick={() => setAdaptiveType('plum')}
                 >
-                  <div style={adaptiveType === 'plum' ? primaryButtonTextStyle : {
-                    ...primaryButtonTextStyle,
-                    color: "#666"
-                  }}>
-                    梅花形布孔
-                  </div>
-                </div>
+                  梅花形布孔
+                </Block>
               </Block>
               <Block>
                 <Block $style={{ fontSize: "12px", fontWeight: 600, marginBottom: "4px", color: "#333333" }}>
-                  微调阈值
+                  永久边自适应孔距
                 </Block>
                 <input
                   type="text"
@@ -877,7 +953,7 @@ export default function AutoHole() {
                       e.currentTarget.blur()
                     }
                   }}
-                  placeholder="默认为0.1"
+                  placeholder="0 表示使用后端默认（孔距一半）"
                   style={{
                     width: "100%",
                     padding: "8px",

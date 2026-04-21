@@ -53,12 +53,18 @@ export interface BuildSlopeLayoutRequestContext {
   toleranceRatio: number
   /** 按排布孔时限制最大排数；否则用较大默认 */
   maxRows: number
-  /** 含永久边时用矩形或梅花 */
+  /** 自适应布孔（永久边）时用矩形或梅花 */
   holePattern: "RECTANGULAR" | "TRIANGULAR"
+  /** 前端布孔方式：按排(variable) / 自适应(permanent) */
+  holeMethod: "row" | "adaptive"
+  /** 永久边自适应孔距（<=0 或 undefined 将按后端默认行为处理） */
+  permanentBoundarySpacing?: number
 }
 
 /**
- * 组装请求体并选择端点：存在任意 PERMANENT 微段 → permanent，否则 variable。
+ * 组装请求体并选择端点：
+ * - 按排布孔 -> /api/variable/layout
+ * - 自适应布孔 -> /api/permanent/layout
  */
 export function buildSlopeLayoutRequestPayload(ctx: BuildSlopeLayoutRequestContext): {
   url: string
@@ -92,6 +98,11 @@ export function buildSlopeLayoutRequestPayload(ctx: BuildSlopeLayoutRequestConte
   const microTypes = expandLogicalSegmentTypesToMicro(logicalTypes, groups, totalMicro)
   const boundaryTypes = microTypes.map((t) => toApiBoundaryType(t))
 
+  const normalizedPBS =
+    typeof ctx.permanentBoundarySpacing === "number" && ctx.permanentBoundarySpacing > 0
+      ? ctx.permanentBoundarySpacing
+      : null
+
   const base = {
     polygon_vertices: polygonVertices,
     boundary_types: boundaryTypes,
@@ -99,14 +110,13 @@ export function buildSlopeLayoutRequestPayload(ctx: BuildSlopeLayoutRequestConte
     row_spacing: ctx.rowSpacing,
     hole_spacing: ctx.holeSpacing,
     target_zone_index: 0,
-    permanent_boundary_spacing: null,
+    permanent_boundary_spacing: normalizedPBS,
     tolerance_ratio: ctx.toleranceRatio,
   }
 
-  const usePermanent = microTypes.some((t) => t === "PERMANENT")
-  if (usePermanent) {
+  if (ctx.holeMethod === "adaptive") {
     return {
-      url: getSlopeLayoutApiUrl("/hole-layout/permanent"),
+      url: getSlopeLayoutApiUrl("/api/permanent/layout"),
       body: {
         ...base,
         hole_pattern: ctx.holePattern,
@@ -115,7 +125,7 @@ export function buildSlopeLayoutRequestPayload(ctx: BuildSlopeLayoutRequestConte
   }
 
   return {
-    url: getSlopeLayoutApiUrl("/hole-layout/variable"),
+    url: getSlopeLayoutApiUrl("/api/variable/layout"),
     body: {
       ...base,
       max_rows: ctx.maxRows,

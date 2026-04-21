@@ -27,10 +27,10 @@ export const API_CONFIG = {
     : 'http://212.64.29.33:5002',  // 生产环境
 
   /**
-   * 边坡布孔算法服务（FastAPI）。本地默认直连 8020；生产请在构建时配置 VITE_SLOPE_LAYOUT_API_URL。
+   * 边坡布孔算法服务（FastAPI）。默认使用线上域名，支持通过 `.env` 覆盖。
    */
   SLOPE_LAYOUT_BASE_URL:
-    slopeLayoutFromEnv ?? (isDevelopment ? "http://127.0.0.1:8020" : ""),
+    slopeLayoutFromEnv ?? "http://bg.aiblast.cn:9100",
   
   // 其他API地址（如果有）
   OTHER_API_BASE_URL: 'http://212.64.29.33:8088',
@@ -79,7 +79,7 @@ export function getImageApiUrl(endpoint: string): string {
 }
 
 /**
- * 边坡布孔 FastAPI 完整 URL（路径需含前导 `/`，如 `/hole-layout/variable`）
+ * 边坡布孔 FastAPI 完整 URL（路径需含前导 `/`，如 `/api/variable/layout`）
  */
 export function getSlopeLayoutApiUrl(endpoint: string): string {
   const base = API_CONFIG.SLOPE_LAYOUT_BASE_URL
@@ -89,7 +89,7 @@ export function getSlopeLayoutApiUrl(endpoint: string): string {
     )
   }
   const cleanEndpoint = endpoint.startsWith("/") ? endpoint : `/${endpoint}`
-  return `${base || "http://127.0.0.1:8020"}${cleanEndpoint}`
+  return `${base || "http://bg.aiblast.cn:9100"}${cleanEndpoint}`
 }
 
 // 导出当前环境信息
