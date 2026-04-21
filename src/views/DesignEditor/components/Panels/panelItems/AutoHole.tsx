@@ -6,7 +6,12 @@ import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
 import Scrollable from "~/components/Scrollable"
 import { useBlastAreaStore } from "~/store/blastAreaStore"
 import { useSelectionStore } from "~/store/selectionStore"
-import { getFlaskApiUrl } from "~/utils/apiConfig"
+import {
+  buildBlastBoundaryLoopPolygon,
+  computeBlastBoundaryConfigSignature,
+  getSortedTopUpperForBoundary,
+} from "~/utils/slopeLayoutBoundary"
+import { postSlopeLayout } from "~/utils/slopeLayoutClient"
 import eventBus from "~/utils/eventBus"
 import {
   primaryButtonStyle,
@@ -134,6 +139,14 @@ export default function AutoHole() {
 
   // 从 store 获取数据和重置方法
   const upperBoundaryData = useBlastAreaStore((state) => state.upperBoundaryData)
+  const coordTableData = useBlastAreaStore((state) => state.coordTableData)
+  const blastBoundaryLoopSlopeTopPoints = useBlastAreaStore((state) => state.blastBoundaryLoopSlopeTopPoints)
+  const blastBoundaryLoopUpperBoundaryPoints = useBlastAreaStore(
+    (state) => state.blastBoundaryLoopUpperBoundaryPoints
+  )
+  const boundaryConfigSignature = useBlastAreaStore((state) => state.boundaryConfigSignature)
+  const boundarySegmentTypes = useBlastAreaStore((state) => state.boundarySegmentTypes)
+  const paramValues = useBlastAreaStore((state) => state.paramValues)
   const resetBlastAreaState = useBlastAreaStore((state) => state.resetState)
   const selectionPoints = useSelectionStore((state) => state.points)
 
@@ -141,7 +154,17 @@ export default function AutoHole() {
   // upper_slope: 坡顶点（手动选的点，type='top'）
   // upper_boundary: 上边界线（后端识别返回的）
   const slopeTopPoints = selectionPoints.filter((p) => p.type === "top")
-  const hasValidData = upperBoundaryData.length >= 2 && slopeTopPoints.length >= 2
+  const loopPreview = buildBlastBoundaryLoopPolygon({
+    blastBoundaryLoopSlopeTopPoints,
+    blastBoundaryLoopUpperBoundaryPoints,
+    coordTableData,
+    upperBoundaryData,
+  })
+  const hasValidData =
+    upperBoundaryData.length >= 2 &&
+    slopeTopPoints.length >= 3 &&
+    loopPreview !== null &&
+    (loopPreview.polygonVertices?.length ?? 0) >= 3
 
   // 监听一键清除事件，重置布孔结果状态和store数据
   useEffect(() => {
@@ -465,103 +488,96 @@ export default function AutoHole() {
     setResult(null)
 
     try {
-      // 准备数据：按后端期望的格式
-      const requestData = {
-        upper_boundary: upperBoundaryData.map((pt) => ({
-          x: pt.x,
-          y: pt.y,
-          z: pt.z || 0
-        })),
-        upper_slope: slopeTopPoints.map((pt) => ({
-          x: pt.x,
-          y: pt.y,
-          z: pt.z || 0
-        })),
-        hole_spacing: 1.0,
-        // 布孔方式参数
-        method: holeMethod,
-        ...(holeMethod === 'row' && {
-          row_count: rowCount,
-          tolerance_threshold: toleranceThreshold
-        }),
-        ...(holeMethod === 'adaptive' && {
-          adjustment_threshold: adjustmentThreshold,
-          adaptive_type: adaptiveType
-        })
-      }
+      const sorted = getSortedTopUpperForBoundary({
+        blastBoundaryLoopSlopeTopPoints,
+        blastBoundaryLoopUpperBoundaryPoints,
+        coordTableData,
+        upperBoundaryData,
+      })
+      const currentBoundarySignature =
+        sorted !== null
+          ? computeBlastBoundaryConfigSignature(
+              sorted.sortedTop.map((p) => ({ x: p.x, y: p.y })),
+              sorted.sortedUpper.map((p) => ({ x: p.x, y: p.y }))
+            )
+          : "0"
 
-      console.log("[AutoHole] 发送布孔请求，数据:", requestData)
+      const holeSpacing = Math.max(1e-6, parseFloat(paramValues.holeSpacing) || 5)
+      const rowSpacing = Math.max(1e-6, parseFloat(paramValues.rowSpacing) || 4)
+      const minResistanceLine = Math.max(1e-6, parseFloat(paramValues.minResistanceLine) || 3)
+      const maxRows =
+        holeMethod === "row" && rowCount > 0 ? Math.min(500, Math.floor(rowCount)) : 200
 
-      // 调用正确的后端接口
-      const apiUrl = getFlaskApiUrl("/receive_upper_points")
-      console.log("[AutoHole] 请求URL:", apiUrl)
-      
-      const response = await fetch(apiUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify(requestData)
+      const layoutResult = await postSlopeLayout({
+        blastBoundaryLoopSlopeTopPoints,
+        blastBoundaryLoopUpperBoundaryPoints,
+        coordTableData,
+        upperBoundaryData,
+        boundaryConfigSignature,
+        boundarySegmentTypes,
+        currentBoundarySignature,
+        holeSpacing,
+        rowSpacing,
+        minResistanceLine,
+        toleranceRatio: Math.max(0, toleranceThreshold),
+        maxRows,
+        holePattern: "RECTANGULAR",
       })
 
-      console.log("[AutoHole] 响应状态:", response.status, response.statusText)
-
-      if (!response.ok) {
-        const errorText = await response.text()
-        throw new Error(`HTTP error! status: ${response.status}, body: ${errorText}`)
+      if (!layoutResult.ok) {
+        setResult(`布孔失败: ${layoutResult.message}`)
+        return
       }
 
-      const data = await response.json()
-      console.log("[AutoHole] 后端返回数据:", data)
+      const data = layoutResult.data
+      const holesFlat = data.holes || []
+      console.log("[AutoHole] 边坡布孔 API 返回:", data.algorithm, "孔数:", holesFlat.length)
 
-      if (data.success) {
-        // 优先使用3D炮孔坐标，如果没有则使用2D坐标
-        const holes3d = data.result?.holes_3d || []
-        const holes2d = data.result?.holes || []
-        const holes = holes3d.length > 0 ? holes3d : holes2d
-        const is3D = holes3d.length > 0
+      const zsTop = slopeTopPoints.map((p) => p.z ?? 0)
+      const zsUpper = upperBoundaryData.map((p) => p.z ?? 0)
+      const zAll = [...zsTop, ...zsUpper]
+      const zCollar =
+        zAll.length > 0 ? zAll.reduce((a, b) => a + b, 0) / zAll.length : 0
+      const depth = Math.max(0.1, parseFloat(paramValues.superDepth) || 1)
 
-        console.log("[AutoHole] 解析到炮孔数量:", holes.length, is3D ? "(3D坐标)" : "(2D坐标)")
-
-        // 显示详细结果信息
-        const rejectResult = data.result?.reject || {}
-        let resultMsg = `布孔成功！共生成 ${holes.length} 个炮孔`
-        if (rejectResult.holes_csv_path) {
-          resultMsg += `\n炮孔数据已导出`
-        }
-        setResult(resultMsg)
-
-        // 规范化炮孔数据，用于在面板中表格展示 & Canvas 渲染
-        const normalized = holes.map((hole: any, idx: number) =>
-          normalizeHoleData(hole, idx + 1)
+      const normalized = holesFlat.map((h, idx) =>
+        normalizeHoleData(
+          {
+            x1: h.x,
+            y1: h.y,
+            z1: zCollar,
+            x2: h.x,
+            y2: h.y,
+            z2: zCollar - depth,
+          },
+          h.seq ?? idx + 1
         )
-        setHoleTableData(normalized)
-        setCurrentPage(1)
-        setSelectedHoleIndex(null)
-        setHasUnsavedChanges(false)
-        
-        // 持久化布孔数据到 localStorage
-        try {
-          const persistedData = normalized.map((h) => ({
-            index: h.index,
-            collar: h.collar,
-            bottom: h.bottom,
-            height: h.height
-          }))
-          localStorage.setItem("slope-auto-holes", JSON.stringify(persistedData))
-          console.log("[AutoHole] 布孔数据已持久化到 localStorage")
-        } catch (err) {
-          console.warn("[AutoHole] 持久化布孔数据失败:", err)
-        }
-        
-        // 通知 Canvas3D 显示炮孔（使用规范化后的 collar / bottom 数据）
-        if (normalized.length > 0) {
-          console.log("[AutoHole] 发送 displayHoles 事件，数据格式:", is3D ? "3D" : "2D")
-          updateCanvasHoles(normalized, null)
-        }
-      } else {
-        console.error("[AutoHole] 后端返回失败:", data.error)
-        setResult(`布孔失败: ${data.error || "未知错误"}`)
+      )
+
+      let resultMsg = `布孔成功（${data.algorithm === "permanent" ? "永久边" : "可变边"}算法）！共 ${holesFlat.length} 个炮孔`
+      setResult(resultMsg)
+
+      setHoleTableData(normalized)
+      setCurrentPage(1)
+      setSelectedHoleIndex(null)
+      setHasUnsavedChanges(false)
+
+      try {
+        const persistedData = normalized.map((h) => ({
+          index: h.index,
+          collar: h.collar,
+          bottom: h.bottom,
+          height: h.height,
+        }))
+        localStorage.setItem("slope-auto-holes", JSON.stringify(persistedData))
+        console.log("[AutoHole] 布孔数据已持久化到 localStorage")
+      } catch (err) {
+        console.warn("[AutoHole] 持久化布孔数据失败:", err)
+      }
+
+      if (normalized.length > 0) {
+        console.log("[AutoHole] 发送 displayHoles 事件（由 2D 布孔结果 + 超深推算 Z）")
+        updateCanvasHoles(normalized, null)
       }
     } catch (error) {
       console.error("[AutoHole] 布孔请求出错:", error)
@@ -570,7 +586,21 @@ export default function AutoHole() {
       console.log("[AutoHole] 请求完成，重置 isProcessing")
       setIsProcessing(false)
     }
-  }, [hasValidData, slopeTopPoints, upperBoundaryData, holeMethod, rowCount, toleranceThreshold, adjustmentThreshold, adaptiveType])
+  }, [
+    hasValidData,
+    slopeTopPoints,
+    upperBoundaryData,
+    holeMethod,
+    rowCount,
+    toleranceThreshold,
+    adjustmentThreshold,
+    blastBoundaryLoopSlopeTopPoints,
+    blastBoundaryLoopUpperBoundaryPoints,
+    coordTableData,
+    boundaryConfigSignature,
+    boundarySegmentTypes,
+    paramValues,
+  ])
 
   return (
     <Block $style={{ flex: 1, display: "flex", flexDirection: "column" }}>

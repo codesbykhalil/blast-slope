@@ -7,6 +7,13 @@
 // 生产模式：使用远程服务器
 const isDevelopment = import.meta.env.DEV || import.meta.env.MODE === 'development';
 
+// 边坡布孔 FastAPI（slope_layout_deploy，默认 8020）。可在 `.env` 中设置 VITE_SLOPE_LAYOUT_API_URL 覆盖。
+const slopeLayoutFromEnv =
+  typeof import.meta.env.VITE_SLOPE_LAYOUT_API_URL === "string" &&
+  import.meta.env.VITE_SLOPE_LAYOUT_API_URL.trim() !== ""
+    ? import.meta.env.VITE_SLOPE_LAYOUT_API_URL.trim().replace(/\/$/, "")
+    : null
+
 // API基础地址配置
 export const API_CONFIG = {
   // Flask后端API地址 (app3.py - 端口5000)
@@ -18,6 +25,12 @@ export const API_CONFIG = {
   DETONATION_NETWORK_BASE_URL: isDevelopment
     ? 'http://localhost:5002'  // 本地开发
     : 'http://212.64.29.33:5002',  // 生产环境
+
+  /**
+   * 边坡布孔算法服务（FastAPI）。本地默认直连 8020；生产请在构建时配置 VITE_SLOPE_LAYOUT_API_URL。
+   */
+  SLOPE_LAYOUT_BASE_URL:
+    slopeLayoutFromEnv ?? (isDevelopment ? "http://127.0.0.1:8020" : ""),
   
   // 其他API地址（如果有）
   OTHER_API_BASE_URL: 'http://212.64.29.33:8088',
@@ -63,6 +76,20 @@ export function getOtherApiUrl(endpoint: string): string {
 export function getImageApiUrl(endpoint: string): string {
   const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
   return `${API_CONFIG.IMAGE_API_BASE_URL}${cleanEndpoint}`;
+}
+
+/**
+ * 边坡布孔 FastAPI 完整 URL（路径需含前导 `/`，如 `/hole-layout/variable`）
+ */
+export function getSlopeLayoutApiUrl(endpoint: string): string {
+  const base = API_CONFIG.SLOPE_LAYOUT_BASE_URL
+  if (!base) {
+    console.warn(
+      "[apiConfig] SLOPE_LAYOUT_BASE_URL 未配置，请在 .env 设置 VITE_SLOPE_LAYOUT_API_URL"
+    )
+  }
+  const cleanEndpoint = endpoint.startsWith("/") ? endpoint : `/${endpoint}`
+  return `${base || "http://127.0.0.1:8020"}${cleanEndpoint}`
 }
 
 // 导出当前环境信息
