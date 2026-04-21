@@ -30,7 +30,7 @@ export const API_CONFIG = {
    * 边坡布孔算法服务（FastAPI）。默认使用线上域名，支持通过 `.env` 覆盖。
    */
   SLOPE_LAYOUT_BASE_URL:
-    slopeLayoutFromEnv ?? "http://bg.aiblast.cn:9100",
+    slopeLayoutFromEnv ?? "http://bg.aiblast.cn",
   
   // 其他API地址（如果有）
   OTHER_API_BASE_URL: 'http://212.64.29.33:8088',
@@ -89,7 +89,7 @@ export function getSlopeLayoutApiUrl(endpoint: string): string {
     )
   }
   const cleanEndpoint = endpoint.startsWith("/") ? endpoint : `/${endpoint}`
-  return `${base || "http://bg.aiblast.cn:9100"}${cleanEndpoint}`
+  return `${base || "http://bg.aiblast.cn"}${cleanEndpoint}`
 }
 
 // 导出当前环境信息

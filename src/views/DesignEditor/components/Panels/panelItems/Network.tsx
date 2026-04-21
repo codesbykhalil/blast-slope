@@ -123,7 +123,6 @@ export default function Network() {
     // 检查是否有模型文件名（表示已加载模型）
     const hasModel = sessionStorage.getItem('currentModelFileName')
     if (!hasModel) {
-      console.log("[Network] 页面加载时未检测到模型，清除起爆网络数据")
       setResult(null)
       setNetworkData(null)
       setDetonationSequences([])
@@ -144,7 +143,6 @@ export default function Network() {
     const handleClearAll = () => {
       // 一键清除只清除爆区规划数据，不清除起爆网络数据
       // 起爆网络数据保持不变，因为它依赖于布孔数据
-      console.log("[Network] 一键清除触发 - 起爆网络数据保持不变")
     }
     const unsubscribe = eventBus.on('clearAllSceneArtifacts', handleClearAll)
     return () => unsubscribe()
@@ -153,7 +151,6 @@ export default function Network() {
   // 监听模型更新事件，清除起爆网络数据
   useEffect(() => {
     const handleModelUpdate = () => {
-      console.log("[Network] 模型更新，清除起爆网络数据")
       setResult(null)
       setIsProcessing(false)
       setNetworkData(null)
@@ -202,14 +199,7 @@ export default function Network() {
         sessionStorage.removeItem('holes_data')
         return
       }
-      
-      console.log("[Network] ===== 起爆网络数据读取 =====")
-      console.log("[Network] 数据时间戳:", new Date(holesTimestamp).toLocaleString())
-      console.log("[Network] all_holes排数:", allHoles.length)
-
       const totalPoints = allHoles.reduce((sum: number, row: any[]) => sum + row.length, 0)
-      console.log("[Network] all_holes总点数:", totalPoints)
-
       if (totalPoints === 0) {
         setResult("错误：炮孔数据为空，请重新进行一键布孔")
         return
@@ -221,10 +211,6 @@ export default function Network() {
         num_holes: rowHoles.length,
         holes: rowHoles
       }))
-
-      console.log("[Network] 发送到后端:", holes_by_row.length, "排,", totalPoints, "个点")
-      console.log("[Network] ===========================")
-
       const apiUrl = getDetonationNetworkApiUrl("/design_detonation_network")
       const response = await fetch(apiUrl, {
         method: "POST",
@@ -241,8 +227,6 @@ export default function Network() {
       }
 
       const data = await response.json()
-      console.log("[Network] 后端返回数据:", data)
-      
       if (data.success) {
         setNetworkData(data)
       const normalizedSequences: DetonationSequence[] = (data.detonation_sequence || []).map((seq: DetonationSequence) => ({
@@ -425,9 +409,6 @@ export default function Network() {
         }
       }
     })
-
-    console.log("[Network] 开始绘制起爆顺序图")
-
     // 收集所有炮孔坐标
     const allHoles: Array<{ x: number; y: number; sequence: number; holeIndex: number }> = []
     detonationSequences.forEach(seq => {
@@ -602,9 +583,6 @@ export default function Network() {
       sprite.position.set(hole.x, hole.y, 0.2)
       scene.add(sprite)
     })
-
-    console.log("[Network] 起爆顺序图绘制完成，共", allHoles.length, "个炮孔")
-
   }, [showOrderChart, detonationSequences])
 
   return (

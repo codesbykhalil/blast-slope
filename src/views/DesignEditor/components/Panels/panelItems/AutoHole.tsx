@@ -202,7 +202,6 @@ export default function AutoHole() {
             height: h.height ?? 0
           }))
           setHoleTableData(normalized)
-          console.log("[AutoHole] 从 localStorage 恢复布孔数据:", normalized.length, "个炮孔")
         }
       }
 
@@ -212,7 +211,6 @@ export default function AutoHole() {
         const params = JSON.parse(savedParams)
         if (params.holeMethod) {
           setHoleMethod(params.holeMethod)
-          console.log("[AutoHole] 从 localStorage 恢复布孔模式:", params.holeMethod)
         }
         if (params.rowCount !== undefined) {
           setRowCount(params.rowCount)
@@ -225,9 +223,7 @@ export default function AutoHole() {
         }
         if (params.adaptiveType) {
           setAdaptiveType(params.adaptiveType)
-          console.log("[AutoHole] 从 localStorage 恢复自适应布孔形式:", params.adaptiveType)
         }
-        console.log("[AutoHole] 从 localStorage 恢复布孔参数:", params)
       }
     } catch (err) {
       console.warn("[AutoHole] 从 localStorage 恢复布孔数据失败:", err)
@@ -246,16 +242,6 @@ export default function AutoHole() {
       const payload = holes.map((h) => {
         // 返回孔口坐标 + 完整孔数据用于后续处理
         return [h.collar.x, h.collar.y, h.collar.z]
-      })
-
-      console.log("[AutoHole] 更新Canvas显示，炮孔数:", holes.length, "高亮序号:", highlightIndex)
-      console.log("[AutoHole] 发送的坐标数据:", payload.slice(0, 3))  // 仅打印前3个
-      
-      eventBus.emit("displayHoles", {
-        holes: payload,
-        color: [0, 1, 0], // 绿色
-        is3D: true,
-        highlightIndex: highlightIndex ?? undefined // 使用 1-based 序号
       })
     },
     []
@@ -303,10 +289,6 @@ export default function AutoHole() {
         setHasUnsavedChanges(true)
         
         // 同步更新 Canvas - 立即调用以确保Canvas显示最新数据
-        console.log("[AutoHole] 修改炮孔坐标，序号:", next[rowIndex].index, "新坐标:", {
-          collar: next[rowIndex].collar,
-          bottom: next[rowIndex].bottom
-        })
         updateCanvasHoles(next, selectedHoleIndex)
         
         return next
@@ -318,7 +300,6 @@ export default function AutoHole() {
   // 点击行，高亮对应炮孔
   const handleRowClick = useCallback(
     (index: number) => {
-      console.log("[AutoHole] 点击表格行，序号:", index)
       setSelectedHoleIndex(index)
       updateCanvasHoles(holeTableData, index)
     },
@@ -346,7 +327,6 @@ export default function AutoHole() {
           adaptiveType
         }
         localStorage.setItem("slope-auto-params", JSON.stringify(params))
-        console.log("[AutoHole] 已保存布孔参数到 localStorage:", params)
       }
     } catch (err) {
       console.warn("[AutoHole] 保存布孔参数到 localStorage 失败:", err)
@@ -461,7 +441,6 @@ export default function AutoHole() {
       }))
       localStorage.setItem("slope-auto-holes", JSON.stringify(payload))
       setHasUnsavedChanges(false)
-      console.log("[AutoHole] 已将手动修改后的炮孔信息保存到 localStorage")
     } catch (err) {
       console.warn("[AutoHole] 保存炮孔信息到 localStorage 失败:", err)
     }
@@ -537,8 +516,6 @@ export default function AutoHole() {
 
       const data = layoutResult.data
       const holesFlat = data.holes || []
-      console.log("[AutoHole] 边坡布孔 API 返回:", data.algorithm, "孔数:", holesFlat.length)
-
       const zsTop = slopeTopPoints.map((p) => p.z ?? 0)
       const zsUpper = upperBoundaryData.map((p) => p.z ?? 0)
       const zAll = [...zsTop, ...zsUpper]
@@ -577,20 +554,17 @@ export default function AutoHole() {
           height: h.height,
         }))
         localStorage.setItem("slope-auto-holes", JSON.stringify(persistedData))
-        console.log("[AutoHole] 布孔数据已持久化到 localStorage")
       } catch (err) {
         console.warn("[AutoHole] 持久化布孔数据失败:", err)
       }
 
       if (normalized.length > 0) {
-        console.log("[AutoHole] 发送 displayHoles 事件（由 2D 布孔结果 + 超深推算 Z）")
         updateCanvasHoles(normalized, null)
       }
     } catch (error) {
       console.error("[AutoHole] 布孔请求出错:", error)
       setResult(`布孔出错: ${error instanceof Error ? error.message : "未知错误"}`)
     } finally {
-      console.log("[AutoHole] 请求完成，重置 isProcessing")
       setIsProcessing(false)
     }
   }, [
