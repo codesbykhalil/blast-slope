@@ -7,12 +7,20 @@
 // 生产模式：使用远程服务器
 const isDevelopment = import.meta.env.DEV || import.meta.env.MODE === 'development';
 
-// 边坡布孔 FastAPI（slope_layout_deploy，默认 8020）。可在 `.env` 中设置 VITE_SLOPE_LAYOUT_API_URL 覆盖。
+// 边坡布孔 FastAPI。未配置时优先用当前页面 origin（与 nginx 同域反代 /api/*，避免 https 页面请求 http 被拦截）
 const slopeLayoutFromEnv =
   typeof import.meta.env.VITE_SLOPE_LAYOUT_API_URL === "string" &&
   import.meta.env.VITE_SLOPE_LAYOUT_API_URL.trim() !== ""
     ? import.meta.env.VITE_SLOPE_LAYOUT_API_URL.trim().replace(/\/$/, "")
     : null
+
+function slopeLayoutBaseRuntime(): string {
+  if (slopeLayoutFromEnv) return slopeLayoutFromEnv
+  if (typeof window !== "undefined" && window.location?.origin) {
+    return window.location.origin
+  }
+  return "http://bg.aiblast.cn"
+}
 
 // API基础地址配置
 export const API_CONFIG = {
@@ -27,10 +35,9 @@ export const API_CONFIG = {
     : 'http://212.64.29.33:5002',  // 生产环境
 
   /**
-   * 边坡布孔算法服务（FastAPI）。默认使用线上域名，支持通过 `.env` 覆盖。
+   * 边坡布孔算法服务（FastAPI）。实际请求 URL 请用 `getSlopeLayoutApiUrl`（含运行时 origin 回退）。
    */
-  SLOPE_LAYOUT_BASE_URL:
-    slopeLayoutFromEnv ?? "http://bg.aiblast.cn",
+  SLOPE_LAYOUT_BASE_URL: slopeLayoutFromEnv ?? "http://bg.aiblast.cn",
   
   // 其他API地址（如果有）
   OTHER_API_BASE_URL: 'http://212.64.29.33:8088',
@@ -82,14 +89,9 @@ export function getImageApiUrl(endpoint: string): string {
  * 边坡布孔 FastAPI 完整 URL（路径需含前导 `/`，如 `/api/variable/layout`）
  */
 export function getSlopeLayoutApiUrl(endpoint: string): string {
-  const base = API_CONFIG.SLOPE_LAYOUT_BASE_URL
-  if (!base) {
-    console.warn(
-      "[apiConfig] SLOPE_LAYOUT_BASE_URL 未配置，请在 .env 设置 VITE_SLOPE_LAYOUT_API_URL"
-    )
-  }
+  const base = slopeLayoutBaseRuntime()
   const cleanEndpoint = endpoint.startsWith("/") ? endpoint : `/${endpoint}`
-  return `${base || "http://bg.aiblast.cn"}${cleanEndpoint}`
+  return `${base}${cleanEndpoint}`
 }
 
 // 导出当前环境信息

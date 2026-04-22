@@ -5,7 +5,6 @@ import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft"
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
 import Scrollable from "~/components/Scrollable"
 import { useBlastAreaStore } from "~/store/blastAreaStore"
-import { useSelectionStore } from "~/store/selectionStore"
 import {
   buildBlastBoundaryLoopPolygon,
   computeBlastBoundaryConfigSignature,
@@ -38,6 +37,9 @@ import {
   tableCellStyle,
   tableInputStyle
 } from "~/styles/tableStyles"
+
+const DATA_INSUFFICIENT_MSG =
+  "数据不足：无法构成有效爆区闭环。闭环由「坡顶折线 + 上边界折线」拼接（与爆区面板一致）；多边形至少需 3 个顶点，例如坡顶 2 点 + 上边 1 点，或坡顶 1 点 + 上边 2 点。"
 
 interface NormalizedPoint {
   x: number
@@ -148,23 +150,26 @@ export default function AutoHole() {
   const boundarySegmentTypes = useBlastAreaStore((state) => state.boundarySegmentTypes)
   const paramValues = useBlastAreaStore((state) => state.paramValues)
   const resetBlastAreaState = useBlastAreaStore((state) => state.resetState)
-  const selectionPoints = useSelectionStore((state) => state.points)
 
-  // 检查是否有足够的数据进行布孔
-  // upper_slope: 坡顶点（手动选的点，type='top'）
-  // upper_boundary: 上边界线（后端识别返回的）
-  const slopeTopPoints = selectionPoints.filter((p) => p.type === "top")
+  // 与 buildBlastBoundaryLoopPolygon / BlastArea 同源：优先持久化闭环点，否则表格坡顶 + 上边界
+  const nTopBoundary =
+    blastBoundaryLoopSlopeTopPoints?.length > 0
+      ? blastBoundaryLoopSlopeTopPoints.length
+      : Math.max(0, coordTableData.length - 2)
+  const nUpperBoundary =
+    blastBoundaryLoopUpperBoundaryPoints?.length > 0
+      ? blastBoundaryLoopUpperBoundaryPoints.length
+      : upperBoundaryData.length
+
   const loopPreview = buildBlastBoundaryLoopPolygon({
     blastBoundaryLoopSlopeTopPoints,
     blastBoundaryLoopUpperBoundaryPoints,
     coordTableData,
     upperBoundaryData,
   })
+  /** 几何上只需闭环顶点数 ≥3（见 slopeLayoutBoundary 拼环逻辑），不要求「上坡面标记 ≥3」 */
   const hasValidData =
-    upperBoundaryData.length >= 2 &&
-    slopeTopPoints.length >= 3 &&
-    loopPreview !== null &&
-    (loopPreview.polygonVertices?.length ?? 0) >= 3
+    loopPreview !== null && (loopPreview.polygonVertices?.length ?? 0) >= 3
 
   // 监听一键清除事件，重置布孔结果状态和store数据
   useEffect(() => {
@@ -238,10 +243,12 @@ export default function AutoHole() {
         return
       }
 
-      // 提取孔口坐标作为炮孔位置，同时保留完整的孔口和孔底数据用于高亮显示
-      const payload = holes.map((h) => {
-        // 返回孔口坐标 + 完整孔数据用于后续处理
-        return [h.collar.x, h.collar.y, h.collar.z]
+      const payload = holes.map((h) => [h.collar.x, h.collar.y, h.collar.z])
+      eventBus.emit("displayHoles", {
+        holes: payload,
+        color: [0, 1, 0],
+        is3D: true,
+        highlightIndex: highlightIndex ?? null,
       })
     },
     []
@@ -449,7 +456,7 @@ export default function AutoHole() {
   // 一键布孔处理函数
   const handleAutoHole = useCallback(async () => {
     if (!hasValidData) {
-      setResult("数据不足：需要至少2个坡顶线点和2个上坡面标记点")
+      setResult(DATA_INSUFFICIENT_MSG)
       return
     }
     
@@ -516,11 +523,18 @@ export default function AutoHole() {
 
       const data = layoutResult.data
       const holesFlat = data.holes || []
-      const zsTop = slopeTopPoints.map((p) => p.z ?? 0)
-      const zsUpper = upperBoundaryData.map((p) => p.z ?? 0)
-      const zAll = [...zsTop, ...zsUpper]
+      const sortedLoop = getSortedTopUpperForBoundary({
+        blastBoundaryLoopSlopeTopPoints,
+        blastBoundaryLoopUpperBoundaryPoints,
+        coordTableData,
+        upperBoundaryData,
+      })
+      const zsLoop =
+        sortedLoop !== null
+          ? [...sortedLoop.sortedTop, ...sortedLoop.sortedUpper].map((p) => p.z ?? 0)
+          : []
       const zCollar =
-        zAll.length > 0 ? zAll.reduce((a, b) => a + b, 0) / zAll.length : 0
+        zsLoop.length > 0 ? zsLoop.reduce((a, b) => a + b, 0) / zsLoop.length : 0
       const depth = Math.max(0.1, parseFloat(paramValues.superDepth) || 1)
 
       const normalized = holesFlat.map((h, idx) =>
@@ -569,7 +583,6 @@ export default function AutoHole() {
     }
   }, [
     hasValidData,
-    slopeTopPoints,
     upperBoundaryData,
     holeMethod,
     rowCount,
@@ -581,6 +594,8 @@ export default function AutoHole() {
     boundaryConfigSignature,
     boundarySegmentTypes,
     paramValues,
+    adaptiveType,
+    updateCanvasHoles,
   ])
 
   return (
@@ -612,17 +627,32 @@ export default function AutoHole() {
         <Block padding="0 1.5rem">
           {/* 数据状态提示 - 简化显示 */}
           <Block marginBottom="1rem">
-            <Block $style={{ 
-              ...slopeTopPoints.length >= 2 ? successTextStyle : errorTextStyle,
-              marginBottom: "4px" 
-            }}>
-              上坡面标记点: {slopeTopPoints.length} 个 {slopeTopPoints.length >= 2 ? "✓" : "(需≥2个)"}
+            <Block
+              $style={{
+                ...(nTopBoundary >= 1 ? successTextStyle : errorTextStyle),
+                marginBottom: "4px",
+              }}
+            >
+              坡顶折线顶点: {nTopBoundary} 个 {nTopBoundary >= 1 ? "✓" : "(需≥1，来自框选表或已保存闭环)"}
             </Block>
-            <Block $style={{ 
-              ...upperBoundaryData.length >= 2 ? successTextStyle : errorTextStyle,
-              marginBottom: "8px"
-            }}>
-              坡顶线点: {upperBoundaryData.length} 个 {upperBoundaryData.length >= 2 ? "✓" : "(需≥2个)"}
+            <Block
+              $style={{
+                ...(nUpperBoundary >= 1 ? successTextStyle : errorTextStyle),
+                marginBottom: "4px",
+              }}
+            >
+              上边界折线顶点: {nUpperBoundary} 个 {nUpperBoundary >= 1 ? "✓" : "(需≥1)"}
+            </Block>
+            <Block
+              $style={{
+                ...(hasValidData ? successTextStyle : errorTextStyle),
+                marginBottom: "8px",
+              }}
+            >
+              爆区闭环多边形:{" "}
+              {loopPreview
+                ? `${loopPreview.polygonVertices.length} 顶点${hasValidData ? " ✓" : "（需≥3）"}`
+                : "无法生成"}
             </Block>
           </Block>
 

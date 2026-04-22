@@ -8,8 +8,7 @@ import { useUserStore } from '~/store/userStore'
 import { userApi } from '~/api/user'
 import { toaster } from 'baseui/toast'
 import { toast } from 'react-toastify'
-import tunnel1Icon from "~/assets/icons/slope-logo.png"
-import slopeLogo from "~/assets/icons/slope-logo.png"
+import { SITE_LOGO_URL } from "~/constants/siteLogo"
 import cookie from 'js-cookie'
 import { useRockStore } from "~/store/imageStore"
 import { useRockStructureStore } from '~/store/rockStructureStore'
@@ -187,7 +186,7 @@ function MainEditor() {
   const handleWorkspaceClick = () => {
     setEditorType("GRAPHIC")
     setEditorConfig({
-      icon: tunnel1Icon,
+      icon: SITE_LOGO_URL,
       title: "边坡爆破设计",
     })
     navigate("/index")
@@ -305,7 +304,7 @@ function MainEditor() {
       {/* 顶部导航栏 */}
       <Header>
         <Logo>
-          <LogoIcon src={slopeLogo} alt="Logo" />
+          <LogoIcon src={SITE_LOGO_URL} alt="Logo" />
           <LogoText>边坡爆破智能设计平台</LogoText>
         </Logo>
         <HeaderCenter>

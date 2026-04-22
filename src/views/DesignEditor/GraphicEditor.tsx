@@ -11,7 +11,7 @@ import ChatAssistant from "~/components/ChatAssistant"
 import { DesignEditorContext } from "~/contexts/DesignEditor"
 import useAppContext from "~/hooks/useAppContext"
 import { PanelType } from "~/constants/app-options"
-import slopeLogo from "~/assets/icons/slope-logo.png"
+import { SITE_LOGO_URL } from "~/constants/siteLogo"
 
 /**
  * GraphicEditor组件
@@ -90,7 +90,7 @@ function GraphicEditor() {
     function setDefaultConfig() {
       setEditorType("GRAPHIC")
       setEditorConfig({
-        icon: slopeLogo, // 使用导入的边坡logo图标
+        icon: SITE_LOGO_URL,
         title: "边坡爆破设计",
       })
     }
