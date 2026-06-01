@@ -8,9 +8,12 @@ const isDev = import.meta.env.DEV
 // Token 过期时间（天）
 const TOKEN_EXPIRES_DAYS = 7
 
-// 用户认证专用请求实例（始终使用生产环境，因为账号是申请制）
+// 用户认证专用请求实例
+// 开发环境：直连认证服务器；生产环境：走相对路径，由 nginx 反代 /user/
+const authBaseURL = isDev ? import.meta.env.VITE_AUTH_API_URL : ''
+
 const authRequest = axios.create({
-  baseURL: import.meta.env.VITE_AUTH_API_URL,
+  baseURL: authBaseURL,
   timeout: 30000,
   withCredentials: true,
   headers: {

@@ -29,4 +29,6 @@ dist
 .env.local
 
 # Backend static files
-# public/*  # 已取消忽略，public 目录纳入版本管理
+# public/*
+
+md
