@@ -11,6 +11,8 @@ import {
 } from "~/views/DesignEditor/components/Panels/panelItems/blastBoundaryGeometry"
 import { BlastSegmentTypePopover } from "~/views/DesignEditor/components/Panels/panelItems/BlastSegmentTypePopover"
 import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft"
+import UndoIcon from "~/components/Icons/toolbar/Undo"
+import RedoIcon from "~/components/Icons/toolbar/Redo"
 import Scrollable from "~/components/Scrollable"
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
 import eventBus from "~/utils/eventBus"
@@ -32,8 +34,6 @@ import {
   primaryDisabledStyle,
   auxiliaryDisabledStyle,
   disabledTextStyle,
-  deleteButtonStyle,
-  deleteButtonHoverHandlers,
   disabledButtonStyle,
   disabledButtonTextStyle,
   baseUIButtonOverrides,
@@ -41,18 +41,6 @@ import {
   baseUIDangerButtonOverrides
 } from "~/styles/buttonStyles"
 import {
-  tableContainerStyle,
-  tableStyle,
-  tableHeaderStyle,
-  tableCellStyle,
-  tableInputStyle,
-  deleteButtonStyle as tableDeleteButtonStyle,
-  deleteButtonHoverHandlers as tableDeleteButtonHoverHandlers,
-  typeCellStyle,
-  typeIndicatorStyle,
-  typeDotStyle,
-  typeDotTopStyle,
-  typeDotBottomStyle,
   typeDotHintStyle
 } from "~/styles/tableStyles"
 import {
@@ -73,6 +61,23 @@ type BlastBoundaryLogicalGroup = {
 }
 
 type BlastBoundarySegType = "FREE" | "VARIABLE" | "PERMANENT"
+type ManualBoundaryField = "x" | "y" | "z" | "boundaryLine" | "boundaryType"
+type ManualBoundaryRow = {
+  id: number
+  controlPoint: number
+  x: string
+  y: string
+  z: string
+  boundaryLine: string
+  boundaryType: string
+}
+
+const DEFAULT_MANUAL_BOUNDARY_ROWS: ManualBoundaryRow[] = [
+  { id: 1, controlPoint: 1, x: "", y: "", z: "", boundaryLine: "1-2", boundaryType: "" },
+  { id: 2, controlPoint: 2, x: "", y: "", z: "", boundaryLine: "2-3", boundaryType: "" },
+  { id: 3, controlPoint: 3, x: "", y: "", z: "", boundaryLine: "3-4", boundaryType: "" },
+  { id: 4, controlPoint: 4, x: "", y: "", z: "", boundaryLine: "4-1", boundaryType: "" },
+]
 
 function buildBlastBoundaryLogicalGroups(nTop: number, nUpper: number): BlastBoundaryLogicalGroup[] {
   const numTopEdges = Math.max(0, nTop - 1)
@@ -239,8 +244,229 @@ export default function BlastArea() {
       }
     }
   }
+
+  const blastAreaTableContainerStyle: React.CSSProperties = {
+    width: "100%",
+    backgroundColor: "#fff",
+    fontSize: "14px",
+    border: "1px solid #ddd",
+    borderRadius: 0,
+    overflow: "hidden",
+    boxShadow: "none",
+    position: "relative"
+  }
+
+  const blastAreaTableStyle: React.CSSProperties = {
+    width: "100%",
+    borderCollapse: "collapse",
+    backgroundColor: "#fff",
+    tableLayout: "fixed"
+  }
+
+  const blastAreaTableHeaderStyle: React.CSSProperties = {
+    padding: "9px 6px",
+    border: "1px solid #ddd",
+    backgroundColor: "#f8f8fb",
+    fontWeight: 700,
+    fontSize: "16px",
+    lineHeight: 1.2,
+    color: "#000",
+    textAlign: "center"
+  }
+
+  const blastAreaTableCellStyle: React.CSSProperties = {
+    height: "42px",
+    padding: "4px 6px",
+    border: "1px solid #ddd",
+    textAlign: "center",
+    backgroundColor: "#fff",
+    fontSize: "16px",
+    lineHeight: 1.2,
+    color: "#000",
+    fontWeight: 400
+  }
+
+  const blastAreaTableInputStyle: React.CSSProperties = {
+    width: "100%",
+    height: "100%",
+    textAlign: "center",
+    border: "none",
+    outline: "none",
+    padding: 0,
+    backgroundColor: "transparent",
+    color: "#000",
+    caretColor: "#000",
+    fontSize: "16px",
+    lineHeight: 1.2
+  }
+
+  const blastAreaPagerStyle: React.CSSProperties = {
+    display: "flex",
+    flexDirection: "column",
+    backgroundColor: "#fff",
+    border: "1px solid #ddd",
+    borderRadius: 0,
+    boxShadow: "none",
+    marginLeft: "4px",
+    width: "26px",
+    overflow: "hidden"
+  }
+
+  const manualBoundaryTableHeaderStyle: React.CSSProperties = {
+    ...blastAreaTableHeaderStyle,
+    padding: "8px 2px",
+    fontSize: "14px",
+    whiteSpace: "nowrap"
+  }
+
+  const manualBoundaryTableCellStyle: React.CSSProperties = {
+    ...blastAreaTableCellStyle,
+    height: "38px",
+    padding: "3px 2px",
+    fontSize: "14px"
+  }
+
+  const manualBoundaryTableInputStyle: React.CSSProperties = {
+    ...blastAreaTableInputStyle,
+    fontSize: "14px"
+  }
+
+  const manualBoundaryImportActionsStyle: React.CSSProperties = {
+    display: "flex",
+    alignItems: "center",
+    gap: "10px",
+    flexWrap: "nowrap",
+    marginBottom: "12px"
+  }
+
+  const manualBoundaryImportButtonStyle: React.CSSProperties = {
+    position: "relative",
+    height: "38px",
+    minWidth: "128px",
+    padding: "0 18px",
+    borderRadius: "19px",
+    border: "1px solid #c9c9c9",
+    backgroundColor: "#fff",
+    color: "#000",
+    fontSize: "18px",
+    fontWeight: 400,
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "10px",
+    cursor: "pointer",
+    overflow: "hidden"
+  }
+
+  const manualBoundaryImportDotStyle: React.CSSProperties = {
+    width: "16px",
+    height: "16px",
+    borderRadius: "50%",
+    backgroundColor: "#43c71f",
+    flexShrink: 0
+  }
+
+  const manualBoundaryImportDotRedStyle: React.CSSProperties = {
+    ...manualBoundaryImportDotStyle,
+    backgroundColor: "#e1261c"
+  }
+
+  const manualBoundaryControlsStyle: React.CSSProperties = {
+    display: "flex",
+    flexDirection: "column",
+    gap: "10px",
+    width: "100%",
+    boxSizing: "border-box",
+    marginTop: "12px",
+    overflow: "hidden"
+  }
+
+  const manualBoundaryControlRowStyle: React.CSSProperties = {
+    display: "flex",
+    alignItems: "center",
+    width: "100%",
+    minWidth: 0,
+    boxSizing: "border-box"
+  }
+
+  const manualBoundaryUndoRedoRowStyle: React.CSSProperties = {
+    ...manualBoundaryControlRowStyle,
+    justifyContent: "space-between",
+    gap: "8px"
+  }
+
+  const manualBoundaryControlButtonStyle: React.CSSProperties = {
+    flex: 1,
+    minWidth: 0,
+    height: "34px",
+    padding: "0 10px",
+    borderRadius: "17px",
+    border: "1px solid #c9c9c9",
+    backgroundColor: "#fff",
+    color: "#000",
+    fontSize: "15px",
+    fontWeight: 400,
+    lineHeight: 1,
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    cursor: "pointer",
+    boxSizing: "border-box",
+    whiteSpace: "nowrap"
+  }
+
+  const manualBoundaryIconButtonStyle: React.CSSProperties = {
+    width: "78px",
+    height: "44px",
+    borderRadius: "5px",
+    border: "none",
+    backgroundColor: "#eeeeee",
+    color: "#7a7a7a",
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    cursor: "pointer",
+    boxSizing: "border-box",
+    padding: 0,
+    flexShrink: 0
+  }
+
+  const manualBoundaryIconButtonDisabledStyle: React.CSSProperties = {
+    ...manualBoundaryIconButtonStyle,
+    color: "#bdbdbd",
+    cursor: "not-allowed",
+    opacity: 0.75
+  }
+
+  const manualBoundaryClearButtonStyle: React.CSSProperties = {
+    ...manualBoundaryControlButtonStyle,
+    flex: "0 1 78px",
+    height: "44px",
+    borderRadius: "5px"
+  }
+
+  const manualBoundaryWideButtonStyle: React.CSSProperties = {
+    ...manualBoundaryControlButtonStyle,
+    width: "100%",
+    flex: "0 0 100%"
+  }
+
+  const manualBoundaryPrimaryButtonStyle: React.CSSProperties = {
+    ...manualBoundaryWideButtonStyle,
+    height: "38px",
+    borderColor: "#1f66ff",
+    backgroundColor: "#1f66ff",
+    color: "#fff",
+    fontSize: "16px",
+    fontWeight: 500
+  }
   
   const [selectedModes, setSelectedModes] = useState<string[]>([])
+  const [manualBoundaryRows, setManualBoundaryRows] = useState<ManualBoundaryRow[]>(
+    DEFAULT_MANUAL_BOUNDARY_ROWS
+  )
+  const [manualBoundaryUndoStack, setManualBoundaryUndoStack] = useState<ManualBoundaryRow[][]>([])
+  const [manualBoundaryRedoStack, setManualBoundaryRedoStack] = useState<ManualBoundaryRow[][]>([])
 
   // 本地输入状态管理
   const [localInputs, setLocalInputs] = useState<{[key: string]: string}>({})
@@ -471,6 +697,72 @@ export default function BlastArea() {
   const coordInputHandler = createInputHandler('', updateCoordData)
   const slopeTopInputHandler = createInputHandler('slopeTop', updateSlopeTopData)
   const slopeBottomInputHandler = createInputHandler('slopeBottom', updateSlopeBottomData)
+
+  const pushManualBoundaryHistory = (currentRows: ManualBoundaryRow[]) => {
+    setManualBoundaryUndoStack((prev) => [...prev, currentRows])
+    setManualBoundaryRedoStack([])
+  }
+
+  const handleManualBoundaryChange = (id: number, field: ManualBoundaryField, value: string) => {
+    const target = manualBoundaryRows.find((row) => row.id === id)
+    if (!target || target[field] === value) return
+
+    pushManualBoundaryHistory(manualBoundaryRows)
+    setManualBoundaryRows((prev) =>
+      prev.map((row) => (row.id === id ? { ...row, [field]: value } : row))
+    )
+  }
+
+  const handleManualBoundaryFileImport = (
+    type: "cad" | "csv",
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+
+    // TODO: 接入后端手动边界导入 API。
+    console.log("[BlastArea] manual boundary import pending API:", { type, file })
+    event.target.value = ""
+  }
+
+  const handleManualBoundaryUndo = () => {
+    if (manualBoundaryUndoStack.length === 0) return
+
+    const previousRows = manualBoundaryUndoStack[manualBoundaryUndoStack.length - 1]
+    setManualBoundaryUndoStack((prev) => prev.slice(0, -1))
+    setManualBoundaryRedoStack((prev) => [...prev, manualBoundaryRows])
+    setManualBoundaryRows(previousRows)
+  }
+
+  const handleManualBoundaryRedo = () => {
+    if (manualBoundaryRedoStack.length === 0) return
+
+    const nextRows = manualBoundaryRedoStack[manualBoundaryRedoStack.length - 1]
+    setManualBoundaryRedoStack((prev) => prev.slice(0, -1))
+    setManualBoundaryUndoStack((prev) => [...prev, manualBoundaryRows])
+    setManualBoundaryRows(nextRows)
+  }
+
+  const handleManualBoundaryClear = () => {
+    pushManualBoundaryHistory(manualBoundaryRows)
+    setManualBoundaryRows((prev) =>
+      prev.map((row) => ({
+        ...row,
+        x: "",
+        y: "",
+        z: "",
+        boundaryType: "",
+      }))
+    )
+  }
+
+  const handleManualBoundaryAddPointOrLine = () => {
+    console.log("[BlastArea] manual boundary add point/line pending API")
+  }
+
+  const handleManualBoundaryDrawPlane = () => {
+    console.log("[BlastArea] manual boundary draw plane pending API")
+  }
 
   // 处理选择模式切换
   const handleSelectionModeChange = (modeId: string, group: string) => {
@@ -1416,6 +1708,117 @@ export default function BlastArea() {
       <Scrollable>
         <Block padding={"0 1.5rem 0"}>
           
+          {/* 手动定义爆破区域边界(段) */}
+          <Block $style={{ ...(containerSpacingStyle as any), position: "relative", paddingLeft: "24px" }} marginTop="0">
+            <div style={manualBoundaryImportActionsStyle}>
+              <label style={manualBoundaryImportButtonStyle}>
+                <span style={manualBoundaryImportDotStyle} />
+                <span>CAD导入</span>
+                <input
+                  type="file"
+                  accept=".dwg,.dxf"
+                  onChange={(event) => handleManualBoundaryFileImport("cad", event)}
+                  style={{ position: "absolute", inset: 0, opacity: 0, cursor: "pointer" }}
+                />
+              </label>
+              <label style={manualBoundaryImportButtonStyle}>
+                <span style={manualBoundaryImportDotRedStyle} />
+                <span>CSV导入</span>
+                <input
+                  type="file"
+                  accept=".csv"
+                  onChange={(event) => handleManualBoundaryFileImport("csv", event)}
+                  style={{ position: "absolute", inset: 0, opacity: 0, cursor: "pointer" }}
+                />
+              </label>
+            </div>
+
+            <Block $style={sectionTitleContainerStyle as any}>
+              <span style={sectionTitleBarStyle}></span>
+              <span style={sectionTitleStyle}>手动定义爆破区域边界(段)</span>
+            </Block>
+
+            <div style={{ ...blastAreaTableContainerStyle, overflow: "hidden" }}>
+              <table style={blastAreaTableStyle}>
+                <thead>
+                  <tr>
+                    <th style={{ ...manualBoundaryTableHeaderStyle, width: "18%" }}>控制点</th>
+                    <th style={{ ...manualBoundaryTableHeaderStyle, width: "13%" }}>x</th>
+                    <th style={{ ...manualBoundaryTableHeaderStyle, width: "13%" }}>y</th>
+                    <th style={{ ...manualBoundaryTableHeaderStyle, width: "13%" }}>z</th>
+                    <th style={{ ...manualBoundaryTableHeaderStyle, width: "20%" }}>边界线</th>
+                    <th style={{ ...manualBoundaryTableHeaderStyle, width: "23%" }}>边界类型</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {manualBoundaryRows.map((row) => (
+                    <tr key={row.id}>
+                      <td style={manualBoundaryTableCellStyle}>{row.controlPoint}</td>
+                      {(["x", "y", "z", "boundaryLine", "boundaryType"] as ManualBoundaryField[]).map((field) => (
+                        <td key={field} style={manualBoundaryTableCellStyle}>
+                          {field === "boundaryLine" ? (
+                            row.boundaryLine
+                          ) : (
+                            <input
+                              type="text"
+                              aria-label={`手动边界控制点${row.controlPoint}${field}`}
+                              value={row[field]}
+                              onChange={(e) => handleManualBoundaryChange(row.id, field, e.target.value)}
+                              style={manualBoundaryTableInputStyle}
+                            />
+                          )}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div style={manualBoundaryControlsStyle}>
+              <div style={manualBoundaryUndoRedoRowStyle}>
+                <button
+                  type="button"
+                  aria-label="撤销"
+                  onClick={handleManualBoundaryUndo}
+                  disabled={manualBoundaryUndoStack.length === 0}
+                  style={
+                    manualBoundaryUndoStack.length === 0
+                      ? manualBoundaryIconButtonDisabledStyle
+                      : manualBoundaryIconButtonStyle
+                  }
+                >
+                  <UndoIcon size={28} />
+                </button>
+                <button
+                  type="button"
+                  aria-label="重做"
+                  onClick={handleManualBoundaryRedo}
+                  disabled={manualBoundaryRedoStack.length === 0}
+                  style={
+                    manualBoundaryRedoStack.length === 0
+                      ? manualBoundaryIconButtonDisabledStyle
+                      : manualBoundaryIconButtonStyle
+                  }
+                >
+                  <RedoIcon size={28} />
+                </button>
+                <button type="button" onClick={handleManualBoundaryClear} style={manualBoundaryClearButtonStyle}>
+                  清空
+                </button>
+              </div>
+              <div style={manualBoundaryControlRowStyle}>
+                <button type="button" onClick={handleManualBoundaryAddPointOrLine} style={manualBoundaryWideButtonStyle}>
+                  添加边界点/线
+                </button>
+              </div>
+              <div style={manualBoundaryControlRowStyle}>
+                <button type="button" onClick={handleManualBoundaryDrawPlane} style={manualBoundaryPrimaryButtonStyle}>
+                  确认并绘制爆区平面图
+                </button>
+              </div>
+            </div>
+          </Block>
           {/* 框选爆区平面范围 */}
           <Block $style={{ ...(containerSpacingStyle as any), position: "relative", paddingLeft: "24px" }} marginTop="0">
             <Block
@@ -1524,13 +1927,13 @@ export default function BlastArea() {
 
             {/* 坐标表格 - 带分页 */}
             <div style={{ marginBottom: 8, display: 'flex', alignItems: 'stretch' }}>
-              <div style={{ ...tableContainerStyle, flex: 1 }}>
-                <table style={tableStyle}>
+              <div style={{ ...blastAreaTableContainerStyle, flex: 1 }}>
+                <table style={blastAreaTableStyle}>
                     <thead>
                       <tr>
-                      <th style={{...tableHeaderStyle, width: "33%"}}>ID</th>
-                      <th style={{...tableHeaderStyle, width: "33%"}}>X</th>
-                      <th style={{...tableHeaderStyle, width: "34%"}}>Y</th>
+                      <th style={{...blastAreaTableHeaderStyle, width: "33%"}}>ID</th>
+                      <th style={{...blastAreaTableHeaderStyle, width: "33%"}}>X</th>
+                      <th style={{...blastAreaTableHeaderStyle, width: "34%"}}>Y</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1538,8 +1941,8 @@ export default function BlastArea() {
                         .slice(coordTablePage * PAGE_SIZE, (coordTablePage + 1) * PAGE_SIZE)
                         .map((item, idx) => (
                         <tr key={item.id}>
-                        <td style={tableCellStyle}>{coordTablePage * PAGE_SIZE + idx + 1}</td>
-                        <td style={tableCellStyle}>
+                        <td style={blastAreaTableCellStyle}>{coordTablePage * PAGE_SIZE + idx + 1}</td>
+                        <td style={blastAreaTableCellStyle}>
                           <input
                             type="text"
                               aria-label={`坐标点${coordTablePage * PAGE_SIZE + idx + 1}的X值`}
@@ -1569,10 +1972,10 @@ export default function BlastArea() {
                                   e.currentTarget.blur();
                                 }
                               }}
-                            style={tableInputStyle}
+                            style={blastAreaTableInputStyle}
                             />
                           </td>
-                        <td style={tableCellStyle}>
+                        <td style={blastAreaTableCellStyle}>
                           <input
                             type="text"
                               aria-label={`坐标点${coordTablePage * PAGE_SIZE + idx + 1}的Y值`}
@@ -1602,7 +2005,7 @@ export default function BlastArea() {
                                   e.currentTarget.blur();
                                 }
                               }}
-                            style={tableInputStyle}
+                            style={blastAreaTableInputStyle}
                             />
                           </td>
                         </tr>
@@ -1780,13 +2183,13 @@ export default function BlastArea() {
             
             {/* 坡顶点表格 - 带分页 */}
             <div style={{ marginBottom: 6, display: 'flex', alignItems: 'stretch' }}>
-              <div style={{ ...tableContainerStyle, flex: 1 }}>
-                <table style={tableStyle}>
+              <div style={{ ...blastAreaTableContainerStyle, flex: 1 }}>
+                <table style={blastAreaTableStyle}>
                   <thead>
                     <tr>
-                      <th style={{...tableHeaderStyle, width: "33%"}}>坡顶点</th>
-                      <th style={{...tableHeaderStyle, width: "33%"}}>X</th>
-                      <th style={{...tableHeaderStyle, width: "34%"}}>Y</th>
+                      <th style={{...blastAreaTableHeaderStyle, width: "33%"}}>坡顶点</th>
+                      <th style={{...blastAreaTableHeaderStyle, width: "33%"}}>X</th>
+                      <th style={{...blastAreaTableHeaderStyle, width: "34%"}}>Y</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1794,8 +2197,8 @@ export default function BlastArea() {
                       .slice(slopeTopPage * PAGE_SIZE, (slopeTopPage + 1) * PAGE_SIZE)
                       .map((item, idx) => (
                       <tr key={`top-${item.id}`}>
-                        <td style={tableCellStyle}>{slopeTopPage * PAGE_SIZE + idx + 1}</td>
-                        <td style={tableCellStyle}>
+                        <td style={blastAreaTableCellStyle}>{slopeTopPage * PAGE_SIZE + idx + 1}</td>
+                        <td style={blastAreaTableCellStyle}>
                           <input
                             type="text"
                             aria-label={`坡顶点${slopeTopPage * PAGE_SIZE + idx + 1}的X值`}
@@ -1825,10 +2228,10 @@ export default function BlastArea() {
                                 e.currentTarget.blur();
                               }
                             }}
-                            style={tableInputStyle}
+                            style={blastAreaTableInputStyle}
                           />
                         </td>
-                        <td style={tableCellStyle}>
+                        <td style={blastAreaTableCellStyle}>
                           <input
                             type="text"
                             aria-label={`坡顶点${slopeTopPage * PAGE_SIZE + idx + 1}的Y值`}
@@ -1858,7 +2261,7 @@ export default function BlastArea() {
                                 e.currentTarget.blur();
                               }
                             }}
-                            style={tableInputStyle}
+                            style={blastAreaTableInputStyle}
                           />
                         </td>
                       </tr>
@@ -1932,13 +2335,13 @@ export default function BlastArea() {
 
             {/* 坡脚点表格 - 带分页 */}
             <div style={{ marginBottom: 8, display: 'flex', alignItems: 'stretch' }}>
-              <div style={{ ...tableContainerStyle, flex: 1 }}>
-                <table style={tableStyle}>
+              <div style={{ ...blastAreaTableContainerStyle, flex: 1 }}>
+                <table style={blastAreaTableStyle}>
                   <thead>
                     <tr>
-                      <th style={{...tableHeaderStyle, width: "33%"}}>坡脚点</th>
-                      <th style={{...tableHeaderStyle, width: "33%"}}>X</th>
-                      <th style={{...tableHeaderStyle, width: "34%"}}>Y</th>
+                      <th style={{...blastAreaTableHeaderStyle, width: "33%"}}>坡脚点</th>
+                      <th style={{...blastAreaTableHeaderStyle, width: "33%"}}>X</th>
+                      <th style={{...blastAreaTableHeaderStyle, width: "34%"}}>Y</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1946,8 +2349,8 @@ export default function BlastArea() {
                       .slice(slopeBottomPage * PAGE_SIZE, (slopeBottomPage + 1) * PAGE_SIZE)
                       .map((item, idx) => (
                       <tr key={`bottom-${item.id}`}>
-                        <td style={tableCellStyle}>{slopeBottomPage * PAGE_SIZE + idx + 1}</td>
-                        <td style={tableCellStyle}>
+                        <td style={blastAreaTableCellStyle}>{slopeBottomPage * PAGE_SIZE + idx + 1}</td>
+                        <td style={blastAreaTableCellStyle}>
                           <input
                             type="text"
                             aria-label={`坡脚点${slopeBottomPage * PAGE_SIZE + idx + 1}的X值`}
@@ -1977,10 +2380,10 @@ export default function BlastArea() {
                                 e.currentTarget.blur();
                               }
                             }}
-                            style={tableInputStyle}
+                            style={blastAreaTableInputStyle}
                           />
                         </td>
-                        <td style={tableCellStyle}>
+                        <td style={blastAreaTableCellStyle}>
                           <input
                             type="text"
                             aria-label={`坡脚点${slopeBottomPage * PAGE_SIZE + idx + 1}的Y值`}
@@ -2010,7 +2413,7 @@ export default function BlastArea() {
                                 e.currentTarget.blur();
                               }
                             }}
-                            style={tableInputStyle}
+                            style={blastAreaTableInputStyle}
                           />
                         </td>
                       </tr>
