@@ -1708,8 +1708,84 @@ export default function BlastArea() {
       <Scrollable>
         <Block padding={"0 1.5rem 0"}>
           
-          {/* 手动定义爆破区域边界(段) */}
           <Block $style={{ ...(containerSpacingStyle as any), position: "relative", paddingLeft: "24px" }} marginTop="0">
+            <Block
+              $style={{
+                position: "absolute",
+                left: 0,
+                top: "0px",
+                bottom: "0px",
+                width: "16px"
+              }}
+            >
+              <Block
+                $style={{
+                  position: "absolute",
+                  left: "50%",
+                  top: "50%",
+                  width: "2px",
+                  height: "calc(50% - 8px)",
+                  transform: "translate(-50%, -50%)",
+                }}
+              >
+                <Block
+                  $style={{
+                    position: "absolute",
+                    left: 0,
+                    top: 0,
+                    width: "2px",
+                    height: "calc(100% - 6px)",
+                    backgroundColor: step1ConnectorColor,
+                  }}
+                />
+                <Block
+                  $style={{
+                    position: "absolute",
+                    left: "50%",
+                    bottom: 0,
+                    transform: "translateX(-50%)",
+                    width: 0,
+                    height: 0,
+                    borderLeft: "4px solid transparent",
+                    borderRight: "4px solid transparent",
+                    borderTop: `6px solid ${step1ConnectorColor}`,
+                  }}
+                />
+              </Block>
+              <Block
+                $style={{
+                  position: "absolute",
+                  left: 0,
+                  top: "19px",
+                  transform: "translateY(-50%)",
+                  boxSizing: "border-box",
+                  width: "16px",
+                  height: "16px",
+                  borderRadius: "50%",
+                  backgroundColor: "transparent",
+                  border: `2px solid ${
+                    step1Done
+                      ? stepColorDone
+                      : step1InProgress
+                        ? stepColorActive
+                        : stepColorPending
+                  }`,
+                  color:
+                    step1Done || step1InProgress ? stepTextPrimary : stepTextMuted,
+                  fontSize: "10px",
+                  fontWeight: 600,
+                  lineHeight: 1,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center"
+                }}
+              >
+                <span style={{ display: "block", transform: "translateY(-1px)" }}>1</span>
+              </Block>
+            </Block>
+
+          {/* 手动定义爆破区域边界(段) */}
+          <Block $style={{ marginBottom: "0.75rem" }} marginTop="0">
             <div style={manualBoundaryImportActionsStyle}>
               <label style={manualBoundaryImportButtonStyle}>
                 <span style={manualBoundaryImportDotStyle} />
@@ -1820,80 +1896,7 @@ export default function BlastArea() {
             </div>
           </Block>
           {/* 框选爆区平面范围 */}
-          <Block $style={{ ...(containerSpacingStyle as any), position: "relative", paddingLeft: "24px" }} marginTop="0">
-            <Block
-              $style={{
-                position: "absolute",
-                left: 0,
-                top: "0px",
-                bottom: "0px",
-                width: "16px"
-              }}
-            >
-              <Block
-                $style={{
-                  position: "absolute",
-                  left: "50%",
-                  top: "50%",
-                  width: "2px",
-                  height: "calc(50% - 8px)",
-                  transform: "translate(-50%, -50%)",
-                }}
-              >
-                <Block
-                  $style={{
-                    position: "absolute",
-                    left: 0,
-                    top: 0,
-                    width: "2px",
-                    height: "calc(100% - 6px)",
-                    backgroundColor: step1ConnectorColor,
-                  }}
-                />
-                <Block
-                  $style={{
-                    position: "absolute",
-                    left: "50%",
-                    bottom: 0,
-                    transform: "translateX(-50%)",
-                    width: 0,
-                    height: 0,
-                    borderLeft: "4px solid transparent",
-                    borderRight: "4px solid transparent",
-                    borderTop: `6px solid ${step1ConnectorColor}`,
-                  }}
-                />
-              </Block>
-              <Block
-                $style={{
-                  position: "absolute",
-                  left: 0,
-                  top: 0,
-                  boxSizing: "border-box",
-                  width: "16px",
-                  height: "16px",
-                  borderRadius: "50%",
-                  backgroundColor: "transparent",
-                  border: `2px solid ${
-                    step1Done
-                      ? stepColorDone
-                      : step1InProgress
-                        ? stepColorActive
-                        : stepColorPending
-                  }`,
-                  color:
-                    step1Done || step1InProgress ? stepTextPrimary : stepTextMuted,
-                  fontSize: "10px",
-                  fontWeight: 600,
-                  lineHeight: 1,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center"
-                }}
-              >
-                <span style={{ display: "block", transform: "translateY(-1px)" }}>1</span>
-              </Block>
-            </Block>
+          <Block $style={{ marginBottom: "0" }} marginTop="0">
             <Block $style={sectionTitleContainerStyle as any}>
               <span style={sectionTitleBarStyle}></span>
               <span style={sectionTitleStyle}>框选爆区平面范围</span>
@@ -2093,6 +2096,8 @@ export default function BlastArea() {
           </Block>
 
           {/* 智能识别坡顶坡脚线 */}
+          </Block>
+
           <Block $style={{ ...(containerSpacingStyle as any), position: "relative", paddingLeft: "24px" }}>
             <Block
               $style={{
