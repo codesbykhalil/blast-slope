@@ -10,7 +10,7 @@ import Scrollable from "~/components/Scrollable"
 import { Block } from "baseui/block"
 
 const Container = styled("div", (props) => ({
-  width: "60px",
+  width: "80px",
   backgroundColor: "#ffffff",
   display: "flex",
   padding: "6px 0",
@@ -56,8 +56,8 @@ function PanelListItem({ label, icon, activePanel, name }: any) {
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       $style={{
-        width: "60px",
-        height: "46px",
+        width: "80px",
+        height: "75px",
         backgroundColor: "transparent",
         display: "flex",
         alignItems: "center",
@@ -67,12 +67,13 @@ function PanelListItem({ label, icon, activePanel, name }: any) {
         fontWeight: 500,
         fontSize: "0.7rem",
         userSelect: "none",
-        padding: "0",
+        padding: "6px",
         transition: "all 0.2s ease",
-        gap: "0",
+        gap: "6px",
         position: "relative",
         borderRadius: "12px",
         cursor: "pointer",
+        marginRight: "6px",
       }}
     >
       <Block
@@ -80,22 +81,29 @@ function PanelListItem({ label, icon, activePanel, name }: any) {
           width: "34px",
           height: "34px",
           borderRadius: "10px",
-          backgroundColor: showHighlight ? "rgba(59, 130, 246, 0.18)" : "transparent",
+          backgroundColor: "transparent",
           transition: "background-color 0.25s ease, transform 0.25s ease, color 0.25s ease",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
           transform: showHighlight ? "translateY(-2px)" : "none",
-          color: isActive ? "#2855fc" : "#8E8E8E", // 未激活时使用淡灰色
+          color: isActive ? "#2855fc" : "#8E8E8E",
         }}
       >
         <Icon size={24} isActive={isActive} />
       </Block>
       <Block
         $style={{
-          color: isActive ? theme.colors.primary : theme.colors.contentPrimary,
+          color: isActive ? "#2855fc" : "#8E8E8E",
           transition: "color 0.3s ease",
-          display: "none"
+          fontSize: "0.65rem",
+          fontWeight: 500,
+          lineHeight: "1.2",
+          textAlign: "center",
+          maxWidth: "70px",
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+          display: "block"
         }}
       >
         {label}

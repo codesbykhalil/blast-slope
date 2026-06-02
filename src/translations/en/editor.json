@@ -5,11 +5,18 @@
             "blastArea": "爆区规划",
             "rockSpecies": "岩石种类",
             "strength": "岩石强度",
+            "rockStructure": "岩体结构",
             "rockStructureFace": "岩石结构面",
             "blastLevel": "岩石可爆性",
+            "siteCondition": "现场工况",
+            "autoHole": "一键布孔",
             "network": "装药量与起爆网络设计",
+            "drillPath": "钻孔路径",
             "reference": "药量预估",
-            "cost": "爆破成本计算"
+            "safetyCheck": "安全校核",
+            "cost": "爆破成本计算",
+            "export": "方案导出",
+            "optimization": "方案优化"
         }
     }
 }
