@@ -43,7 +43,7 @@ interface BlastAreaState {
   slopeDrawEnabled: boolean;
   // 边界选择模块持久化（按边界签名存储线段类型）
   boundaryConfigSignature: string;
-  boundarySegmentTypes: Array<'FREE' | 'VARIABLE' | 'PERMANENT'>;
+  boundarySegmentTypes: Array<'FREE_FACE' | 'VARIABLE' | 'PERMANENT'>;
 
   // 爆区边界图（弹窗）用于绘制/拾取的“闭环数据”，与 createBlastAreaClosedLoop 事件保持同源
   blastBoundaryLoopSignature: string;
@@ -61,7 +61,7 @@ interface BlastAreaState {
   setSlopeDrawEnabled: (enabled: boolean) => void;
   setBoundaryConfig: (payload: {
     signature: string;
-    segmentTypes: Array<'FREE' | 'VARIABLE' | 'PERMANENT'>;
+    segmentTypes: Array<'FREE_FACE' | 'VARIABLE' | 'PERMANENT'>;
   }) => void;
   setBlastBoundaryLoop: (payload: {
     signature: string;

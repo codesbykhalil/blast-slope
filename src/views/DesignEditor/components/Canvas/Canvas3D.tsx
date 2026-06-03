@@ -2053,7 +2053,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
     const createBlastAreaClosedLoopSub = eventBus.on('createBlastAreaClosedLoop', (data: { 
       slopeTopPoints: Array<{id: number, x: number, y: number, z: number}>, 
       upperBoundaryPoints: Array<{id: number, x: number, y: number, z: number}>,
-      segmentTypes?: Array<"FREE" | "VARIABLE" | "PERMANENT">
+      segmentTypes?: Array<"FREE" | "FREE_FACE" | "VARIABLE" | "PERMANENT">
     }) => {
       if (!sceneRef.current) {
         console.warn('[Canvas3D] sceneRef为空，无法创建闭环');
@@ -2108,8 +2108,9 @@ const generateMeshBoundaryLines = useCallback(async () => {
       }
       
       // 创建闭环线条（按线段绘制，支持每段独立颜色）
-      const segmentTypeColorMap: Record<"FREE" | "VARIABLE" | "PERMANENT", number> = {
+      const segmentTypeColorMap: Record<"FREE" | "FREE_FACE" | "VARIABLE" | "PERMANENT", number> = {
         FREE: 0x16a34a,
+        FREE_FACE: 0x16a34a,
         VARIABLE: 0x2563eb,
         PERMANENT: 0xdc2626
       }
@@ -2126,7 +2127,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
       for (let i = 0; i < loopPoints.length - 1; i++) {
         const p1 = loopPoints[i]
         const p2 = loopPoints[i + 1]
-        const segType = incomingSegmentTypes[i] || "FREE"
+        const segType = incomingSegmentTypes[i] || "FREE_FACE"
         const segColor = segmentTypeColorMap[segType]
 
         const segGeometry = new LineGeometry()
@@ -2208,12 +2209,13 @@ const generateMeshBoundaryLines = useCallback(async () => {
     });
 
     const updateBlastAreaClosedLoopSegmentTypesSub = eventBus.on("updateBlastAreaClosedLoopSegmentTypes", (data: {
-      segmentTypes?: Array<"FREE" | "VARIABLE" | "PERMANENT">
+      segmentTypes?: Array<"FREE" | "FREE_FACE" | "VARIABLE" | "PERMANENT">
     }) => {
       if (!sceneRef.current || closedLoopPointsRef.current.length < 2) return
 
-      const segmentTypeColorMap: Record<"FREE" | "VARIABLE" | "PERMANENT", number> = {
+      const segmentTypeColorMap: Record<"FREE" | "FREE_FACE" | "VARIABLE" | "PERMANENT", number> = {
         FREE: 0x16a34a,
+        FREE_FACE: 0x16a34a,
         VARIABLE: 0x2563eb,
         PERMANENT: 0xdc2626
       }
@@ -2233,7 +2235,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
       for (let i = 0; i < points.length - 1; i++) {
         const p1 = points[i]
         const p2 = points[i + 1]
-        const segType = segTypes[i] || "FREE"
+        const segType = segTypes[i] || "FREE_FACE"
         const segColor = segmentTypeColorMap[segType]
         const segGeometry = new LineGeometry()
         segGeometry.setPositions([p1.x, p1.y, p1.z, p2.x, p2.y, p2.z])

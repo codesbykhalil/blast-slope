@@ -1,0 +1,1039 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>边坡爆破智能设计平台 - Figma UI Prototype</title>
+  <style>
+    :root {
+      --bg: #eef3f8;
+      --panel: #ffffff;
+      --panel-soft: #f7fafc;
+      --ink: #172033;
+      --muted: #64748b;
+      --line: #dbe4ee;
+      --blue: #2457d6;
+      --blue-2: #1677ff;
+      --teal: #13a89e;
+      --green: #22a06b;
+      --amber: #f59e0b;
+      --red: #d92d20;
+      --violet: #6955d9;
+      --shadow: 0 14px 38px rgba(15, 23, 42, 0.10);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Inter", "Noto Sans SC", "Microsoft YaHei", Arial, sans-serif;
+      letter-spacing: 0;
+    }
+
+    .app {
+      width: 1440px;
+      height: 960px;
+      margin: 24px auto;
+      background: #f3f7fb;
+      overflow: hidden;
+      border: 1px solid #d5e0ec;
+      box-shadow: var(--shadow);
+      display: grid;
+      grid-template-rows: 64px 1fr;
+    }
+
+    .topbar {
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      background: #ffffff;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 300px;
+    }
+
+    .mark {
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #2457d6, #13a89e);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .mark::before,
+    .mark::after {
+      content: "";
+      position: absolute;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.82);
+    }
+
+    .mark::before {
+      width: 18px;
+      height: 18px;
+      left: 7px;
+      top: 8px;
+    }
+
+    .mark::after {
+      width: 6px;
+      height: 22px;
+      right: 8px;
+      bottom: 5px;
+      transform: rotate(32deg);
+    }
+
+    .brand-title {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .brand-title strong {
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .brand-title span {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .project-switcher {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 38px;
+      padding: 0 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel-soft);
+      font-size: 13px;
+      color: #334155;
+      min-width: 286px;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .icon-btn,
+    .primary-btn,
+    .ghost-btn {
+      height: 36px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: #ffffff;
+      color: #334155;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 0 12px;
+    }
+
+    .icon-btn {
+      width: 36px;
+      padding: 0;
+    }
+
+    .primary-btn {
+      border-color: var(--blue);
+      background: var(--blue);
+      color: #ffffff;
+    }
+
+    .ghost-btn {
+      background: #f8fafc;
+    }
+
+    .avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: #172033;
+      color: #ffffff;
+      display: grid;
+      place-items: center;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: 86px 344px 1fr 356px;
+      min-height: 0;
+    }
+
+    .rail {
+      background: #ffffff;
+      border-right: 1px solid var(--line);
+      padding: 12px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .rail-item {
+      min-height: 62px;
+      border-radius: 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      color: #6b778c;
+      font-size: 11px;
+      font-weight: 600;
+      text-align: center;
+    }
+
+    .rail-item.active {
+      color: var(--blue);
+      background: #eef5ff;
+      border: 1px solid #c8dcff;
+    }
+
+    .rail-icon {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      display: grid;
+      place-items: center;
+      background: #edf2f7;
+      color: currentColor;
+      font-size: 14px;
+      font-weight: 800;
+    }
+
+    .rail-item.active .rail-icon {
+      background: #ffffff;
+      box-shadow: 0 4px 12px rgba(36, 87, 214, 0.16);
+    }
+
+    .setup-panel,
+    .insight-panel {
+      min-height: 0;
+      background: #ffffff;
+      border-right: 1px solid var(--line);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .panel-header {
+      padding: 18px 18px 14px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .eyebrow {
+      font-size: 11px;
+      color: var(--blue);
+      font-weight: 800;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+
+    .panel-header h2 {
+      margin: 0;
+      font-size: 19px;
+      line-height: 1.25;
+    }
+
+    .panel-header p {
+      margin: 7px 0 0;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    .steps {
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow: auto;
+    }
+
+    .step {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 12px;
+      background: #ffffff;
+    }
+
+    .step.current {
+      border-color: #bfd5ff;
+      background: #f7fbff;
+    }
+
+    .step-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+
+    .step-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .status {
+      font-size: 10px;
+      border-radius: 999px;
+      padding: 3px 8px;
+      font-weight: 800;
+      color: #475569;
+      background: #eef2f7;
+    }
+
+    .status.done {
+      color: #067647;
+      background: #e8f7ef;
+    }
+
+    .status.active {
+      color: #2457d6;
+      background: #e9f1ff;
+    }
+
+    .step p {
+      margin: 0;
+      color: #64748b;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field label {
+      color: #64748b;
+      font-size: 10px;
+      font-weight: 700;
+    }
+
+    .input,
+    .select {
+      height: 34px;
+      border: 1px solid #d6e1ee;
+      border-radius: 7px;
+      background: #ffffff;
+      padding: 0 9px;
+      font-size: 12px;
+      color: #172033;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .main-canvas {
+      min-width: 0;
+      min-height: 0;
+      display: grid;
+      grid-template-rows: 48px 1fr 116px;
+      background: #e9eef5;
+    }
+
+    .canvas-toolbar {
+      background: #ffffff;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+    }
+
+    .segmented {
+      display: inline-flex;
+      padding: 3px;
+      background: #eef2f7;
+      border-radius: 8px;
+      gap: 3px;
+    }
+
+    .segment {
+      height: 30px;
+      min-width: 54px;
+      border-radius: 7px;
+      display: grid;
+      place-items: center;
+      color: #526174;
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .segment.active {
+      background: #ffffff;
+      color: var(--blue);
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+    }
+
+    .tool-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .map {
+      position: relative;
+      margin: 14px;
+      border: 1px solid #cbd8e6;
+      background:
+        linear-gradient(0deg, rgba(255,255,255,0.16) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.16) 1px, transparent 1px),
+        radial-gradient(circle at 26% 21%, rgba(19,168,158,0.34), transparent 18%),
+        radial-gradient(circle at 64% 30%, rgba(36,87,214,0.24), transparent 22%),
+        linear-gradient(145deg, #5f756c 0%, #435469 40%, #2f4159 100%);
+      background-size: 34px 34px, 34px 34px, auto, auto, auto;
+      overflow: hidden;
+    }
+
+    .contour {
+      position: absolute;
+      border: 1px solid rgba(255,255,255,0.22);
+      border-radius: 50%;
+      transform: rotate(-18deg);
+    }
+
+    .contour.one {
+      width: 650px;
+      height: 260px;
+      left: 80px;
+      top: 90px;
+    }
+
+    .contour.two {
+      width: 560px;
+      height: 210px;
+      left: 145px;
+      top: 145px;
+      border-color: rgba(255,255,255,0.30);
+    }
+
+    .contour.three {
+      width: 420px;
+      height: 160px;
+      left: 236px;
+      top: 208px;
+    }
+
+    .blast-boundary {
+      position: absolute;
+      left: 196px;
+      top: 138px;
+      width: 498px;
+      height: 312px;
+      clip-path: polygon(8% 18%, 66% 4%, 96% 35%, 82% 88%, 24% 96%, 0 58%);
+      border: 3px solid rgba(250, 204, 21, 0.92);
+      background: rgba(245, 158, 11, 0.12);
+    }
+
+    .slope-face {
+      position: absolute;
+      left: 252px;
+      top: 166px;
+      width: 360px;
+      height: 250px;
+      clip-path: polygon(0 14%, 90% 0, 100% 100%, 16% 84%);
+      background: linear-gradient(130deg, rgba(59, 130, 246, 0.25), rgba(19, 168, 158, 0.15));
+      border: 1px solid rgba(255,255,255,0.34);
+    }
+
+    .hole {
+      position: absolute;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 3px solid #13a89e;
+      box-shadow: 0 0 0 4px rgba(19, 168, 158, 0.18);
+    }
+
+    .hole.delay {
+      border-color: #f59e0b;
+      box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.18);
+    }
+
+    .hole.risk {
+      border-color: #d92d20;
+      box-shadow: 0 0 0 4px rgba(217, 45, 32, 0.18);
+    }
+
+    .delay-line {
+      position: absolute;
+      height: 2px;
+      transform-origin: left center;
+      background: rgba(255, 255, 255, 0.75);
+    }
+
+    .label-chip {
+      position: absolute;
+      min-height: 30px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 10px;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.94);
+      color: #172033;
+      font-size: 12px;
+      font-weight: 800;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+    }
+
+    .float-tools {
+      position: absolute;
+      right: 18px;
+      top: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .float-tools .icon-btn {
+      border-color: rgba(255,255,255,0.42);
+      background: rgba(255,255,255,0.92);
+      box-shadow: 0 8px 22px rgba(15, 23, 42, 0.18);
+    }
+
+    .map-scale {
+      position: absolute;
+      left: 18px;
+      bottom: 18px;
+      width: 134px;
+      padding: 9px 10px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.92);
+      box-shadow: 0 8px 22px rgba(15, 23, 42, 0.18);
+      font-size: 11px;
+      color: #475569;
+      font-weight: 700;
+    }
+
+    .scale-line {
+      height: 4px;
+      margin-top: 7px;
+      background: linear-gradient(90deg, #172033 0 50%, #e2e8f0 50% 100%);
+      border: 1px solid #172033;
+    }
+
+    .bottom-strip {
+      border-top: 1px solid var(--line);
+      background: #ffffff;
+      padding: 12px 14px;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+    }
+
+    .metric {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 10px 12px;
+      background: #fbfdff;
+    }
+
+    .metric span {
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .metric strong {
+      display: block;
+      margin-top: 5px;
+      font-size: 19px;
+      line-height: 1;
+    }
+
+    .metric em {
+      font-style: normal;
+      color: var(--green);
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    .insight-panel {
+      border-right: 0;
+      border-left: 1px solid var(--line);
+    }
+
+    .right-scroll {
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow: auto;
+    }
+
+    .card {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #ffffff;
+      padding: 13px;
+    }
+
+    .card-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      height: 22px;
+      padding: 0 8px;
+      border-radius: 999px;
+      background: #eef2f7;
+      color: #475569;
+      font-size: 10px;
+      font-weight: 800;
+    }
+
+    .badge.good {
+      background: #e8f7ef;
+      color: #067647;
+    }
+
+    .badge.warn {
+      background: #fff4df;
+      color: #a15c07;
+    }
+
+    .param-row {
+      height: 34px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #edf2f7;
+      font-size: 12px;
+      color: #475569;
+    }
+
+    .param-row:last-child {
+      border-bottom: 0;
+    }
+
+    .param-row strong {
+      color: #172033;
+      font-size: 13px;
+    }
+
+    .risk-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .risk-item {
+      display: grid;
+      grid-template-columns: 8px 1fr auto;
+      gap: 9px;
+      align-items: center;
+      min-height: 42px;
+      padding: 8px;
+      border-radius: 8px;
+      background: #f8fafc;
+      font-size: 12px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+    }
+
+    .dot.warn {
+      background: var(--amber);
+    }
+
+    .dot.bad {
+      background: var(--red);
+    }
+
+    .chart {
+      height: 118px;
+      display: flex;
+      align-items: end;
+      gap: 8px;
+      padding-top: 10px;
+      border-bottom: 1px solid #dbe4ee;
+    }
+
+    .bar {
+      flex: 1;
+      border-radius: 5px 5px 0 0;
+      background: linear-gradient(180deg, #1677ff, #13a89e);
+      min-height: 18px;
+    }
+
+    .ai-box {
+      background: #f4f8ff;
+      border-color: #cfe0ff;
+    }
+
+    .ai-box p {
+      margin: 0;
+      color: #41516a;
+      font-size: 12px;
+      line-height: 1.55;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+      font-size: 11px;
+      color: #64748b;
+      font-weight: 700;
+    }
+
+    .legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .mini-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--teal);
+    }
+
+    .mini-dot.amber {
+      background: var(--amber);
+    }
+
+    .mini-dot.red {
+      background: var(--red);
+    }
+
+    .mini-dot.blue {
+      background: var(--blue-2);
+    }
+  </style>
+</head>
+<body>
+  <main class="app" aria-label="边坡爆破智能设计平台工作台高保真原型">
+    <header class="topbar">
+      <section class="brand">
+        <div class="mark"></div>
+        <div class="brand-title">
+          <strong>边坡爆破智能设计平台</strong>
+          <span>AI Blast Design Workbench</span>
+        </div>
+      </section>
+      <section class="project-switcher">
+        <span>项目</span>
+        <strong>露天矿北帮 K23+460 试验爆区</strong>
+        <span style="margin-left:auto;color:#94a3b8;">⌄</span>
+      </section>
+      <section class="top-actions">
+        <button class="ghost-btn">云端文件</button>
+        <button class="ghost-btn">方案对比</button>
+        <button class="primary-btn">导出爆破方案</button>
+        <button class="icon-btn">?</button>
+        <div class="avatar">T</div>
+      </section>
+    </header>
+
+    <section class="workspace">
+      <aside class="rail">
+        <div class="rail-item"><div class="rail-icon">↥</div>导入</div>
+        <div class="rail-item active"><div class="rail-icon">□</div>爆区</div>
+        <div class="rail-item"><div class="rail-icon">岩</div>岩性</div>
+        <div class="rail-item"><div class="rail-icon">≋</div>结构</div>
+        <div class="rail-item"><div class="rail-icon">孔</div>布孔</div>
+        <div class="rail-item"><div class="rail-icon">网</div>网络</div>
+        <div class="rail-item"><div class="rail-icon">✓</div>校核</div>
+        <div class="rail-item"><div class="rail-icon">↧</div>导出</div>
+      </aside>
+
+      <aside class="setup-panel">
+        <div class="panel-header">
+          <div class="eyebrow">Blast design workflow</div>
+          <h2>爆区规划与参数设计</h2>
+          <p>按地形导入、爆区圈定、孔网生成、装药网络、安全校核的工程流程组织。</p>
+        </div>
+        <div class="steps">
+          <article class="step">
+            <div class="step-top">
+              <div class="step-title"><span>01</span>地形与边坡模型</div>
+              <span class="status done">已完成</span>
+            </div>
+            <p>已导入 UAV 三维点云、坡顶/坡脚线和爆破边界控制点。</p>
+          </article>
+
+          <article class="step current">
+            <div class="step-top">
+              <div class="step-title"><span>02</span>爆区边界</div>
+              <span class="status active">编辑中</span>
+            </div>
+            <p>当前边界面积 18,420 m²，AI 建议向西北侧收缩 8m 以降低飞石风险。</p>
+            <div class="form-grid">
+              <div class="field">
+                <label>台阶高度</label>
+                <div class="input">14.0 m</div>
+              </div>
+              <div class="field">
+                <label>坡面角</label>
+                <div class="input">64°</div>
+              </div>
+              <div class="field">
+                <label>安全距离</label>
+                <div class="input">320 m</div>
+              </div>
+              <div class="field">
+                <label>爆区类型</label>
+                <div class="select">中深孔 ⌄</div>
+              </div>
+            </div>
+          </article>
+
+          <article class="step">
+            <div class="step-top">
+              <div class="step-title"><span>03</span>智能布孔</div>
+              <span class="status">待确认</span>
+            </div>
+            <p>依据孔距、排距、抵抗线与坡面形态自动生成孔网，并支持局部拖拽调整。</p>
+          </article>
+
+          <article class="step">
+            <div class="step-top">
+              <div class="step-title"><span>04</span>装药与起爆网络</div>
+              <span class="status">待计算</span>
+            </div>
+            <p>生成分段延期、单孔药量、总药量与振动预测结果。</p>
+          </article>
+
+          <article class="step">
+            <div class="step-top">
+              <div class="step-title"><span>05</span>安全校核与优化</div>
+              <span class="status">待运行</span>
+            </div>
+            <p>校核飞石、振动、边坡稳定、成本与钻机路径。</p>
+          </article>
+        </div>
+      </aside>
+
+      <section class="main-canvas">
+        <div class="canvas-toolbar">
+          <div class="tool-group">
+            <div class="segmented">
+              <div class="segment active">3D</div>
+              <div class="segment">2D</div>
+              <div class="segment">剖面</div>
+            </div>
+            <button class="icon-btn">＋</button>
+            <button class="icon-btn">－</button>
+            <button class="icon-btn">⌖</button>
+            <button class="icon-btn">↶</button>
+            <button class="icon-btn">↷</button>
+          </div>
+          <div class="tool-group">
+            <button class="ghost-btn">手动选点</button>
+            <button class="ghost-btn">网格边界</button>
+            <button class="primary-btn">运行优化</button>
+          </div>
+        </div>
+
+        <div class="map">
+          <div class="contour one"></div>
+          <div class="contour two"></div>
+          <div class="contour three"></div>
+          <div class="blast-boundary"></div>
+          <div class="slope-face"></div>
+
+          <div class="delay-line" style="left:285px;top:221px;width:250px;transform:rotate(14deg);"></div>
+          <div class="delay-line" style="left:306px;top:286px;width:250px;transform:rotate(11deg);"></div>
+          <div class="delay-line" style="left:328px;top:351px;width:210px;transform:rotate(7deg);"></div>
+
+          <div class="hole" style="left:274px;top:212px;"></div>
+          <div class="hole" style="left:342px;top:226px;"></div>
+          <div class="hole delay" style="left:410px;top:239px;"></div>
+          <div class="hole" style="left:482px;top:252px;"></div>
+          <div class="hole" style="left:554px;top:265px;"></div>
+
+          <div class="hole" style="left:300px;top:278px;"></div>
+          <div class="hole delay" style="left:370px;top:290px;"></div>
+          <div class="hole" style="left:442px;top:302px;"></div>
+          <div class="hole" style="left:512px;top:315px;"></div>
+          <div class="hole risk" style="left:584px;top:328px;"></div>
+
+          <div class="hole" style="left:326px;top:342px;"></div>
+          <div class="hole" style="left:398px;top:352px;"></div>
+          <div class="hole delay" style="left:470px;top:362px;"></div>
+          <div class="hole" style="left:542px;top:372px;"></div>
+
+          <div class="label-chip" style="left:220px;top:96px;">爆区边界 · 18,420 m²</div>
+          <div class="label-chip" style="right:72px;bottom:86px;">风险点 B-17 · 抵抗线偏小</div>
+
+          <div class="float-tools">
+            <button class="icon-btn">⌂</button>
+            <button class="icon-btn">◫</button>
+            <button class="icon-btn">◎</button>
+            <button class="icon-btn">尺</button>
+          </div>
+          <div class="map-scale">
+            <div>比例尺 0 - 100 m</div>
+            <div class="scale-line"></div>
+          </div>
+        </div>
+
+        <div class="bottom-strip">
+          <div class="metric">
+            <span>炮孔数量</span>
+            <strong>148</strong>
+            <em>AI 已优化 12 孔</em>
+          </div>
+          <div class="metric">
+            <span>总装药量</span>
+            <strong>21.6 t</strong>
+            <em>较基准 -4.8%</em>
+          </div>
+          <div class="metric">
+            <span>预计振速</span>
+            <strong>3.2 cm/s</strong>
+            <em>满足阈值</em>
+          </div>
+          <div class="metric">
+            <span>钻孔成本</span>
+            <strong>¥ 86k</strong>
+            <em>路径缩短 7%</em>
+          </div>
+          <div class="metric">
+            <span>方案评分</span>
+            <strong>92 / 100</strong>
+            <em>可提交校核</em>
+          </div>
+        </div>
+      </section>
+
+      <aside class="insight-panel">
+        <div class="panel-header">
+          <div class="eyebrow">AI checks and outputs</div>
+          <h2>智能校核与成果</h2>
+          <p>实时查看孔网质量、风险项、装药统计和导出状态。</p>
+        </div>
+        <div class="right-scroll">
+          <section class="card ai-box">
+            <div class="card-title">
+              AI 设计建议
+              <span class="badge good">可信度 91%</span>
+            </div>
+            <p>建议将第二排 B-17、B-18 孔向坡内移动 1.5m，并把第 3 段延期从 42ms 调整为 65ms，可降低坡脚飞石风险并改善块度均匀性。</p>
+          </section>
+
+          <section class="card">
+            <div class="card-title">
+              关键参数
+              <span class="badge">可编辑</span>
+            </div>
+            <div class="param-row"><span>孔距</span><strong>4.2 m</strong></div>
+            <div class="param-row"><span>排距</span><strong>3.6 m</strong></div>
+            <div class="param-row"><span>最小抵抗线</span><strong>3.1 m</strong></div>
+            <div class="param-row"><span>单孔药量</span><strong>146 kg</strong></div>
+            <div class="param-row"><span>延期间隔</span><strong>42 / 65 ms</strong></div>
+          </section>
+
+          <section class="card">
+            <div class="card-title">
+              安全校核
+              <span class="badge warn">2 项需关注</span>
+            </div>
+            <div class="risk-list">
+              <div class="risk-item">
+                <span class="dot"></span>
+                <strong>振动速度满足规范阈值</strong>
+                <span>3.2</span>
+              </div>
+              <div class="risk-item">
+                <span class="dot warn"></span>
+                <strong>坡脚飞石风险中等</strong>
+                <span>B-17</span>
+              </div>
+              <div class="risk-item">
+                <span class="dot bad"></span>
+                <strong>局部抵抗线偏小</strong>
+                <span>2.4m</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-title">
+              药量分布
+              <span class="badge">kg / segment</span>
+            </div>
+            <div class="chart">
+              <div class="bar" style="height:52px;"></div>
+              <div class="bar" style="height:74px;"></div>
+              <div class="bar" style="height:96px;"></div>
+              <div class="bar" style="height:68px;"></div>
+              <div class="bar" style="height:88px;"></div>
+              <div class="bar" style="height:44px;"></div>
+              <div class="bar" style="height:62px;"></div>
+            </div>
+            <div class="legend">
+              <span><i class="mini-dot blue"></i>主爆区</span>
+              <span><i class="mini-dot"></i>缓冲孔</span>
+              <span><i class="mini-dot amber"></i>延期孔</span>
+              <span><i class="mini-dot red"></i>风险孔</span>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-title">
+              成果清单
+              <span class="badge good">5/7 已生成</span>
+            </div>
+            <div class="param-row"><span>炮孔坐标表</span><strong>已生成</strong></div>
+            <div class="param-row"><span>起爆网络图</span><strong>已生成</strong></div>
+            <div class="param-row"><span>安全校核报告</span><strong>待确认</strong></div>
+            <div class="param-row"><span>成本估算表</span><strong>已生成</strong></div>
+          </section>
+        </div>
+      </aside>
+    </section>
+  </main>
+</body>
+</html>

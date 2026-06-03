@@ -13,7 +13,7 @@ import {
 import type { Placement } from "@floating-ui/react"
 import { Z_INDEX } from "~/constants/zIndex"
 
-export type BlastPopoverSegmentType = "FREE" | "VARIABLE" | "PERMANENT"
+export type BlastPopoverSegmentType = "FREE_FACE" | "VARIABLE" | "PERMANENT"
 
 export interface BlastSegmentTypePopoverProps {
   open: boolean
@@ -132,7 +132,7 @@ export const BlastSegmentTypePopover = React.forwardRef<HTMLDivElement, BlastSeg
           </div>
           <select
             ref={selectRef}
-            value={segmentTypes[selectedSegmentIndex] || "FREE"}
+            value={segmentTypes[selectedSegmentIndex] || "FREE_FACE"}
             onChange={(e) => {
               onSegmentTypeChange(e.target.value as BlastPopoverSegmentType)
             }}

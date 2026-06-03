@@ -19,6 +19,7 @@ import eventBus from "~/utils/eventBus"
 import { useSelectionStore } from "~/store/selectionStore"
 import { useToolbarStore } from "~/store/toolbarStore"
 import { useBlastAreaStore } from "~/store/blastAreaStore"
+import { blastAreaApi, type BoundaryType, type ManualBoundaryPoint } from "~/api/blastArea"
 import { getFlaskApiUrl } from "~/utils/apiConfig"
 import {
   buttonBaseStyle,
@@ -60,8 +61,9 @@ type BlastBoundaryLogicalGroup = {
   microIndices: number[]
 }
 
-type BlastBoundarySegType = "FREE" | "VARIABLE" | "PERMANENT"
+type BlastBoundarySegType = BoundaryType
 type ManualBoundaryField = "x" | "y" | "z" | "boundaryLine" | "boundaryType"
+type ManualBoundaryTypeValue = BoundaryType | "-"
 type ManualBoundaryRow = {
   id: number
   controlPoint: number
@@ -69,15 +71,87 @@ type ManualBoundaryRow = {
   y: string
   z: string
   boundaryLine: string
-  boundaryType: string
+  boundaryType: ManualBoundaryTypeValue
 }
 
 const DEFAULT_MANUAL_BOUNDARY_ROWS: ManualBoundaryRow[] = [
-  { id: 1, controlPoint: 1, x: "", y: "", z: "", boundaryLine: "1-2", boundaryType: "" },
-  { id: 2, controlPoint: 2, x: "", y: "", z: "", boundaryLine: "2-3", boundaryType: "" },
-  { id: 3, controlPoint: 3, x: "", y: "", z: "", boundaryLine: "3-4", boundaryType: "" },
-  { id: 4, controlPoint: 4, x: "", y: "", z: "", boundaryLine: "4-1", boundaryType: "" },
+  { id: 1, controlPoint: 1, x: "", y: "", z: "", boundaryLine: "1-2", boundaryType: "-" },
+  { id: 2, controlPoint: 2, x: "", y: "", z: "", boundaryLine: "2-3", boundaryType: "-" },
+  { id: 3, controlPoint: 3, x: "", y: "", z: "", boundaryLine: "3-4", boundaryType: "-" },
+  { id: 4, controlPoint: 4, x: "", y: "", z: "", boundaryLine: "4-1", boundaryType: "-" },
 ]
+
+function normalizeManualBoundaryRows(rows: ManualBoundaryRow[]): ManualBoundaryRow[] {
+  return rows.map((row, index) => ({
+    ...row,
+    id: index + 1,
+    controlPoint: index + 1,
+    boundaryLine: `${index + 1}-${index === rows.length - 1 ? 1 : index + 2}`,
+  }))
+}
+
+function normalizeBoundaryType(value: string | undefined): BoundaryType {
+  const upper = (value || "").trim().toUpperCase()
+  if (upper === "PERMANENT") return "PERMANENT"
+  if (upper === "VARIABLE") return "VARIABLE"
+  if (upper === "FREE" || upper === "FREE_FACE") return "FREE_FACE"
+  return "VARIABLE"
+}
+
+function hasManualBoundaryCoordinates(row: Pick<ManualBoundaryRow, "x" | "y">): boolean {
+  return Number.isFinite(Number(row.x)) && Number.isFinite(Number(row.y))
+}
+
+function resolveManualBoundaryType(
+  row: Pick<ManualBoundaryRow, "x" | "y" | "boundaryType">
+): ManualBoundaryTypeValue {
+  if (!hasManualBoundaryCoordinates(row)) return "-"
+  return row.boundaryType === "-" ? "VARIABLE" : row.boundaryType
+}
+function parseCsvManualBoundary(text: string): ManualBoundaryPoint[] {
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+
+  if (!lines.length) return []
+
+  const cells = lines.map((line) =>
+    line
+      .split(/,|\t|;/)
+      .map((cell) => cell.trim().replace(/^"|"$/g, ""))
+  )
+  const firstRow = cells[0].map((cell) => cell.toLowerCase())
+  const hasHeader = firstRow.some((cell) =>
+    ["x", "y", "z", "boundarytype", "boundary_type", "type"].includes(cell)
+  )
+  const header = hasHeader ? firstRow : []
+  const dataRows = hasHeader ? cells.slice(1) : cells
+  const indexOf = (names: string[], fallback: number) => {
+    const idx = header.findIndex((cell) => names.includes(cell))
+    return idx >= 0 ? idx : fallback
+  }
+  const xIndex = indexOf(["x"], 0)
+  const yIndex = indexOf(["y"], 1)
+  const zIndex = indexOf(["z"], 2)
+  const typeIndex = indexOf(["boundarytype", "boundary_type", "type"], 3)
+
+  return dataRows
+    .map((row, index) => {
+      const x = Number(row[xIndex])
+      const y = Number(row[yIndex])
+      const z = Number(row[zIndex] || 0)
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return null
+      return {
+        id: index + 1,
+        x,
+        y,
+        z: Number.isFinite(z) ? z : 0,
+        boundaryType: normalizeBoundaryType(row[typeIndex]),
+      }
+    })
+    .filter((point): point is ManualBoundaryPoint => Boolean(point))
+}
 
 function buildBlastBoundaryLogicalGroups(nTop: number, nUpper: number): BlastBoundaryLogicalGroup[] {
   const numTopEdges = Math.max(0, nTop - 1)
@@ -120,7 +194,7 @@ function expandLogicalSegmentTypesToMicro(
 ): BlastBoundarySegType[] {
   const out = Array.from({ length: totalMicro }, () => "VARIABLE" as BlastBoundarySegType)
   groups.forEach((g, logicalIdx) => {
-    const t = logicalTypes[logicalIdx] || "FREE"
+    const t = logicalTypes[logicalIdx] || "FREE_FACE"
     g.microIndices.forEach((mi) => {
       if (mi >= 0 && mi < totalMicro) out[mi] = t
     })
@@ -129,7 +203,7 @@ function expandLogicalSegmentTypesToMicro(
 }
 
 function buildDefaultLogicalSegmentTypes(groups: BlastBoundaryLogicalGroup[]): BlastBoundarySegType[] {
-  return groups.map((g) => (g.label === "upper" ? "FREE" : "VARIABLE"))
+  return groups.map((g) => (g.label === "upper" ? "FREE_FACE" : "VARIABLE"))
 }
 
 /** 与弹窗内 boundarySignature 一致，供 API 回调里判断是否沿用已保存的线段类型 */
@@ -149,18 +223,13 @@ function computeBlastBoundaryConfigSignature(
 }
 
 /** 视口参考点 + Floating UI placement（法向由画布坐标推出） */
-function buildBlastSegmentPopoverState(
+function buildBlastSingleSegmentPopoverState(
   cache: Array<{ x1: number; y1: number; x2: number; y2: number }>,
-  microToLogical: number[],
-  logicalIdx: number,
+  segmentIndex: number,
   rect: DOMRect
 ): { refClientX: number; refClientY: number; placement: Placement } | null {
-  const micros: number[] = []
-  for (let i = 0; i < microToLogical.length; i++) {
-    if (microToLogical[i] === logicalIdx) micros.push(i)
-  }
-  if (micros.length === 0) return null
-  const { mx, my, nx, ny } = midpointOnPolylineChain(cache, micros)
+  if (segmentIndex < 0 || segmentIndex >= cache.length) return null
+  const { mx, my, nx, ny } = midpointOnPolylineChain(cache, [segmentIndex])
   return {
     refClientX: rect.left + mx,
     refClientY: rect.top + my,
@@ -331,10 +400,35 @@ export default function BlastArea() {
     fontSize: "14px"
   }
 
+  const manualBoundaryTypeSelectStyle: React.CSSProperties = {
+    width: "100%",
+    height: "100%",
+    border: "none",
+    borderRadius: 0,
+    backgroundColor: "transparent",
+    color: "#000",
+    fontSize: "11px",
+    lineHeight: 1,
+    outline: "none",
+    padding: "0 2px",
+    cursor: "pointer"
+  }
+
+  const manualBoundaryUnknownTypeStyle: React.CSSProperties = {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    width: "100%",
+    height: "100%",
+    color: "#000",
+    fontSize: "14px",
+    lineHeight: 1
+  }
+
   const manualBoundaryImportActionsStyle: React.CSSProperties = {
     display: "flex",
     alignItems: "center",
-    gap: "10px",
+    gap: "8px",
     flexWrap: "nowrap",
     marginBottom: "12px"
   }
@@ -342,20 +436,22 @@ export default function BlastArea() {
   const manualBoundaryImportButtonStyle: React.CSSProperties = {
     position: "relative",
     height: "38px",
-    minWidth: "128px",
-    padding: "0 18px",
+    minWidth: 0,
+    flex: "1 1 0",
+    padding: "0 12px",
     borderRadius: "19px",
     border: "1px solid #c9c9c9",
     backgroundColor: "#fff",
     color: "#000",
-    fontSize: "18px",
+    fontSize: "16px",
     fontWeight: 400,
     display: "inline-flex",
     alignItems: "center",
     justifyContent: "center",
     gap: "10px",
     cursor: "pointer",
-    overflow: "hidden"
+    overflow: "hidden",
+    whiteSpace: "nowrap"
   }
 
   const manualBoundaryImportDotStyle: React.CSSProperties = {
@@ -479,7 +575,7 @@ export default function BlastArea() {
   const [showSlopeLinesInCanvas, setShowSlopeLinesInCanvas] = useState(false)
 
   // 线段类型配置（方案5：一次只编辑“线段”，不编辑端点）
-  type BoundarySegmentType = "FREE" | "VARIABLE" | "PERMANENT"
+  type BoundarySegmentType = BoundaryType
   const [segmentTypes, setSegmentTypes] = useState<BoundarySegmentType[]>([])
   const [selectedSegmentIndex, setSelectedSegmentIndex] = useState<number | null>(null)
   const initialSegmentTypesRef = useRef<BoundarySegmentType[]>([])
@@ -569,10 +665,6 @@ export default function BlastArea() {
   )
   const blastBoundaryLogicalSegmentCount = blastBoundaryLogicalGroups.length
   const blastBoundaryMicroCount = blastBoundarySegments.length
-  const microToLogical = useMemo(
-    () => buildMicroToLogicalMap(blastBoundaryLogicalGroups, blastBoundaryMicroCount),
-    [blastBoundaryLogicalGroups, blastBoundaryMicroCount]
-  )
 
   const boundarySignature = useMemo(() => {
     if (!blastBoundarySegments.length) return "0"
@@ -596,14 +688,14 @@ export default function BlastArea() {
 
   const lastBoundarySignatureRef = useRef<string>("")
 
-  const SEGMENT_TYPE_OPTIONS: BoundarySegmentType[] = ["FREE", "VARIABLE", "PERMANENT"]
+  const SEGMENT_TYPE_OPTIONS: BoundarySegmentType[] = ["FREE_FACE", "VARIABLE", "PERMANENT"]
   const segmentTypeLabelMap: Record<BoundarySegmentType, string> = {
-    FREE: "自由面边界",
-    VARIABLE: "可变边界",
-    PERMANENT: "永久边界"
+    FREE_FACE: "\u81ea\u7531\u8fb9\u754c",
+    VARIABLE: "\u53ef\u53d8\u8fb9\u754c",
+    PERMANENT: "\u6c38\u4e45\u8fb9\u754c"
   }
   const segmentTypeColorMap: Record<BoundarySegmentType, string> = {
-    FREE: "#16a34a",
+    FREE_FACE: "#16a34a",
     VARIABLE: "#2563eb",
     PERMANENT: "#dc2626"
   }
@@ -703,14 +795,50 @@ export default function BlastArea() {
     setManualBoundaryRedoStack([])
   }
 
+  const syncManualBoundaryRowsFromSegmentType = (logicalIndex: number, type: BoundarySegmentType) => {
+    setManualBoundaryRows((prev) =>
+      prev.map((row, index) =>
+        index === logicalIndex && hasManualBoundaryCoordinates(row)
+          ? { ...row, boundaryType: type }
+          : row
+      )
+    )
+  }
+
+  const syncSegmentTypesFromManualBoundaryRow = (rowIndex: number, type: BoundarySegmentType) => {
+    setSegmentTypes((prev) =>
+      prev.map((current, index) => (index === rowIndex ? type : current))
+    )
+  }
+
   const handleManualBoundaryChange = (id: number, field: ManualBoundaryField, value: string) => {
     const target = manualBoundaryRows.find((row) => row.id === id)
     if (!target || target[field] === value) return
 
     pushManualBoundaryHistory(manualBoundaryRows)
     setManualBoundaryRows((prev) =>
-      prev.map((row) => (row.id === id ? { ...row, [field]: value } : row))
+      prev.map((row) => {
+        if (row.id !== id) return row
+
+        const nextRow = { ...row, [field]: value }
+        if (field === "x" || field === "y") {
+          nextRow.boundaryType = resolveManualBoundaryType(nextRow)
+        } else if (field === "boundaryType") {
+          nextRow.boundaryType = hasManualBoundaryCoordinates(nextRow)
+            ? (value as ManualBoundaryTypeValue)
+            : "-"
+        }
+
+        return nextRow
+      })
     )
+
+    if (field === "boundaryType" && hasManualBoundaryCoordinates(target)) {
+      const rowIndex = manualBoundaryRows.findIndex((row) => row.id === id)
+      if (rowIndex >= 0) {
+        syncSegmentTypesFromManualBoundaryRow(rowIndex, normalizeBoundaryType(value))
+      }
+    }
   }
 
   const handleManualBoundaryFileImport = (
@@ -751,7 +879,7 @@ export default function BlastArea() {
         x: "",
         y: "",
         z: "",
-        boundaryType: "",
+        boundaryType: "-",
       }))
     )
   }
@@ -765,6 +893,172 @@ export default function BlastArea() {
   }
 
   // 处理选择模式切换
+
+
+  const handleManualBoundaryFileImportImplemented = (
+    type: "cad" | "csv",
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+
+    const applyImportedPoints = (points: ManualBoundaryPoint[]) => {
+      if (points.length < 3) {
+        alert("Import requires at least 3 valid boundary points.")
+        return
+      }
+
+      pushManualBoundaryHistory(manualBoundaryRows)
+      setManualBoundaryRows(
+        normalizeManualBoundaryRows(
+          points.map((point, index) => ({
+            id: index + 1,
+            controlPoint: index + 1,
+            x: String(point.x),
+            y: String(point.y),
+            z: String(point.z ?? 0),
+            boundaryLine: "",
+            boundaryType: normalizeBoundaryType(point.boundaryType),
+          }))
+        )
+      )
+    }
+
+    if (type === "csv") {
+      const reader = new FileReader()
+      reader.onload = () => {
+        try {
+          applyImportedPoints(parseCsvManualBoundary(String(reader.result || "")))
+        } catch (error) {
+          console.error("[BlastArea] CSV import failed:", error)
+          alert("CSV import failed. Please check the file format.")
+        }
+      }
+      reader.onerror = () => {
+        alert("CSV file read failed.")
+      }
+      reader.readAsText(file)
+      event.target.value = ""
+      return
+    }
+
+    blastAreaApi
+      .importManualBoundaryFile(file, type)
+      .then((response) => {
+        const points = response.data?.data?.points || []
+        applyImportedPoints(points)
+      })
+      .catch((error) => {
+        console.error("[BlastArea] CAD import failed:", error)
+        alert("CAD import requires backend parsing. Please implement /blast-area/manual-boundary/import.")
+      })
+    event.target.value = ""
+  }
+
+  const handleManualBoundaryAddPointOrLineImplemented = () => {
+    pushManualBoundaryHistory(manualBoundaryRows)
+    setManualBoundaryRows((prev) =>
+      normalizeManualBoundaryRows([
+        ...prev,
+        {
+          id: prev.length + 1,
+          controlPoint: prev.length + 1,
+          x: "",
+          y: "",
+          z: "",
+          boundaryLine: "",
+          boundaryType: "-",
+        },
+      ])
+    )
+  }
+
+  const handleManualBoundaryDrawPlaneImplemented = () => {
+    const points = manualBoundaryRows
+      .map((row) => {
+        const x = Number(row.x)
+        const y = Number(row.y)
+        const z = Number(row.z || 0)
+        if (!hasManualBoundaryCoordinates(row)) return null
+        return {
+          id: row.controlPoint,
+          x,
+          y,
+          z: Number.isFinite(z) ? z : 0,
+          boundaryType: normalizeBoundaryType(row.boundaryType),
+        }
+      })
+      .filter((point): point is ManualBoundaryPoint => Boolean(point))
+
+    if (points.length < 3) {
+      alert("Please enter at least 3 valid boundary points before drawing.")
+      return
+    }
+
+    const slopeTopPoints = points.slice(0, 1).map((point) => ({
+      id: point.id,
+      x: point.x,
+      y: point.y,
+      z: point.z,
+    }))
+    const upperBoundaryPoints = points.map((point) => ({
+      id: point.id,
+      x: point.x,
+      y: point.y,
+      z: point.z,
+    }))
+    const logicalGroups = buildBlastBoundaryLogicalGroups(
+      slopeTopPoints.length,
+      upperBoundaryPoints.length
+    )
+    const signature = computeBlastBoundaryConfigSignature(
+      slopeTopPoints.map((point) => ({ x: point.x, y: point.y })),
+      upperBoundaryPoints.map((point) => ({ x: point.x, y: point.y }))
+    )
+    const logicalTypes = logicalGroups.map((group, index) => {
+      const point = points[Math.min(index, points.length - 1)]
+      return point?.boundaryType || (group.label === "upper" ? "FREE_FACE" : "VARIABLE")
+    })
+    const totalMicro =
+      Math.max(0, slopeTopPoints.length - 1) +
+      1 +
+      Math.max(0, upperBoundaryPoints.length - 1) +
+      1
+    const segmentTypesForLoop = expandLogicalSegmentTypesToMicro(
+      logicalTypes,
+      logicalGroups,
+      totalMicro
+    )
+
+    setCoordTableData(points.map((point) => ({ id: point.id, x: point.x, y: point.y })))
+    setUpperBoundaryData(upperBoundaryPoints)
+    setLowerBoundaryData([])
+    setSlopeTopData(slopeTopPoints.map((point) => ({ id: point.id, x: point.x, y: point.y })))
+    setSlopeBottomData([])
+    setBlastBoundaryLoop({
+      signature,
+      slopeTopPoints,
+      upperBoundaryPoints,
+    })
+    setBoundaryConfig({
+      signature,
+      segmentTypes: segmentTypesForLoop,
+    })
+    setSegmentTypes(segmentTypesForLoop)
+    initialSegmentTypesRef.current = [...segmentTypesForLoop]
+    setHasBoundaryLineModified(false)
+    setBlastAreaPlaneAvailable(true)
+    setShowBlastAreaPlane(true)
+    setShowSlopeLinesInCanvas(false)
+    eventBus.emit("drawSlopeLines", { topPoints: [], bottomPoints: [] })
+    eventBus.emit("createBlastAreaClosedLoop", {
+      slopeTopPoints,
+      upperBoundaryPoints,
+      segmentTypes: segmentTypesForLoop,
+    })
+    eventBus.emit("setBlastAreaClosedLoopVisible", true)
+  }
+
   const handleSelectionModeChange = (modeId: string, group: string) => {
     setSelectedModes(prev => {
       if (prev.includes(modeId)) {
@@ -826,7 +1120,7 @@ export default function BlastArea() {
   const step3Done =
     blastBoundarySegments.length > 0 &&
     boundaryConfigSignature === boundarySignature &&
-    boundarySegmentTypes.length === blastBoundaryLogicalSegmentCount
+    boundarySegmentTypes.length === blastBoundaryMicroCount
   const step1InProgress = (isSelectingPoints || isProcessing) && !step1Done
   const step2InProgress = step1Done && isProcessing && !step2Done
   const step3InProgress = step2Done && !step3Done && showBlastAreaPlane
@@ -1007,15 +1301,21 @@ export default function BlastArea() {
             const totalMicroForLoop =
               Math.max(0, nTop - 1) + 1 + Math.max(0, nUpper - 1) + 1
             const defaultLogicalTypes = buildDefaultLogicalSegmentTypes(logicalGroupsForLoop)
-            const segmentTypesLogical =
-              boundaryConfigSignature === loopSignature && boundarySegmentTypes.length === logicalLen
-                ? boundarySegmentTypes
-                : defaultLogicalTypes
-            const segmentTypesForLoop = expandLogicalSegmentTypesToMicro(
-              segmentTypesLogical,
-              logicalGroupsForLoop,
-              totalMicroForLoop
-            )
+            const hasPersistedForLoop = boundaryConfigSignature === loopSignature
+            const segmentTypesForLoop =
+              hasPersistedForLoop && boundarySegmentTypes.length === totalMicroForLoop
+                ? boundarySegmentTypes.map((type) => normalizeBoundaryType(type))
+                : hasPersistedForLoop && boundarySegmentTypes.length === logicalLen
+                  ? expandLogicalSegmentTypesToMicro(
+                      boundarySegmentTypes.map((type) => normalizeBoundaryType(type)),
+                      logicalGroupsForLoop,
+                      totalMicroForLoop
+                    )
+                  : expandLogicalSegmentTypesToMicro(
+                      defaultLogicalTypes,
+                      logicalGroupsForLoop,
+                      totalMicroForLoop
+                    )
             setBlastBoundaryLoop({
               signature: loopSignature,
               slopeTopPoints: slopeTopPointsForLoop,
@@ -1274,36 +1574,41 @@ export default function BlastArea() {
     if (!showBlastAreaPlane) return
     if (blastAreaPlaneAvailable !== true) return
 
-    const logicalLen = blastBoundaryLogicalSegmentCount
-    if (logicalLen <= 0 || !blastBoundarySegments.length) return
+    const segmentLen = blastBoundaryMicroCount
+    if (segmentLen <= 0 || !blastBoundarySegments.length) return
 
     // 边界数据发生变化时，重置为“自由面边界”并清除未保存修改态
     const needReset =
-      lastBoundarySignatureRef.current !== boundarySignature || segmentTypes.length !== logicalLen
+      lastBoundarySignatureRef.current !== boundarySignature || segmentTypes.length !== segmentLen
 
     if (needReset) {
       lastBoundarySignatureRef.current = boundarySignature
       const hasPersisted =
         boundaryConfigSignature === boundarySignature &&
         Array.isArray(boundarySegmentTypes) &&
-        boundarySegmentTypes.length === logicalLen
+        boundarySegmentTypes.length === segmentLen
 
-      const defaultTypes = buildDefaultLogicalSegmentTypes(blastBoundaryLogicalGroups)
+      const defaultTypes = expandLogicalSegmentTypesToMicro(
+        buildDefaultLogicalSegmentTypes(blastBoundaryLogicalGroups),
+        blastBoundaryLogicalGroups,
+        segmentLen
+      )
       // 兼容旧持久化：微段数量与逻辑段数量不一致时丢弃旧配置
       const legacyMicroPersisted =
         boundaryConfigSignature === boundarySignature &&
         Array.isArray(boundarySegmentTypes) &&
         boundarySegmentTypes.length === blastBoundaryMicroCount &&
-        blastBoundaryMicroCount !== logicalLen
+        blastBoundaryMicroCount !== segmentLen
       // 兼容旧持久化：若历史全 FREE（旧逻辑）则迁移到新默认分配
+      const persistedTypes = boundarySegmentTypes.map((type) => normalizeBoundaryType(type))
       const shouldMigrateFromLegacyAllFree =
         hasPersisted &&
         boundarySegmentTypes.every((t) => t === "FREE") &&
-        defaultTypes.some((t) => t !== "FREE")
+        defaultTypes.some((t) => t !== "FREE_FACE")
 
       const nextTypes =
         hasPersisted && !shouldMigrateFromLegacyAllFree && !legacyMicroPersisted
-          ? ([...boundarySegmentTypes] as BoundarySegmentType[])
+          ? ([...persistedTypes] as BoundarySegmentType[])
           : defaultTypes
 
       initialSegmentTypesRef.current = [...nextTypes]
@@ -1332,7 +1637,7 @@ export default function BlastArea() {
     if (!showBlastAreaPlane) return
     const init = initialSegmentTypesRef.current
     if (!init.length) return
-    const modified = segmentTypes.some((t, i) => (init[i] || "FREE") !== t)
+    const modified = segmentTypes.some((t, i) => (init[i] || "FREE_FACE") !== t)
     setHasBoundaryLineModified(modified)
   }, [segmentTypes, showBlastAreaPlane])
 
@@ -1343,22 +1648,16 @@ export default function BlastArea() {
     if (!blastBoundaryMicroCount) return
     setBoundaryConfig({
       signature: boundarySignature,
-      segmentTypes: segmentTypes as Array<"FREE" | "VARIABLE" | "PERMANENT">,
+      segmentTypes,
     })
-    const microTypes = expandLogicalSegmentTypesToMicro(
-      segmentTypes as BlastBoundarySegType[],
-      blastBoundaryLogicalGroups,
-      blastBoundaryMicroCount
-    )
     eventBus.emit("updateBlastAreaClosedLoopSegmentTypes", {
       signature: boundarySignature,
-      segmentTypes: microTypes,
+      segmentTypes,
     })
   }, [
     boundarySignature,
     segmentTypes,
     setBoundaryConfig,
-    blastBoundaryLogicalGroups,
     blastBoundaryMicroCount,
   ])
 
@@ -1428,9 +1727,8 @@ export default function BlastArea() {
 
     for (let i = 0; i < screenSegments.length; i++) {
       const s = screenSegments[i]
-      const li = microToLogical[i]
-      const isSelected = selectedSegmentIndex !== null && li >= 0 && selectedSegmentIndex === li
-      const type = li >= 0 ? segmentTypes[li] || "FREE" : "FREE"
+      const isSelected = selectedSegmentIndex !== null && selectedSegmentIndex === i
+      const type = segmentTypes[i] || "FREE_FACE"
 
       ctx.beginPath()
       ctx.moveTo(s.x1, s.y1)
@@ -1470,7 +1768,7 @@ export default function BlastArea() {
     boundarySignature,
     selectedSegmentIndex,
     segmentTypes,
-    microToLogical
+    blastBoundaryMicroCount
   ])
 
   // 拾取线段：点击线段则选中并弹出类型切换浮层；点击空白则关闭浮层
@@ -1519,11 +1817,9 @@ export default function BlastArea() {
 
       const threshold = 8 // CSS px
       if (candidate >= 0 && minDist <= threshold) {
-        const logicalIdx = microToLogical[candidate]
-        if (logicalIdx < 0) return
-        const pop = buildBlastSegmentPopoverState(cache, microToLogical, logicalIdx, rect)
+        const pop = buildBlastSingleSegmentPopoverState(cache, candidate, rect)
         if (pop) {
-          setSelectedSegmentIndex(logicalIdx)
+          setSelectedSegmentIndex(candidate)
           setSegmentPopoverState(pop)
         } else {
           setSelectedSegmentIndex(null)
@@ -1539,7 +1835,7 @@ export default function BlastArea() {
     return () => {
       canvas.removeEventListener("pointerdown", handlePointerDown)
     }
-  }, [showBlastAreaPlane, microToLogical])
+  }, [showBlastAreaPlane])
 
   // 窗口缩放或画布区域尺寸变化时，按同一套法向逻辑刷新锚点（避免浮层与线脱节）
   React.useEffect(() => {
@@ -1553,7 +1849,7 @@ export default function BlastArea() {
       const idx = selectedSegmentIndex
       if (!cache?.length || idx === null) return
       const rect = canvas.getBoundingClientRect()
-      const next = buildBlastSegmentPopoverState(cache, microToLogical, idx, rect)
+      const next = buildBlastSingleSegmentPopoverState(cache, idx, rect)
       if (next) setSegmentPopoverState(next)
     }
 
@@ -1573,7 +1869,7 @@ export default function BlastArea() {
       window.removeEventListener("resize", debounced)
       ro?.disconnect()
     }
-  }, [showBlastAreaPlane, selectedSegmentIndex, microToLogical])
+  }, [showBlastAreaPlane, selectedSegmentIndex])
 
   // 点击画布外空白处关闭浮层（不影响在弹层内操作）
   const segmentTypePopoverRef = useRef<HTMLDivElement | null>(null)
@@ -1789,21 +2085,21 @@ export default function BlastArea() {
             <div style={manualBoundaryImportActionsStyle}>
               <label style={manualBoundaryImportButtonStyle}>
                 <span style={manualBoundaryImportDotStyle} />
-                <span>CAD导入</span>
+                <span>{"CAD\u5bfc\u5165"}</span>
                 <input
                   type="file"
                   accept=".dwg,.dxf"
-                  onChange={(event) => handleManualBoundaryFileImport("cad", event)}
+                  onChange={(event) => handleManualBoundaryFileImportImplemented("cad", event)}
                   style={{ position: "absolute", inset: 0, opacity: 0, cursor: "pointer" }}
                 />
               </label>
               <label style={manualBoundaryImportButtonStyle}>
                 <span style={manualBoundaryImportDotRedStyle} />
-                <span>CSV导入</span>
+                <span>{"CSV\u5bfc\u5165"}</span>
                 <input
                   type="file"
                   accept=".csv"
-                  onChange={(event) => handleManualBoundaryFileImport("csv", event)}
+                  onChange={(event) => handleManualBoundaryFileImportImplemented("csv", event)}
                   style={{ position: "absolute", inset: 0, opacity: 0, cursor: "pointer" }}
                 />
               </label>
@@ -1818,33 +2114,54 @@ export default function BlastArea() {
               <table style={blastAreaTableStyle}>
                 <thead>
                   <tr>
-                    <th style={{ ...manualBoundaryTableHeaderStyle, width: "18%" }}>控制点</th>
-                    <th style={{ ...manualBoundaryTableHeaderStyle, width: "13%" }}>x</th>
-                    <th style={{ ...manualBoundaryTableHeaderStyle, width: "13%" }}>y</th>
-                    <th style={{ ...manualBoundaryTableHeaderStyle, width: "13%" }}>z</th>
-                    <th style={{ ...manualBoundaryTableHeaderStyle, width: "20%" }}>边界线</th>
-                    <th style={{ ...manualBoundaryTableHeaderStyle, width: "23%" }}>边界类型</th>
+                    <th style={{ ...manualBoundaryTableHeaderStyle, width: "16%" }}>控制点</th>
+                    <th style={{ ...manualBoundaryTableHeaderStyle, width: "12%" }}>x</th>
+                    <th style={{ ...manualBoundaryTableHeaderStyle, width: "12%" }}>y</th>
+                    <th style={{ ...manualBoundaryTableHeaderStyle, width: "12%" }}>z</th>
+                    <th style={{ ...manualBoundaryTableHeaderStyle, width: "18%" }}>边界线</th>
+                    <th style={{ ...manualBoundaryTableHeaderStyle, width: "30%" }}>边界类型</th>
                   </tr>
                 </thead>
                 <tbody>
                   {manualBoundaryRows.map((row) => (
                     <tr key={row.id}>
                       <td style={manualBoundaryTableCellStyle}>{row.controlPoint}</td>
-                      {(["x", "y", "z", "boundaryLine", "boundaryType"] as ManualBoundaryField[]).map((field) => (
-                        <td key={field} style={manualBoundaryTableCellStyle}>
-                          {field === "boundaryLine" ? (
-                            row.boundaryLine
-                          ) : (
-                            <input
-                              type="text"
-                              aria-label={`手动边界控制点${row.controlPoint}${field}`}
-                              value={row[field]}
-                              onChange={(e) => handleManualBoundaryChange(row.id, field, e.target.value)}
-                              style={manualBoundaryTableInputStyle}
-                            />
-                          )}
-                        </td>
-                      ))}
+                      {(["x", "y", "z", "boundaryLine", "boundaryType"] as ManualBoundaryField[]).map((field) => {
+                        const hasCoordinates = hasManualBoundaryCoordinates(row)
+
+                        return (
+                          <td key={field} style={manualBoundaryTableCellStyle}>
+                            {field === "boundaryLine" ? (
+                              row.boundaryLine
+                            ) : field === "boundaryType" ? (
+                              hasCoordinates ? (
+                                <select
+                                  aria-label={`手动边界控制点${row.controlPoint}边界类型`}
+                                  value={row.boundaryType === "-" ? "VARIABLE" : row.boundaryType}
+                                  onChange={(e) => handleManualBoundaryChange(row.id, "boundaryType", normalizeBoundaryType(e.target.value))}
+                                  style={manualBoundaryTypeSelectStyle}
+                                >
+                                  {SEGMENT_TYPE_OPTIONS.map((type) => (
+                                    <option key={type} value={type}>
+                                      {segmentTypeLabelMap[type]}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : (
+                                <span style={manualBoundaryUnknownTypeStyle}>-</span>
+                              )
+                            ) : (
+                              <input
+                                type="text"
+                                aria-label={`手动边界控制点${row.controlPoint}${field}`}
+                                value={row[field]}
+                                onChange={(e) => handleManualBoundaryChange(row.id, field, e.target.value)}
+                                style={manualBoundaryTableInputStyle}
+                              />
+                            )}
+                          </td>
+                        )
+                      })}
                     </tr>
                   ))}
                 </tbody>
@@ -1884,12 +2201,12 @@ export default function BlastArea() {
                 </button>
               </div>
               <div style={manualBoundaryControlRowStyle}>
-                <button type="button" onClick={handleManualBoundaryAddPointOrLine} style={manualBoundaryWideButtonStyle}>
+                <button type="button" onClick={handleManualBoundaryAddPointOrLineImplemented} style={manualBoundaryWideButtonStyle}>
                   添加边界点/线
                 </button>
               </div>
               <div style={manualBoundaryControlRowStyle}>
-                <button type="button" onClick={handleManualBoundaryDrawPlane} style={manualBoundaryPrimaryButtonStyle}>
+                <button type="button" onClick={handleManualBoundaryDrawPlaneImplemented} style={manualBoundaryPrimaryButtonStyle}>
                   确认并绘制爆区平面图
                 </button>
               </div>
@@ -2685,11 +3002,12 @@ export default function BlastArea() {
                 segmentTypes={segmentTypes}
                 selectedSegmentIndex={selectedSegmentIndex}
                 onSegmentTypeChange={(nextType) => {
-                  const curType = segmentTypes[selectedSegmentIndex] || "FREE"
+                  const curType = segmentTypes[selectedSegmentIndex] || "FREE_FACE"
                   if (nextType === curType) return
                   setSegmentTypes((prev) =>
                     prev.map((t, i) => (i === selectedSegmentIndex ? nextType : t))
                   )
+                  syncManualBoundaryRowsFromSegmentType(selectedSegmentIndex, nextType)
                 }}
                 onRequestClose={closeBlastSegmentPopover}
                 options={SEGMENT_TYPE_OPTIONS}
