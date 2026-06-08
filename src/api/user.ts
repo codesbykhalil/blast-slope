@@ -1,12 +1,64 @@
 import axios from 'axios'
 import cookie from 'js-cookie'
 import request from '~/utils/request'
+import { CurrentUser, UserRole } from '~/store/userStore'
 
-const api_name = '/user'
+const api_name = 'api/user'
 const isDev = import.meta.env.DEV
 
 // Token 过期时间（天）
 const TOKEN_EXPIRES_DAYS = 7
+
+const normalizeRole = (role: unknown): UserRole => {
+  const value = String(role || '').trim().toLowerCase()
+  return ['admin', 'administrator', 'manager', '管理员', '1'].includes(value) ? 'admin' : 'user'
+}
+
+const firstDefined = (...values: any[]) => values.find(value => value !== undefined && value !== null && value !== '')
+
+export const normalizeLoginUser = (response: UserResponse): CurrentUser => {
+  const source = {
+    ...(response.data || {}),
+    ...(response.map || {}),
+  }
+  const role = normalizeRole(firstDefined(source.role, source.userRole, source.admin))
+  const username = String(firstDefined(source.username, source.name, source.phone) || '')
+
+  return {
+    id: firstDefined(source.id, source.userId),
+    username,
+    phone: source.phone,
+    orgId: firstDefined(source.orgId, source.organizationId, source.org_id),
+    role,
+    isAdmin: role === 'admin',
+    status: source.status,
+  }
+}
+
+export const sanitizeLoginResponse = (response: UserResponse): SanitizedUserResponse => {
+  const currentUser = normalizeLoginUser(response)
+
+  return {
+    code: response.code,
+    msg: response.msg,
+    data: currentUser ? {
+      id: currentUser.id,
+      username: currentUser.username,
+      phone: currentUser.phone,
+      orgId: currentUser.orgId,
+      role: currentUser.role,
+      status: currentUser.status,
+    } : null,
+    map: {
+      ...(response.map || {}),
+      username: currentUser.username,
+      phone: currentUser.phone,
+      orgId: currentUser.orgId,
+      role: currentUser.role,
+      isAdmin: currentUser.isAdmin,
+    },
+  }
+}
 
 // 用户认证专用请求实例
 // 开发环境：直连认证服务器；生产环境：走相对路径，由 nginx 反代 /user/
@@ -26,6 +78,7 @@ authRequest.interceptors.request.use(
   config => {
     const token = cookie.get('user_token')
     if (token) {
+      config.headers = config.headers || {}
       config.headers['token'] = token
     }
     return config
@@ -41,7 +94,7 @@ authRequest.interceptors.response.use(
     
     // 登录成功，保存 token
     if (url.includes('/login') && isSuccess) {
-      const token = response.data.map?.user_token
+      const token = response.data.data?.user_token
       if (token) {
         cookie.set('user_token', token, { 
           expires: TOKEN_EXPIRES_DAYS,
@@ -62,9 +115,32 @@ interface UserResponse {
   code: number
   msg: string | null
   data: {
+    id?: string | number
+    userId?: string | number
     phone?: string
     username?: string
-    password: string
+    name?: string
+    password?: string
+    orgId?: string | number
+    organizationId?: string | number
+    org_id?: string | number
+    role?: string
+    userRole?: string
+    admin?: string | number | boolean
+    status?: number
+  } | null
+  map: Record<string, any>
+}
+
+interface SanitizedUserResponse {
+  code: number
+  msg: string | null
+  data: {
+    id?: string | number
+    username: string
+    phone?: string
+    orgId?: string | number
+    role: UserRole
     status?: number
   } | null
   map: Record<string, any>

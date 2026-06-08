@@ -5,7 +5,7 @@ import useDesignEditorContext from "~/hooks/useDesignEditorContext"
 import { DesignType } from "~/interfaces/DesignEditor"
 import { useNavigate } from "react-router-dom"
 import { useUserStore } from '~/store/userStore'
-import { userApi } from '~/api/user'
+import { sanitizeLoginResponse, userApi } from '~/api/user'
 import { toaster } from 'baseui/toast'
 import { toast } from 'react-toastify'
 import { SITE_LOGO_URL } from "~/constants/siteLogo"
@@ -132,7 +132,7 @@ function UserAvatar({ name, size = 40 }: { name: string; size?: number }) {
 function MainEditor() {
   const { setEditorType, setEditorConfig } = useDesignEditorContext()
   const navigate = useNavigate()
-  const { isLoggedIn, username, setUsername, setIsLoggedIn, setUserInfo } = useUserStore()
+  const { isLoggedIn, username, setUsername, setIsLoggedIn, setUserInfo, clearSession } = useUserStore()
   const { setSelectedRockType, setSelectedRockTypeId, setSelectedStrength, setSelectedRangeIndex } = useRockStore()
   const { resetValues } = useRockStructureFaceStore()
   const { resetStructure } = useRockStructureStore()
@@ -189,7 +189,9 @@ function MainEditor() {
       icon: SITE_LOGO_URL,
       title: "边坡爆破设计",
     })
-    navigate("/index")
+    const targetPath = sessionStorage.getItem('targetPath') || '/index'
+    sessionStorage.removeItem('targetPath')
+    navigate(targetPath)
   }
 
   const handleSwitchAccount = () => {
@@ -248,8 +250,7 @@ function MainEditor() {
       setSelectedRangeIndex(null)
       resetValues()
       resetStructure()
-      setIsLoggedIn(false)
-      setUserInfo(null)
+      clearSession()
       setUsername('') // 清除用户名
       setEditorType('NONE')
       setShowUserDropdown(false)
@@ -275,15 +276,10 @@ function MainEditor() {
       })
       
       if (loginResponse.data.code === 1) {
-        const userInfo = {
-          code: loginResponse.data.code,
-          msg: loginResponse.data.msg,
-          map: loginResponse.data.map || {},
-          data: loginResponse.data.data
-        }
+        const userInfo = sanitizeLoginResponse(loginResponse.data)
         setIsLoggedIn(true)
         setUserInfo(userInfo)
-        setUsername(loginForm.username)
+        setUsername(userInfo.data?.username || loginForm.username)
         toaster.positive('登录成功', { autoHideDuration: 2000 })
         setShowLoginModal(false)
         // 登录成功后立即进入工作区

@@ -318,7 +318,21 @@ export function syncProjectDataFromStores(): void {
       updateProjectData({ workfaceId: workFace });
     }
 
-    // 10. 现场工况与参数设计（从 SavedProjectMessage）
+    // 10. 组织信息（从登录会话缓存）
+    try {
+      const userStorage = localStorage.getItem('user-storage');
+      if (userStorage) {
+        const parsed = JSON.parse(userStorage);
+        const orgId = parsed.state?.currentUser?.orgId || parsed.state?.userInfo?.map?.orgId;
+        if (orgId) {
+          updateProjectData({ orgId: String(orgId) });
+        }
+      }
+    } catch (e) {
+      console.warn('读取用户组织信息失败:', e);
+    }
+
+    // 11. 现场工况与参数设计（从 SavedProjectMessage）
     try {
       const savedProjectMessage = sessionStorage.getItem('SavedProjectMessage');
       if (savedProjectMessage) {

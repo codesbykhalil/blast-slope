@@ -7,32 +7,29 @@ interface AuthGuardProps {
   children: React.ReactNode
 }
 
+const PUBLIC_PATHS = ['/']
+
 export default function AuthGuard({ children }: AuthGuardProps) {
-  const { isLoggedIn, setIsLoggedIn, setUserInfo } = useUserStore()
+  const { isLoggedIn, setIsLoggedIn, clearSession } = useUserStore()
   const location = useLocation()
   const navigate = useNavigate()
 
   React.useEffect(() => {
-    // 检查token状态
-    const token = cookie.get('user_token')
-    const hasToken = !!token
+    const hasToken = Boolean(cookie.get('user_token'))
 
-    // token优先级最高
     if (hasToken !== isLoggedIn) {
-      setIsLoggedIn(hasToken)
-      if (!hasToken) {
-        setUserInfo(null)
+      if (hasToken) {
+        setIsLoggedIn(true)
+      } else {
+        clearSession()
       }
     }
 
-    const publicPaths = ['/']
-    
-    // 如果未登录且不在公开页面（首页），重定向到首页
-    if (!hasToken && !publicPaths.includes(location.pathname)) {
+    if (!hasToken && !PUBLIC_PATHS.includes(location.pathname)) {
       sessionStorage.setItem('targetPath', location.pathname)
-      navigate('/')
+      navigate('/', { replace: true })
     }
-  }, [isLoggedIn, location.pathname, navigate, setIsLoggedIn, setUserInfo])
+  }, [clearSession, isLoggedIn, location.pathname, navigate, setIsLoggedIn])
 
   return <>{children}</>
 }

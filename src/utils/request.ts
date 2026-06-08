@@ -18,7 +18,6 @@ request.interceptors.request.use(
     
     const token = cookie.get('user_token')
     if (token) {
-      expires: 30,
       config.headers['token'] = token
     }
 
@@ -48,14 +47,13 @@ request.interceptors.response.use(
     // 处理 token 失效（401）
     if (error.response?.status === 401) {
       cookie.remove('user_token', { path: '/' })
-      useUserStore.getState().setIsLoggedIn(false)
-      useUserStore.getState().setUserInfo(null)
+      useUserStore.getState().clearSession()
       
       const currentPath = window.location.pathname
-      if (currentPath !== '/login') {
+      if (currentPath !== '/') {
         sessionStorage.setItem('targetPath', currentPath)
       }
-      window.location.href = '/login'
+      window.location.href = '/'
     }
     return Promise.reject(error)
   }

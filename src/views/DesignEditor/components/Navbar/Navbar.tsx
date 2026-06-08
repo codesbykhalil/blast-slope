@@ -157,6 +157,26 @@ const Title = styled(Block, {
   borderLeft: "3px solid rgba(255, 255, 255, 0.8)",
 })
 
+const CurrentProjectTitle = styled("div", {
+  position: "absolute",
+  left: "50%",
+  top: "50%",
+  transform: "translate(-50%, -50%)",
+  maxWidth: "34vw",
+  minWidth: "160px",
+  padding: "0 16px",
+  color: "#ffffff",
+  fontSize: "15px",
+  fontWeight: 700,
+  lineHeight: "32px",
+  textAlign: "center",
+  whiteSpace: "nowrap",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  pointerEvents: "none",
+  textShadow: "0 1px 3px rgba(0, 0, 0, 0.22)",
+})
+
 const UserMenuContainer = styled("div", {
   position: "fixed",
   top: 0,
@@ -273,14 +293,14 @@ function UserAvatar({ name, size = 36 }: { name: string; size?: number }) {
 function UserMenu({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate()
   const { setEditorType } = useDesignEditorContext()
-  const { setIsLoggedIn, setUserInfo, setUsername, userInfo, username: storedUsername } = useUserStore()
+  const { clearSession, currentUser, userInfo, username: storedUsername } = useUserStore()
   // 这里直接用 useRockStore 获取岩石相关 setter，不会影响原有需求
   const { setSelectedRockType, setSelectedRockTypeId, setSelectedStrength, setSelectedRangeIndex } = useRockStore()
   const { resetValues } = useRockStructureFaceStore()
   const { resetStructure } = useRockStructureStore()
   
   // 获取用户名
-  const username = storedUsername || userInfo?.map?.username || userInfo?.map?.role || '用户'
+  const username = currentUser?.username || storedUsername || userInfo?.map?.username || '用户'
   
   const handleMenuItemClick = async (label: string) => {
     // 退出登录
@@ -302,8 +322,7 @@ function UserMenu({ onClose }: { onClose: () => void }) {
         setSelectedRangeIndex(null)
         resetValues()
         resetStructure()
-        setIsLoggedIn(false)
-        setUserInfo(null)
+        clearSession()
         // 不清除用户名，保留用户信息
         setEditorType('NONE')
         onClose()
@@ -389,13 +408,16 @@ const Navbar = () => {
   const [dropdownVisible, setDropdownVisible] = useState(false)
   const [cloudFileVisible, setCloudFileVisible] = useState(false)
   const [saveFileModalVisible, setSaveFileModalVisible] = useState(false)
+  const [currentProjectTitle, setCurrentProjectTitle] = useState(() => {
+    return sessionStorage.getItem('currentProjectTitle') || ''
+  })
   const anchorRef = useRef<HTMLDivElement>(null)
   const fileButtonRef = useRef<HTMLDivElement>(null)
   const closeAllPanels = usePanelStore(state => state.closeAllPanels)
   
   // 获取用户信息 - 优先使用单独存储的用户名
-  const { userInfo, username: storedUsername } = useUserStore()
-  const username = storedUsername || userInfo?.map?.username || userInfo?.map?.role || '用户'
+  const { currentUser, userInfo, username: storedUsername } = useUserStore()
+  const username = currentUser?.username || storedUsername || userInfo?.map?.username || '用户'
 
   const handleOpenFile = () => {
     closeAllPanels()
@@ -495,6 +517,12 @@ const Navbar = () => {
         </Title>
       </TitleContainer>
 
+      {currentProjectTitle && (
+        <CurrentProjectTitle title={currentProjectTitle}>
+          {currentProjectTitle}
+        </CurrentProjectTitle>
+      )}
+
       <Block display="flex" alignItems="center" gridGap="1rem">
         <Block display="flex" gridGap="12px">
           {/* 用 div 包裹按钮和下拉菜单，便于定位 */}
@@ -521,8 +549,14 @@ const Navbar = () => {
             <CreateProjectModel
               visible={dropdownVisible}
               onClose={() => setDropdownVisible(false)}
-              onConfirm={(project, tunnel) => {
-                // 这里可以处理选择结果
+              onConfirm={(project, tunnel, workArea, stakeNumber) => {
+                const title = [project, tunnel, workArea, stakeNumber]
+                  .map(item => item.trim())
+                  .filter(Boolean)
+                  .join(' / ')
+
+                setCurrentProjectTitle(title)
+                sessionStorage.setItem('currentProjectTitle', title)
                 setDropdownVisible(false)
               }}
               anchorRef={anchorRef}
