@@ -1,8 +1,6 @@
 import React, { useEffect, useRef, useState } from "react"
-import {
-  createProjectApi,
-  Project,
-} from "~/api/createProject"
+import { createProjectApi } from "~/api/createProject"
+import { projectsTree, Project } from "~/api/projectsTree"
 import { initProjectData } from "~/utils/projectDataManager"
 import ProjectManager from "~/utils/projectManager"
 
@@ -163,27 +161,36 @@ const CreateProjectModel: React.FC<{
   const [loading, setLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState("")
+  const [hasLoadedProjects, setHasLoadedProjects] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (visible) {
-      loadProjects()
+      if (!hasLoadedProjects || projects.length === 0) {
+        loadProjects()
+      }
     } else {
       setShowInputModal(false)
       setErrorMessage("")
     }
-  }, [visible])
+  }, [visible, hasLoadedProjects, projects.length])
 
   const loadProjects = async () => {
     setLoading(true)
     setErrorMessage("")
 
     try {
-      const response = await createProjectApi.getProjectsTree()
+      const response = await projectsTree.getProjectsTree()
+      if (response.code !== 1) {
+        throw new Error(response.msg || "工程树加载失败")
+      }
+
       setProjects(response.data)
+      setHasLoadedProjects(true)
     } catch (error) {
       console.error("加载工程树失败:", error)
       setProjects([])
+      setHasLoadedProjects(false)
       setErrorMessage("工程树加载失败，请稍后重试")
     } finally {
       setLoading(false)
@@ -213,7 +220,7 @@ const CreateProjectModel: React.FC<{
   }, [visible, onClose, anchorRef, showInputModal])
 
   const currentProject = projects.find(project => project.id === selectedProject)
-  const currentTunnel = currentProject?.tunnels.find(tunnel => tunnel.id === selectedTunnel)
+  const currentTunnel = currentProject?.subprojects.find(tunnel => tunnel.id === selectedTunnel)
   const currentWorkArea = currentTunnel?.work_areas.find(workArea => workArea.id === selectedWorkArea)
   const isSelectionComplete = Boolean(currentProject && currentTunnel && currentWorkArea)
 
@@ -324,7 +331,7 @@ const CreateProjectModel: React.FC<{
         <div style={{ borderRight: "1px solid #e6e6e6", padding: "18px", minWidth: 150, background: "#fff" }}>
           <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 12 }}>选择分项工程</div>
           {!selectedProject && <div style={{ color: "#bbb", marginTop: 10, fontSize: 14 }}>请先选择工程</div>}
-          {currentProject?.tunnels.map((tunnel) => (
+          {currentProject?.subprojects.map((tunnel) => (
             <div
               key={tunnel.id}
               style={{

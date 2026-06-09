@@ -3,7 +3,6 @@ import request from "~/utils/request"
 export interface WorkArea {
   id: number | string
   name: string
-  code?: string
   tunnel_id?: number | string
   status?: number
   created_at?: string
@@ -14,7 +13,6 @@ export interface WorkArea {
 export interface Tunnel {
   id: number | string
   name: string
-  code?: string
   project_id?: number | string
   status?: number
   created_at?: string
@@ -25,7 +23,6 @@ export interface Tunnel {
 export interface Project {
   id: number | string
   name: string
-  code?: string
   status?: number
   created_at?: string
   updated_at?: string
