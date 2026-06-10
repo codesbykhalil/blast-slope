@@ -38,8 +38,8 @@ interface UserState {
 }
 
 const normalizeRole = (role: unknown): UserRole => {
-  const value = String(role || '').trim().toLowerCase()
-  return ['admin', 'administrator', 'manager', '管理员', '1'].includes(value) ? 'admin' : 'user'
+  const value = String(role ?? '').trim().toLowerCase()
+  return ['admin', 'administrator', 'manager', '管理员', '0', 'true'].includes(value) ? 'admin' : 'user'
 }
 
 const toCurrentUser = (info: LegacyUserInfo | null): CurrentUser | null => {

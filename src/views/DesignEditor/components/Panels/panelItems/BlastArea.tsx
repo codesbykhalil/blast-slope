@@ -1115,33 +1115,6 @@ export default function BlastArea() {
   const hasManualSelectionPoints = selectionPoints.length > 0;
   // 后端API调用状态
   const [isProcessing, setIsProcessing] = useState(false);
-  const step1Done = hasValidCoordData || hasManualSelectionPoints
-  const step2Done = hasBoundaryData
-  const step3Done =
-    blastBoundarySegments.length > 0 &&
-    boundaryConfigSignature === boundarySignature &&
-    boundarySegmentTypes.length === blastBoundaryMicroCount
-  const step1InProgress = (isSelectingPoints || isProcessing) && !step1Done
-  const step2InProgress = step1Done && isProcessing && !step2Done
-  const step3InProgress = step2Done && !step3Done && showBlastAreaPlane
-
-  const stepColorDone = "#111111"
-  const stepColorActive = "#a3a3a3"
-  const stepColorPending = "#e5e7eb"
-  const stepTextPrimary = "#111111"
-  const stepTextMuted = "#9ca3af"
-
-  const step1ConnectorColor = step1Done
-    ? stepColorDone
-    : step1InProgress
-      ? stepColorActive
-      : stepColorPending
-  // 仅随步骤 2 的完成/进行态变色；勿用 step1Done，否则重做步骤 1 时仍会显示「已完成」的黑色连线
-  const step2ConnectorColor = step2Done
-    ? stepColorDone
-    : step2InProgress
-      ? stepColorActive
-      : stepColorPending
 
   // 调用后端API处理选点数据
   const callBackendAPI = useCallback(async () => {
@@ -2004,81 +1977,7 @@ export default function BlastArea() {
       <Scrollable>
         <Block padding={"0 1.5rem 0"}>
           
-          <Block $style={{ ...(containerSpacingStyle as any), position: "relative", paddingLeft: "24px" }} marginTop="0">
-            <Block
-              $style={{
-                position: "absolute",
-                left: 0,
-                top: "0px",
-                bottom: "0px",
-                width: "16px"
-              }}
-            >
-              <Block
-                $style={{
-                  position: "absolute",
-                  left: "50%",
-                  top: "50%",
-                  width: "2px",
-                  height: "calc(50% - 8px)",
-                  transform: "translate(-50%, -50%)",
-                }}
-              >
-                <Block
-                  $style={{
-                    position: "absolute",
-                    left: 0,
-                    top: 0,
-                    width: "2px",
-                    height: "calc(100% - 6px)",
-                    backgroundColor: step1ConnectorColor,
-                  }}
-                />
-                <Block
-                  $style={{
-                    position: "absolute",
-                    left: "50%",
-                    bottom: 0,
-                    transform: "translateX(-50%)",
-                    width: 0,
-                    height: 0,
-                    borderLeft: "4px solid transparent",
-                    borderRight: "4px solid transparent",
-                    borderTop: `6px solid ${step1ConnectorColor}`,
-                  }}
-                />
-              </Block>
-              <Block
-                $style={{
-                  position: "absolute",
-                  left: 0,
-                  top: "19px",
-                  transform: "translateY(-50%)",
-                  boxSizing: "border-box",
-                  width: "16px",
-                  height: "16px",
-                  borderRadius: "50%",
-                  backgroundColor: "transparent",
-                  border: `2px solid ${
-                    step1Done
-                      ? stepColorDone
-                      : step1InProgress
-                        ? stepColorActive
-                        : stepColorPending
-                  }`,
-                  color:
-                    step1Done || step1InProgress ? stepTextPrimary : stepTextMuted,
-                  fontSize: "10px",
-                  fontWeight: 600,
-                  lineHeight: 1,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center"
-                }}
-              >
-                <span style={{ display: "block", transform: "translateY(-1px)" }}>1</span>
-              </Block>
-            </Block>
+          <Block $style={{ ...(containerSpacingStyle as any) }} marginTop="0">
 
           {/* 手动定义爆破区域边界(段) */}
           <Block $style={{ marginBottom: "0.75rem" }} marginTop="0">
@@ -2415,82 +2314,7 @@ export default function BlastArea() {
           {/* 智能识别坡顶坡脚线 */}
           </Block>
 
-          <Block $style={{ ...(containerSpacingStyle as any), position: "relative", paddingLeft: "24px" }}>
-            <Block
-              $style={{
-                position: "absolute",
-                left: 0,
-                top: "0px",
-                bottom: "0px",
-                width: "16px"
-              }}
-            >
-              <Block
-                $style={{
-                  position: "absolute",
-                  left: "50%",
-                  top: "50%",
-                  width: "2px",
-                  height: "calc(50% - 8px)",
-                  transform: "translate(-50%, -50%)",
-                }}
-              >
-                <Block
-                  $style={{
-                    position: "absolute",
-                    left: 0,
-                    top: 0,
-                    width: "2px",
-                    height: "calc(100% - 6px)",
-                    backgroundColor: step2ConnectorColor,
-                  }}
-                />
-                <Block
-                  $style={{
-                    position: "absolute",
-                    left: "50%",
-                    bottom: 0,
-                    transform: "translateX(-50%)",
-                    width: 0,
-                    height: 0,
-                    borderLeft: "4px solid transparent",
-                    borderRight: "4px solid transparent",
-                    borderTop: `6px solid ${step2ConnectorColor}`,
-                  }}
-                />
-              </Block>
-              <Block
-                $style={{
-                  position: "absolute",
-                  left: 0,
-                  top: 0,
-                  boxSizing: "border-box",
-                  width: "16px",
-                  height: "16px",
-                  borderRadius: "50%",
-                  backgroundColor: "transparent",
-                  border: `2px solid ${
-                    step2Done
-                      ? stepColorDone
-                      : step2InProgress
-                        ? stepColorActive
-                        : stepColorPending
-                  }`,
-                  color:
-                    step2Done || step2InProgress || step1Done
-                      ? stepTextPrimary
-                      : stepTextMuted,
-                  fontSize: "10px",
-                  fontWeight: 600,
-                  lineHeight: 1,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center"
-                }}
-              >
-                <span style={{ display: "block", transform: "translateY(-1px)" }}>2</span>
-              </Block>
-            </Block>
+          <Block $style={{ ...(containerSpacingStyle as any) }}>
             <Block $style={sectionTitleContainerStyle as any}>
               <span style={sectionTitleBarStyle}></span>
               <span style={sectionTitleStyle}>智能识别坡顶坡脚线</span>
@@ -2822,48 +2646,7 @@ export default function BlastArea() {
           </Block>
 
           {/* 边界设置 */}
-          <Block $style={{ ...(containerSpacingStyle as any), position: "relative", paddingLeft: "24px" }} marginTop="1rem">
-              <Block
-                $style={{
-                  position: "absolute",
-                  left: 0,
-                  top: "0px",
-                  bottom: "0px",
-                  width: "16px"
-                }}
-              >
-                <Block
-                  $style={{
-                    position: "absolute",
-                    left: 0,
-                    top: 0,
-                    boxSizing: "border-box",
-                    width: "16px",
-                    height: "16px",
-                    borderRadius: "50%",
-                    backgroundColor: "transparent",
-                    border: `2px solid ${
-                      step3Done
-                        ? stepColorDone
-                        : step3InProgress
-                          ? stepColorActive
-                          : stepColorPending
-                    }`,
-                    color:
-                      step3Done || step3InProgress || step2Done
-                        ? stepTextPrimary
-                        : stepTextMuted,
-                    fontSize: "10px",
-                    fontWeight: 600,
-                    lineHeight: 1,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center"
-                  }}
-                >
-                  <span style={{ display: "block", transform: "translateY(-1px)" }}>3</span>
-                </Block>
-              </Block>
+          <Block $style={{ ...(containerSpacingStyle as any) }} marginTop="1rem">
 
               <Block $style={sectionTitleContainerStyle as any}>
                 <span style={sectionTitleBarStyle}></span>
