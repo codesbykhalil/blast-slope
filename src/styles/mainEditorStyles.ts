@@ -77,6 +77,31 @@ export const LoginButton = styled("button", {
   },
 })
 
+export const RegisterButton = styled("button", {
+  padding: "8px 24px",
+  backgroundColor: "#ffffff",
+  color: "#111111",
+  border: "1px solid #cfd4dc",
+  borderRadius: "18px",
+  fontSize: "14px",
+  fontWeight: "500",
+  cursor: "pointer",
+  transition: "background-color 0.2s, border-color 0.2s, transform 0.2s, box-shadow 0.2s",
+  ":hover": {
+    backgroundColor: "#f3f4f6",
+    borderColor: "#b8bec8",
+    color: "#111111",
+    transform: "translateY(-1px)",
+    boxShadow: "0 4px 12px rgba(17, 24, 39, 0.08)",
+  },
+  ":active": {
+    backgroundColor: "#e9ebef",
+    borderColor: "#aeb5c0",
+    transform: "translateY(0)",
+    boxShadow: "none",
+  },
+})
+
 export const UserMenu = styled("div", {
   position: "relative",
   display: "flex",

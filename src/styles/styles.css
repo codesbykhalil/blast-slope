@@ -49,3 +49,49 @@ input[type="number"] {
     transform: translateY(-1px) !important;
     box-shadow: 0 4px 6px rgba(37, 99, 235, 0.4) !important;
 }
+
+.auth-mode-fade {
+    transform-origin: center center;
+    animation: authModeFade 220ms ease-out;
+}
+
+.auth-mode-fade.is-leaving {
+    opacity: 0;
+    transform: scale(0.96);
+    transition: opacity 140ms ease-in, transform 140ms ease-in;
+}
+
+@keyframes authModeFade {
+    from {
+        opacity: 0;
+        transform: scale(0.96);
+    }
+
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+.modal-center-fade {
+    transform-origin: center center;
+    animation: modalCenterFade 220ms ease-out;
+}
+
+.modal-center-fade.is-closing {
+    opacity: 0;
+    transform: scale(0.94);
+    transition: opacity 160ms ease-in, transform 160ms ease-in;
+}
+
+@keyframes modalCenterFade {
+    from {
+        opacity: 0;
+        transform: scale(0.94);
+    }
+
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}

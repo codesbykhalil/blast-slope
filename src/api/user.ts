@@ -10,8 +10,8 @@ const isDev = import.meta.env.DEV
 const TOKEN_EXPIRES_DAYS = 7
 
 const normalizeRole = (role: unknown): UserRole => {
-  const value = String(role || '').trim().toLowerCase()
-  return ['admin', 'administrator', 'manager', '管理员', '1'].includes(value) ? 'admin' : 'user'
+  const value = String(role ?? '').trim().toLowerCase()
+  return ['admin', 'administrator', 'manager', '管理员', '0', 'true'].includes(value) ? 'admin' : 'user'
 }
 
 const firstDefined = (...values: any[]) => values.find(value => value !== undefined && value !== null && value !== '')
@@ -146,11 +146,43 @@ interface SanitizedUserResponse {
   map: Record<string, any>
 }
 
+export interface RegisterRequest {
+  phone: string
+  password: string
+  orgId: string | number
+  userName?: string
+  realName?: string
+}
+
+interface RegisterResponse {
+  code: number
+  msg: string | null
+  data: {
+    id?: string | number
+    userName?: string
+    realName?: string
+    phone?: string
+    status?: number
+    role?: number | string
+    orgId?: string | number
+  } | string | null
+  map: Record<string, any>
+}
+
 export const userApi = {
   // 用户登录（使用生产环境）
   login: (data: { phone: string; password: string }): Promise<{ data: UserResponse }> => {
     return authRequest({
       url: `${api_name}/login`,
+      method: 'post',
+      data
+    })
+  },
+
+  // 用户注册（公开接口，注册成功后不自动登录）
+  register: (data: RegisterRequest): Promise<{ data: RegisterResponse }> => {
+    return authRequest({
+      url: `${api_name}/register`,
       method: 'post',
       data
     })
