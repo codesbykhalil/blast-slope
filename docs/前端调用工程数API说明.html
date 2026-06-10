@@ -1,0 +1,722 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>创建新项目工程树 API 改动说明</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f5f7fb;
+      --panel: #ffffff;
+      --ink: #182033;
+      --muted: #667085;
+      --line: #d9e0ea;
+      --soft-line: #e9edf4;
+      --accent: #2563eb;
+      --accent-soft: #e8f0ff;
+      --ok: #16845b;
+      --warn: #b45309;
+      --danger: #c2410c;
+      --code-bg: #101828;
+      --code-ink: #e6edf7;
+      --shadow: 0 14px 40px rgba(25, 36, 60, 0.09);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Noto Sans SC", "Microsoft YaHei", Arial, sans-serif;
+      font-size: 15px;
+      line-height: 1.72;
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
+
+    .page {
+      min-height: 100dvh;
+      display: grid;
+      grid-template-columns: 280px minmax(0, 1fr);
+    }
+
+    .sidebar {
+      position: sticky;
+      top: 0;
+      height: 100dvh;
+      padding: 28px 22px;
+      border-right: 1px solid var(--line);
+      background: #eef3fb;
+      overflow-y: auto;
+    }
+
+    .brand {
+      display: grid;
+      gap: 6px;
+      padding-bottom: 22px;
+      border-bottom: 1px solid var(--line);
+      margin-bottom: 20px;
+    }
+
+    .brand strong {
+      font-size: 20px;
+      line-height: 1.25;
+    }
+
+    .brand span {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .nav {
+      display: grid;
+      gap: 6px;
+    }
+
+    .nav a {
+      display: block;
+      padding: 8px 10px;
+      border-radius: 6px;
+      color: #344054;
+      font-size: 14px;
+    }
+
+    .nav a:hover {
+      background: rgba(37, 99, 235, 0.08);
+      text-decoration: none;
+    }
+
+    main {
+      padding: 38px 44px 56px;
+    }
+
+    .content {
+      max-width: 1080px;
+      margin: 0 auto;
+      display: grid;
+      gap: 22px;
+    }
+
+    .hero {
+      background: var(--panel);
+      border: 1px solid var(--soft-line);
+      border-radius: 8px;
+      padding: 30px;
+      box-shadow: var(--shadow);
+    }
+
+    .eyebrow {
+      color: var(--accent);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin: 0 0 8px;
+    }
+
+    h1,
+    h2,
+    h3 {
+      margin: 0;
+      line-height: 1.3;
+    }
+
+    h1 {
+      font-size: 30px;
+      letter-spacing: 0;
+    }
+
+    h2 {
+      font-size: 22px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--soft-line);
+      margin-bottom: 14px;
+    }
+
+    h3 {
+      font-size: 17px;
+      margin-bottom: 8px;
+    }
+
+    p {
+      margin: 0 0 12px;
+    }
+
+    .hero p {
+      max-width: 76ch;
+      color: var(--muted);
+      margin-top: 14px;
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 22px;
+    }
+
+    .summary-item {
+      border: 1px solid var(--soft-line);
+      border-radius: 8px;
+      padding: 14px;
+      background: #fbfdff;
+    }
+
+    .summary-item b {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 14px;
+    }
+
+    .summary-item span {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    section {
+      background: var(--panel);
+      border: 1px solid var(--soft-line);
+      border-radius: 8px;
+      padding: 24px;
+      box-shadow: 0 8px 26px rgba(25, 36, 60, 0.05);
+    }
+
+    .callout {
+      border-left: 4px solid var(--accent);
+      background: var(--accent-soft);
+      padding: 12px 14px;
+      border-radius: 6px;
+      margin: 14px 0;
+    }
+
+    .callout strong {
+      color: #1d4ed8;
+    }
+
+    .plain-list {
+      margin: 0;
+      padding-left: 20px;
+    }
+
+    .plain-list li {
+      margin: 7px 0;
+    }
+
+    .flow {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .step {
+      min-height: 136px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 13px;
+      background: #fbfcff;
+      position: relative;
+    }
+
+    .step::after {
+      content: "";
+      position: absolute;
+      right: -9px;
+      top: 50%;
+      width: 8px;
+      height: 1px;
+      background: var(--line);
+    }
+
+    .step:last-child::after {
+      display: none;
+    }
+
+    .step-number {
+      display: inline-grid;
+      place-items: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 700;
+      font-size: 13px;
+      margin-bottom: 10px;
+    }
+
+    .step b {
+      display: block;
+      margin-bottom: 5px;
+    }
+
+    .step span {
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.55;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      margin-top: 12px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 720px;
+      background: #fff;
+    }
+
+    th,
+    td {
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--soft-line);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      background: #f2f5fa;
+      color: #344054;
+      font-size: 13px;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    code {
+      padding: 2px 5px;
+      border-radius: 5px;
+      background: #eef2f7;
+      color: #1f2937;
+      font-family: Consolas, Monaco, "Courier New", monospace;
+      font-size: 0.92em;
+    }
+
+    pre {
+      margin: 12px 0 0;
+      overflow-x: auto;
+      border-radius: 8px;
+      background: var(--code-bg);
+      color: var(--code-ink);
+      padding: 16px;
+      line-height: 1.58;
+    }
+
+    pre code {
+      padding: 0;
+      background: transparent;
+      color: inherit;
+      font-size: 13px;
+    }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border-radius: 999px;
+      padding: 3px 9px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .status.ok {
+      color: var(--ok);
+      background: #e8f7f0;
+    }
+
+    .status.warn {
+      color: var(--warn);
+      background: #fff3df;
+    }
+
+    .file-list {
+      display: grid;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .file {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 12px;
+      background: #fbfcff;
+    }
+
+    .file b {
+      display: block;
+      margin-bottom: 4px;
+      font-family: Consolas, Monaco, "Courier New", monospace;
+      font-size: 13px;
+    }
+
+    .file span {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .decision {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-top: 12px;
+    }
+
+    .decision-card {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 14px;
+      background: #fbfcff;
+    }
+
+    .decision-card.chosen {
+      border-color: rgba(37, 99, 235, 0.35);
+      background: var(--accent-soft);
+    }
+
+    .footer-note {
+      color: var(--muted);
+      font-size: 13px;
+      text-align: center;
+      padding: 12px 0 0;
+    }
+
+    @media (max-width: 980px) {
+      .page {
+        grid-template-columns: 1fr;
+      }
+
+      .sidebar {
+        position: relative;
+        height: auto;
+        border-right: none;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .nav {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      main {
+        padding: 24px 16px 40px;
+      }
+
+      .summary-grid,
+      .decision,
+      .flow {
+        grid-template-columns: 1fr;
+      }
+
+      .step {
+        min-height: auto;
+      }
+
+      .step::after {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <aside class="sidebar">
+      <div class="brand">
+        <strong>工程树 API 改动说明</strong>
+        <span>创建新项目弹窗现在渲染后端返回的工程 / 分项工程 / 工区数据。</span>
+      </div>
+      <nav class="nav" aria-label="文档导航">
+        <a href="#overview">改动概览</a>
+        <a href="#timing">调用时机</a>
+        <a href="#flow">交互流程</a>
+        <a href="#data">数据结构</a>
+        <a href="#files">涉及文件</a>
+        <a href="#verify">验证方式</a>
+      </nav>
+    </aside>
+
+    <main>
+      <div class="content">
+        <header class="hero" id="overview">
+          <p class="eyebrow">Frontend Change Note</p>
+          <h1>创建新项目时，工程选择列表改为渲染 <code>projectsTree</code> 接口数据</h1>
+          <p>
+            这次调整的核心目标很简单：用户点击顶部“创建新项目”后，弹出的三级选择面板不再依赖旧的 mock/临时工程树，
+            而是调用 <code>import { projectsTree } from "~/api/projectsTree"</code> 对应的后端接口，
+            按后端返回的工程、分项工程、工区三级结构渲染。
+          </p>
+
+          <div class="summary-grid">
+            <div class="summary-item">
+              <b>请求入口</b>
+              <span><code>projectsTree.getProjectsTree()</code></span>
+            </div>
+            <div class="summary-item">
+              <b>请求时机</b>
+              <span>点击“创建新项目”并打开弹窗时请求。</span>
+            </div>
+            <div class="summary-item">
+              <b>渲染字段</b>
+              <span><code>data[].subprojects[].work_areas[]</code></span>
+            </div>
+          </div>
+        </header>
+
+        <section id="timing">
+          <h2>为什么选择“点击创建新项目时请求”</h2>
+          <p>
+            这里有两个可选方案：项目运行成功后预先请求，或者用户点击“创建新项目”时再请求。
+            我这次采用的是后者，也就是弹窗打开时请求。
+          </p>
+
+          <div class="decision">
+            <div class="decision-card chosen">
+              <h3>当前采用：点击时请求</h3>
+              <ul class="plain-list">
+                <li>用户真的要创建项目时才加载工程树，避免页面启动时多一次不必要请求。</li>
+                <li>能拿到更接近当前时刻的后台配置，适合工程树会被管理员维护的场景。</li>
+                <li>第一次加载成功后，组件内会记录 <code>hasLoadedProjects</code>，重复开关弹窗时优先复用已有数据。</li>
+              </ul>
+            </div>
+
+            <div class="decision-card">
+              <h3>备选方案：启动后预请求</h3>
+              <ul class="plain-list">
+                <li>优点是用户第一次打开弹窗时更快。</li>
+                <li>缺点是每次进入页面都会请求，即使用户不创建项目也会请求。</li>
+                <li>如果后台工程树刚刚被更新，预请求到的数据可能比点击时请求更旧。</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="callout">
+            <strong>结论：</strong>
+            对这个功能来说，“点击时请求 + 成功后缓存”更平衡：既不会拖慢页面进入，也不会频繁请求接口。
+          </div>
+        </section>
+
+        <section id="flow">
+          <h2>用户操作与前端调用流程</h2>
+          <div class="flow" aria-label="创建新项目流程">
+            <div class="step">
+              <span class="step-number">1</span>
+              <b>点击创建新项目</b>
+              <span>Navbar 中打开 <code>CreateProjectModel</code> 弹窗。</span>
+            </div>
+            <div class="step">
+              <span class="step-number">2</span>
+              <b>加载工程树</b>
+              <span>弹窗可见时调用 <code>projectsTree.getProjectsTree()</code>。</span>
+            </div>
+            <div class="step">
+              <span class="step-number">3</span>
+              <b>渲染三级列表</b>
+              <span>左列工程，中列分项工程，右列工区。</span>
+            </div>
+            <div class="step">
+              <span class="step-number">4</span>
+              <b>输入桩号</b>
+              <span>三级选择完成后，点击下一步，输入自定义桩号。</span>
+            </div>
+            <div class="step">
+              <span class="step-number">5</span>
+              <b>创建用户项目</b>
+              <span>调用 <code>createProjectApi.createUserProject()</code>，后续使用后端返回的 <code>project_id</code>。</span>
+            </div>
+          </div>
+        </section>
+
+        <section id="data">
+          <h2>后端数据结构与前端字段映射</h2>
+          <p>
+            这次特别关键的一点是字段名变化。旧组件原来读取的是 <code>project.tunnels</code>，
+            但你给的 <code>projectsTree</code> 接口返回的是 <code>project.subprojects</code>。
+            所以前端渲染分项工程时必须从 <code>subprojects</code> 读取。
+          </p>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>层级</th>
+                  <th>接口字段</th>
+                  <th>前端含义</th>
+                  <th>用户界面位置</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>一级</td>
+                  <td><code>data[].id</code> / <code>data[].name</code></td>
+                  <td>工程 ID / 工程名称</td>
+                  <td>左侧“选择工程”列</td>
+                </tr>
+                <tr>
+                  <td>二级</td>
+                  <td><code>data[].subprojects[].id</code> / <code>name</code></td>
+                  <td>分项工程 ID / 分项工程名称</td>
+                  <td>中间“选择分项工程”列</td>
+                </tr>
+                <tr>
+                  <td>三级</td>
+                  <td><code>subprojects[].work_areas[].id</code> / <code>name</code></td>
+                  <td>工区 ID / 工区名称</td>
+                  <td>右侧“选择工区”列</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <pre><code>{
+  "code": 1,
+  "msg": "success",
+  "data": [
+    {
+      "id": 1,
+      "name": "引江补汉工程",
+      "subprojects": [
+        {
+          "id": 2,
+          "name": "分项工程1",
+          "work_areas": [
+            {
+              "id": 3,
+              "name": "17#施工支洞工区"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}</code></pre>
+        </section>
+
+        <section>
+          <h2>创建用户项目时提交的数据</h2>
+          <p>
+            工程树接口只负责“选择列表”的渲染。用户选完工程、分项工程、工区并输入桩号后，
+            前端仍然会走原来的创建用户项目流程，提交给 <code>POST /api/user/projects</code>。
+          </p>
+
+          <pre><code>{
+  "project_id": "",
+  "admin_project_id": currentProject.id,
+  "admin_project_name": currentProject.name,
+  "sub_project_id": currentSubProject.id,
+  "sub_project_name": currentSubProject.name,
+  "work_area_id": currentWorkArea.id,
+  "work_area_name": currentWorkArea.name,
+  "stake_number": "用户输入的桩号"
+}</code></pre>
+
+          <div class="callout">
+            <strong>注意：</strong>
+            <code>project_id</code> 仍然传空字符串，由后端生成。前端创建成功后只使用后端响应里的
+            <code>data.project_id</code> 初始化当前项目。
+          </div>
+        </section>
+
+        <section id="files">
+          <h2>本次涉及文件</h2>
+          <div class="file-list">
+            <div class="file">
+              <b>src/api/projectsTree.ts</b>
+              <span>
+                定义 <code>Project</code>、<code>SubProject</code>、<code>WorkArea</code> 类型，
+                并暴露 <code>projectsTree.getProjectsTree()</code>。这里负责请求
+                <code>GET /api/projectsTree</code> 并归一化响应。
+              </span>
+            </div>
+            <div class="file">
+              <b>src/views/DesignEditor/components/Navbar/CreateProjectModel.tsx</b>
+              <span>
+                创建项目弹窗。现在弹窗打开时调用 <code>projectsTree.getProjectsTree()</code>，
+                并使用 <code>currentProject?.subprojects</code> 渲染分项工程。
+              </span>
+            </div>
+            <div class="file">
+              <b>src/api/createProject.ts</b>
+              <span>
+                仍用于创建用户项目，即 <code>createProjectApi.createUserProject()</code>。
+                本次没有把工程树加载继续放在这里，避免走到旧的 mock fallback 逻辑。
+              </span>
+            </div>
+          </div>
+        </section>
+
+        <section>
+          <h2>状态与异常处理</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>场景</th>
+                  <th>前端表现</th>
+                  <th>目的</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><span class="status ok">加载中</span></td>
+                  <td>第一列显示“加载中...”</td>
+                  <td>告诉用户工程树正在请求。</td>
+                </tr>
+                <tr>
+                  <td><span class="status warn">空数据</span></td>
+                  <td>显示“暂无工程”</td>
+                  <td>避免空白面板让用户误以为页面坏了。</td>
+                </tr>
+                <tr>
+                  <td><span class="status warn">接口失败</span></td>
+                  <td>清空工程树并显示错误提示</td>
+                  <td>下次重新打开弹窗时会再次尝试请求。</td>
+                </tr>
+                <tr>
+                  <td><span class="status ok">加载成功</span></td>
+                  <td>缓存本次数据</td>
+                  <td>重复打开弹窗不重复打接口，界面响应更快。</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="verify">
+          <h2>怎么验证这次改动</h2>
+          <ul class="plain-list">
+            <li>打开页面后，不点击“创建新项目”时，不应该主动请求 <code>/api/projectsTree</code>。</li>
+            <li>点击“创建新项目”后，Network 里应该看到 <code>GET /api/projectsTree</code>。</li>
+            <li>接口返回非空 <code>data</code> 后，左列渲染工程名称。</li>
+            <li>点击某个工程后，中列应该渲染该工程的 <code>subprojects</code>。</li>
+            <li>点击某个分项工程后，右列应该渲染该分项工程的 <code>work_areas</code>。</li>
+            <li>选择工区并输入桩号后，再调用创建用户项目接口。</li>
+          </ul>
+
+          <div class="callout">
+            <strong>已做构建验证：</strong>
+            本次改动后已执行 <code>npm run build</code>，构建通过。构建日志里只有原项目已有的包体积和 browserslist 提示。
+          </div>
+        </section>
+
+        <p class="footer-note">
+          文档生成位置：<code>docs/project-tree-api-change-explainer.html</code>
+        </p>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

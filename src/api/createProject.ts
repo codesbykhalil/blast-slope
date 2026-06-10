@@ -54,9 +54,11 @@ export interface CreateProjectRequest {
 
 export interface CreateUserProjectRequest {
   project_id: string
-  admin_project_id: number | string
-  admin_project_name: string
-  sub_project_id: number | string
+  user_id: number | string
+  id: number | string
+  name: string
+  subproject_id: number | string
+  subproject_name: string
   sub_project_name: string
   work_area_id: number | string
   work_area_name: string
@@ -64,14 +66,20 @@ export interface CreateUserProjectRequest {
 }
 
 export interface CreateUserProjectResponseData {
+  id?: number | string
+  name?: string
   project_id: string
-  admin_project_id: number | string
-  admin_project_name: string
-  sub_project_id: number | string
+  user_id?: number | string
+  admin_project_id?: number | string
+  admin_project_name?: string
+  subproject_id?: number | string
+  subproject_name?: string
+  sub_project_id?: number | string
   sub_project_name: string
   work_area_id: number | string
   work_area_name: string
   stake_number: string
+  project_name?: string
   created_at?: string
 }
 
@@ -147,22 +155,28 @@ export const createProjectApi = {
   async createUserProject(data: CreateUserProjectRequest): Promise<CreateUserProjectResponse> {
     try {
       const response = await request({
-        url: "/api/user/projects",
+        url: "/api/user/createProject",
         method: "post",
         data,
       })
+
+      const created = response.data?.data || {}
 
       return {
         code: Number(response.data?.code ?? 1),
         msg: String(response.data?.msg ?? "success"),
         data: {
           ...data,
-          ...(response.data?.data || {}),
-          project_id: response.data?.data?.project_id || "",
+          ...created,
+          admin_project_id: created.admin_project_id ?? created.id ?? data.id,
+          admin_project_name: created.admin_project_name ?? created.name ?? data.name,
+          sub_project_id: created.sub_project_id ?? created.subproject_id ?? data.subproject_id,
+          sub_project_name: created.sub_project_name ?? created.subproject_name ?? data.subproject_name,
+          project_id: created.project_id || "",
         },
       }
     } catch (error) {
-      console.warn("[createProjectApi] POST /api/user/projects failed:", error)
+      console.warn("[createProjectApi] POST /api/user/createProject failed:", error)
       return {
         code: 0,
         msg: "后端创建接口暂不可用，无法获取后端生成的 project_id",

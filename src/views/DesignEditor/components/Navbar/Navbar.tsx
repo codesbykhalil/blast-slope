@@ -549,8 +549,8 @@ const Navbar = () => {
             <CreateProjectModel
               visible={dropdownVisible}
               onClose={() => setDropdownVisible(false)}
-              onConfirm={(project, tunnel, workArea, stakeNumber) => {
-                const title = [project, tunnel, workArea, stakeNumber]
+              onConfirm={(project, tunnel, workArea, stakeNumber, _projectId, projectTitle) => {
+                const title = projectTitle || [project, tunnel, workArea, stakeNumber]
                   .map(item => item.trim())
                   .filter(Boolean)
                   .join(' / ')

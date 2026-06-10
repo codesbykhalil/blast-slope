@@ -16,7 +16,11 @@ export interface CurrentUser {
 interface LegacyUserInfo {
   code: number
   msg: string | null
-  data: Omit<CurrentUser, 'isAdmin'> | null
+  data: (Omit<CurrentUser, 'isAdmin'> & {
+    user_id?: string | number
+    userId?: string | number
+    user_info?: Record<string, any>
+  }) | null
   map: Record<string, any>
 }
 
@@ -41,15 +45,17 @@ const normalizeRole = (role: unknown): UserRole => {
 const toCurrentUser = (info: LegacyUserInfo | null): CurrentUser | null => {
   if (!info) return null
 
+  const nestedUserInfo = info.data?.user_info || {}
   const source = {
     ...(info.data || {}),
+    ...nestedUserInfo,
     ...(info.map || {}),
   }
   const role = normalizeRole(source.role ?? source.userRole ?? source.admin)
   const username = String(source.username || source.name || source.phone || '')
 
   return {
-    id: source.id ?? source.userId,
+    id: source.id ?? source.userId ?? source.user_id,
     username,
     phone: source.phone,
     orgId: source.orgId ?? source.organizationId ?? source.org_id,

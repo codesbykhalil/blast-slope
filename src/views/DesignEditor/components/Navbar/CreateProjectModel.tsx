@@ -3,6 +3,7 @@ import { createProjectApi } from "~/api/createProject"
 import { projectsTree, Project } from "~/api/projectsTree"
 import { initProjectData } from "~/utils/projectDataManager"
 import ProjectManager from "~/utils/projectManager"
+import { useUserStore } from "~/store/userStore"
 
 const StakeNumberInputModal: React.FC<{
   visible: boolean
@@ -149,7 +150,8 @@ const CreateProjectModel: React.FC<{
     tunnel: string,
     workArea: string,
     stakeNumber: string,
-    projectId: string
+    projectId: string,
+    projectTitle: string
   ) => void
   anchorRef: React.RefObject<HTMLDivElement>
 }> = ({ visible, onClose, onConfirm, anchorRef }) => {
@@ -163,6 +165,7 @@ const CreateProjectModel: React.FC<{
   const [errorMessage, setErrorMessage] = useState("")
   const [hasLoadedProjects, setHasLoadedProjects] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
+  const { currentUser, userInfo } = useUserStore()
 
   useEffect(() => {
     if (visible) {
@@ -227,11 +230,28 @@ const CreateProjectModel: React.FC<{
   const handleCreateProject = async (stakeNumber: string) => {
     if (!currentProject || !currentTunnel || !currentWorkArea) return
 
+    const userId = currentUser?.id
+      ?? userInfo?.data?.id
+      ?? userInfo?.data?.user_id
+      ?? userInfo?.data?.userId
+      ?? userInfo?.data?.user_info?.id
+      ?? userInfo?.data?.user_info?.user_id
+      ?? userInfo?.data?.user_info?.userId
+      ?? userInfo?.map?.user_id
+      ?? userInfo?.map?.id
+      ?? userInfo?.map?.userId
+    if (userId === undefined || userId === null || userId === "") {
+      setErrorMessage("未获取到用户ID，请重新登录后再创建项目")
+      return
+    }
+
     const payload = {
       project_id: "",
-      admin_project_id: currentProject.id,
-      admin_project_name: currentProject.name,
-      sub_project_id: currentTunnel.id,
+      user_id: userId,
+      id: currentProject.id,
+      name: currentProject.name,
+      subproject_id: currentTunnel.id,
+      subproject_name: currentTunnel.name,
       sub_project_name: currentTunnel.name,
       work_area_id: currentWorkArea.id,
       work_area_name: currentWorkArea.name,
@@ -249,22 +269,29 @@ const CreateProjectModel: React.FC<{
 
       const created = response.data
       const createdProjectId = created.project_id
+      const createdProjectName = created.project_name || [
+        created.admin_project_name || created.name,
+        created.sub_project_name || created.subproject_name,
+        created.work_area_name,
+        created.stake_number,
+      ].filter(Boolean).join("-")
 
       ProjectManager.setProjectId(createdProjectId)
       initProjectData({
         id: createdProjectId,
-        projectName: created.admin_project_name,
-        tunnelName: created.sub_project_name,
+        projectName: createdProjectName,
+        tunnelName: created.sub_project_name || created.subproject_name,
         workArea: created.work_area_name,
         pileNumber: created.stake_number,
       })
 
       onConfirm(
-        created.admin_project_name,
-        created.sub_project_name,
+        created.admin_project_name || created.name || currentProject.name,
+        created.sub_project_name || created.subproject_name || currentTunnel.name,
         created.work_area_name,
         created.stake_number,
-        createdProjectId
+        createdProjectId,
+        createdProjectName
       )
       setShowInputModal(false)
       onClose()

@@ -17,15 +17,17 @@ const normalizeRole = (role: unknown): UserRole => {
 const firstDefined = (...values: any[]) => values.find(value => value !== undefined && value !== null && value !== '')
 
 export const normalizeLoginUser = (response: UserResponse): CurrentUser => {
+  const userInfo = response.data?.user_info || {}
   const source = {
     ...(response.data || {}),
+    ...userInfo,
     ...(response.map || {}),
   }
   const role = normalizeRole(firstDefined(source.role, source.userRole, source.admin))
   const username = String(firstDefined(source.username, source.name, source.phone) || '')
 
   return {
-    id: firstDefined(source.id, source.userId),
+    id: firstDefined(source.id, source.userId, source.user_id),
     username,
     phone: source.phone,
     orgId: firstDefined(source.orgId, source.organizationId, source.org_id),
@@ -51,6 +53,8 @@ export const sanitizeLoginResponse = (response: UserResponse): SanitizedUserResp
     } : null,
     map: {
       ...(response.map || {}),
+      user_id: currentUser.id,
+      userId: currentUser.id,
       username: currentUser.username,
       phone: currentUser.phone,
       orgId: currentUser.orgId,
@@ -115,10 +119,31 @@ interface UserResponse {
   code: number
   msg: string | null
   data: {
+    user_info?: {
+      id?: string | number
+      userId?: string | number
+      user_id?: string | number
+      phone?: string
+      username?: string
+      userName?: string
+      name?: string
+      realName?: string
+      password?: string
+      orgId?: string | number
+      organizationId?: string | number
+      org_id?: string | number
+      role?: string
+      userRole?: string
+      admin?: string | number | boolean
+      status?: number
+    }
     id?: string | number
     userId?: string | number
+    user_id?: string | number
     phone?: string
     username?: string
+    userName?: string
+    realName?: string
     name?: string
     password?: string
     orgId?: string | number
