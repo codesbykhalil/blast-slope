@@ -20,9 +20,11 @@ interface CoordPoint3D {
 interface BlastParams {
   superDepth: string;
   slopeAngle: string;
+  benchHeight: string; // 台阶高度
   holeSpacing: string; // 孔距
   rowSpacing: string; // 排距
   minResistanceLine: string; // 最小抵抗线
+  unitConsumption: string; // 单耗
 }
 
 interface BlastAreaState {
@@ -56,7 +58,7 @@ interface BlastAreaState {
   setSlopeBottomData: (data: CoordPoint[]) => void;
   setUpperBoundaryData: (data: CoordPoint3D[]) => void;
   setLowerBoundaryData: (data: CoordPoint3D[]) => void;
-  setParamValues: (params: BlastParams) => void;
+  setParamValues: (params: Partial<BlastParams>) => void;
   setBlastAreaDrawEnabled: (enabled: boolean) => void;
   setSlopeDrawEnabled: (enabled: boolean) => void;
   setBoundaryConfig: (payload: {
@@ -103,10 +105,17 @@ const defaultLowerBoundaryData: CoordPoint3D[] = [];
 const defaultParamValues: BlastParams = {
   superDepth: '',
   slopeAngle: '',
+  benchHeight: '',
   holeSpacing: '',
   rowSpacing: '',
-  minResistanceLine: ''
+  minResistanceLine: '',
+  unitConsumption: ''
 };
+
+const normalizeParamValues = (params: Partial<BlastParams>): BlastParams => ({
+  ...defaultParamValues,
+  ...params
+});
 
 // 创建持久化的store
 export const useBlastAreaStore = create<BlastAreaState>()(
@@ -131,7 +140,7 @@ export const useBlastAreaStore = create<BlastAreaState>()(
       setSlopeBottomData: (data) => set({ slopeBottomData: data }),
       setUpperBoundaryData: (data) => set({ upperBoundaryData: data }),
       setLowerBoundaryData: (data) => set({ lowerBoundaryData: data }),
-      setParamValues: (params) => set({ paramValues: params }),
+      setParamValues: (params) => set({ paramValues: normalizeParamValues(params) }),
       setBlastAreaDrawEnabled: (enabled) => set({ blastAreaDrawEnabled: enabled }),
       setSlopeDrawEnabled: (enabled) => set({ slopeDrawEnabled: enabled }),
       setBoundaryConfig: ({ signature, segmentTypes }) =>
@@ -163,7 +172,7 @@ export const useBlastAreaStore = create<BlastAreaState>()(
       })
     }),
     {
-      name: 'blast-area-store', // sessionStorage中的键名
+      name: 'blast-area-store-v2', // sessionStorage中的键名
       getStorage: () => sessionStorage, // 使用sessionStorage作为存储
     }
   )

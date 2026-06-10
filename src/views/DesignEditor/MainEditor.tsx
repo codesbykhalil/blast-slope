@@ -1,13 +1,11 @@
-import React, { useState, useEffect } from "react"
+import React, { useState, useEffect, useRef } from "react"
 import { Block } from "baseui/block"
 import { ChevronRight, ChevronLeft } from "baseui/icon"
 import useDesignEditorContext from "~/hooks/useDesignEditorContext"
-import { DesignType } from "~/interfaces/DesignEditor"
 import { useNavigate } from "react-router-dom"
 import { useUserStore } from '~/store/userStore'
 import { sanitizeLoginResponse, userApi } from '~/api/user'
 import { toaster } from 'baseui/toast'
-import { toast } from 'react-toastify'
 import { SITE_LOGO_URL } from "~/constants/siteLogo"
 import cookie from 'js-cookie'
 import { useRockStore } from "~/store/imageStore"
@@ -29,6 +27,7 @@ import {
   HeaderCenter,
   HeaderRight,
   LoginButton,
+  RegisterButton,
   UserMenu,
   UserDropdown,
   DropdownItem,
@@ -54,6 +53,19 @@ import {
 import {
   ModalOverlay,
   ModalContent,
+  AuthModalContent,
+  AuthFormPanel,
+  AuthVisualPanel,
+  AuthCloseButton,
+  AuthHeader,
+  AuthTitle,
+  AuthInfoTitle,
+  AuthInfoList,
+  AuthInfoItem,
+  AuthInfoIndex,
+  AuthInfoText,
+  AuthInfoDescription,
+  BackButton,
   CloseButton,
   Title,
   InputWrapper,
@@ -62,9 +74,34 @@ import {
   PasswordToggle,
   FloatingLabel,
   LoginButtonStyled,
+  AuthSwitchPrompt,
+  AuthSwitchLink,
 } from '~/styles/loginModalStyles'
 
 const carouselImages = [carousel1, carousel2, carousel3]
+const PHONE_PATTERN = /^1[3-9]\d{9}$/
+const AUTH_INFO_ITEMS = [
+  {
+    index: "01",
+    title: "地形导入与建模",
+    description: "可自动或手动识别爆区",
+  },
+  {
+    index: "02",
+    title: "智能布孔与起爆网络设计",
+    description: "自动生成可调整的炮孔布置与起爆方案",
+  },
+  {
+    index: "03",
+    title: "方案校核与导出",
+    description: "定制化输出所需方案",
+  },
+  {
+    index: "04",
+    title: "AI大模型接入",
+    description: "专业化大模型，自动产出优化结果",
+  },
+]
 
 // 眼睛图标组件
 function EyeIcon({ visible }: { visible: boolean }) {
@@ -139,15 +176,31 @@ function MainEditor() {
   
   const [currentImageIndex, setCurrentImageIndex] = useState(0)
   const [loginForm, setLoginForm] = useState({ username: '', password: '' })
+  const [registerForm, setRegisterForm] = useState({
+    userName: '',
+    realName: '',
+    phone: '',
+    password: '',
+    confirmPassword: '',
+    orgId: '',
+  })
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login')
+  const [isAuthModeLeaving, setIsAuthModeLeaving] = useState(false)
+  const [isAuthModalClosing, setIsAuthModalClosing] = useState(false)
+  const [isAboutModalClosing, setIsAboutModalClosing] = useState(false)
+  const authModeTimerRef = useRef<number | null>(null)
+  const modalCloseTimerRef = useRef<number | null>(null)
+  const authBackdropMouseDownRef = useRef(false)
+  const aboutBackdropMouseDownRef = useRef(false)
   const [isLoading, setIsLoading] = useState(false)
   const [showLoginModal, setShowLoginModal] = useState(false)
-  const [mousePosition, setMousePosition] = useState({ x: 0, y: 0 })
   const [showLeftButton, setShowLeftButton] = useState(false)
   const [showRightButton, setShowRightButton] = useState(false)
   const [showUserDropdown, setShowUserDropdown] = useState(false)
   const [showPasswordInLogin, setShowPasswordInLogin] = useState(false)
   const [usernameFocused, setUsernameFocused] = useState(false)
   const [passwordFocused, setPasswordFocused] = useState(false)
+  const [registerFocused, setRegisterFocused] = useState<Record<string, boolean>>({})
   const [showAboutModal, setShowAboutModal] = useState(false)
 
   // 自动轮播
@@ -156,6 +209,17 @@ function MainEditor() {
       setCurrentImageIndex((prev) => (prev + 1) % carouselImages.length)
     }, 5000)
     return () => clearInterval(interval)
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      if (authModeTimerRef.current !== null) {
+        window.clearTimeout(authModeTimerRef.current)
+      }
+      if (modalCloseTimerRef.current !== null) {
+        window.clearTimeout(modalCloseTimerRef.current)
+      }
+    }
   }, [])
 
   // 点击外部关闭下拉菜单
@@ -194,11 +258,6 @@ function MainEditor() {
     navigate(targetPath)
   }
 
-  const handleSwitchAccount = () => {
-    setUsername('')
-    setLoginForm({ username: '', password: '' })
-  }
-
   const handleCarouselMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect()
     const x = e.clientX - rect.left
@@ -215,16 +274,35 @@ function MainEditor() {
     setShowRightButton(false)
   }
 
-  const handleLoginClick = () => {
+  const clearAuthModeTimer = () => {
+    if (authModeTimerRef.current !== null) {
+      window.clearTimeout(authModeTimerRef.current)
+      authModeTimerRef.current = null
+    }
+  }
+
+  const clearModalCloseTimer = () => {
+    if (modalCloseTimerRef.current !== null) {
+      window.clearTimeout(modalCloseTimerRef.current)
+      modalCloseTimerRef.current = null
+    }
+  }
+
+  const openAuthModal = (mode: 'login' | 'register') => {
+    clearAuthModeTimer()
+    clearModalCloseTimer()
+    setIsAuthModeLeaving(false)
+    setIsAuthModalClosing(false)
+    setAuthMode(mode)
     setShowLoginModal(true)
   }
 
+  const handleLoginClick = () => openAuthModal('login')
+
+  const handleRegisterClick = () => openAuthModal('register')
+
   const handleHeroButtonClick = () => {
-    if (isLoggedIn) {
-      handleWorkspaceClick()
-    } else {
-      setShowLoginModal(true)
-    }
+    handleWorkspaceClick()
   }
 
   const handleAvatarClick = (e: React.MouseEvent) => {
@@ -259,7 +337,65 @@ function MainEditor() {
   }
 
   const handleCloseModal = () => {
-    setShowLoginModal(false)
+    clearAuthModeTimer()
+    setIsAuthModeLeaving(false)
+    setIsLoading(false)
+    setIsAuthModalClosing(true)
+    clearModalCloseTimer()
+    modalCloseTimerRef.current = window.setTimeout(() => {
+      setShowLoginModal(false)
+      setIsAuthModalClosing(false)
+      modalCloseTimerRef.current = null
+    }, 160)
+  }
+
+  const handleAboutClick = () => {
+    clearModalCloseTimer()
+    setIsAboutModalClosing(false)
+    setShowAboutModal(true)
+  }
+
+  const handleCloseAboutModal = () => {
+    setIsAboutModalClosing(true)
+    clearModalCloseTimer()
+    modalCloseTimerRef.current = window.setTimeout(() => {
+      setShowAboutModal(false)
+      setIsAboutModalClosing(false)
+      modalCloseTimerRef.current = null
+    }, 160)
+  }
+
+  const handleAboutBackdropMouseDown = (event: React.MouseEvent<HTMLDivElement>) => {
+    aboutBackdropMouseDownRef.current = event.target === event.currentTarget
+  }
+
+  const handleAboutBackdropClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (aboutBackdropMouseDownRef.current && event.target === event.currentTarget) {
+      handleCloseAboutModal()
+    }
+    aboutBackdropMouseDownRef.current = false
+  }
+
+  const handleAuthBackdropMouseDown = (event: React.MouseEvent<HTMLDivElement>) => {
+    authBackdropMouseDownRef.current = event.target === event.currentTarget
+  }
+
+  const handleAuthBackdropClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (authBackdropMouseDownRef.current && event.target === event.currentTarget) {
+      handleCloseModal()
+    }
+    authBackdropMouseDownRef.current = false
+  }
+
+  const handleAuthModeChange = (mode: 'login' | 'register') => {
+    if (isLoading || authMode === mode) return
+    clearAuthModeTimer()
+    setIsAuthModeLeaving(true)
+    authModeTimerRef.current = window.setTimeout(() => {
+      setAuthMode(mode)
+      setIsAuthModeLeaving(false)
+      authModeTimerRef.current = null
+    }, 140)
   }
 
   const handleModalLogin = async () => {
@@ -295,6 +431,170 @@ function MainEditor() {
     }
   }
 
+  const handleModalRegister = async () => {
+    const userName = registerForm.userName.trim()
+    const phone = registerForm.phone.trim()
+    const password = registerForm.password
+    const confirmPassword = registerForm.confirmPassword
+    const orgId = Number(registerForm.orgId)
+
+    if (!userName || !phone || !password || !confirmPassword || !registerForm.orgId.trim()) {
+      toaster.negative('请填写用户名、手机号、密码、确认密码和组织机构ID', { autoHideDuration: 2000 })
+      return
+    }
+
+    if (!PHONE_PATTERN.test(phone)) {
+      toaster.negative('手机号格式不正确', { autoHideDuration: 2000 })
+      return
+    }
+
+    if (password !== confirmPassword) {
+      toaster.negative('两次输入的密码不一致', { autoHideDuration: 2000 })
+      return
+    }
+
+    if (!Number.isInteger(orgId) || orgId <= 0) {
+      toaster.negative('组织机构ID必须为正整数', { autoHideDuration: 2000 })
+      return
+    }
+
+    setIsLoading(true)
+    try {
+      const registerResponse = await userApi.register({
+        userName,
+        realName: registerForm.realName.trim() || undefined,
+        phone,
+        password,
+        orgId,
+      })
+
+      if (registerResponse.data.code === 1) {
+        toaster.positive('注册成功，请登录', { autoHideDuration: 2000 })
+        setLoginForm({ username: phone, password: '' })
+        setRegisterForm({
+          userName: '',
+          realName: '',
+          phone: '',
+          password: '',
+          confirmPassword: '',
+          orgId: '',
+        })
+        setAuthMode('login')
+      } else {
+        toaster.negative(registerResponse.data.msg || '注册失败', { autoHideDuration: 2000 })
+      }
+    } catch (error) {
+      console.error('注册失败：', error)
+      toaster.negative('注册失败，请稍后重试', { autoHideDuration: 2000 })
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const handleAuthEnter = () => {
+    if (authMode === 'login') {
+      handleModalLogin()
+      return
+    }
+    handleModalRegister()
+  }
+
+  const handlePositiveIntegerInput = (
+    value: string,
+    updateValue: (nextValue: string) => void
+  ) => {
+    if (/^\d*$/.test(value)) {
+      updateValue(value)
+    }
+  }
+
+  const setRegisterFieldFocus = (field: keyof typeof registerForm, isFocused: boolean) => {
+    setRegisterFocused((prev) => ({ ...prev, [field]: isFocused }))
+  }
+
+  const renderAuthInput = ({
+    label,
+    value,
+    onChange,
+    isFocused,
+    onFocus,
+    onBlur,
+    inputMode,
+  }: {
+    label: string
+    value: string
+    onChange: (value: string) => void
+    isFocused: boolean
+    onFocus: () => void
+    onBlur: () => void
+    inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"]
+  }) => (
+    <InputWrapper>
+      <StyledInput
+        value={value}
+        inputMode={inputMode}
+        onChange={(e) => onChange(e.currentTarget.value)}
+        onFocus={onFocus}
+        onBlur={onBlur}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            handleAuthEnter()
+          }
+        }}
+      />
+      <FloatingLabel $hasValue={!!value} $isFocused={isFocused}>
+        {label}
+      </FloatingLabel>
+    </InputWrapper>
+  )
+
+  const renderPasswordInput = ({
+    label,
+    value,
+    onChange,
+    isFocused,
+    onFocus,
+    onBlur,
+    showToggle = true,
+  }: {
+    label: string
+    value: string
+    onChange: (value: string) => void
+    isFocused: boolean
+    onFocus: () => void
+    onBlur: () => void
+    showToggle?: boolean
+  }) => (
+    <InputWrapper>
+      <PasswordInputWrapper>
+        <StyledInput
+          value={value}
+          onChange={(e) => onChange(e.currentTarget.value)}
+          type={showPasswordInLogin ? "text" : "password"}
+          onFocus={onFocus}
+          onBlur={onBlur}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              handleAuthEnter()
+            }
+          }}
+          style={showToggle ? { paddingRight: "32px" } : undefined}
+        />
+        {showToggle && (
+          <PasswordToggle
+            type="button"
+            onClick={() => setShowPasswordInLogin(!showPasswordInLogin)}
+          >
+            <EyeIcon visible={showPasswordInLogin} />
+          </PasswordToggle>
+        )}
+      </PasswordInputWrapper>
+      <FloatingLabel $hasValue={!!value} $isFocused={isFocused}>
+        {label}
+      </FloatingLabel>
+    </InputWrapper>
+  )
+
   return (
     <Container>
       {/* 顶部导航栏 */}
@@ -307,7 +607,7 @@ function MainEditor() {
           <HeaderLink>产品介绍</HeaderLink>
           <HeaderLink>使用指南</HeaderLink>
           <HeaderLink href="https://sklpb.jhun.edu.cn/" target="_blank">技术支持</HeaderLink>
-          <HeaderLink onClick={() => setShowAboutModal(true)}>关于我们</HeaderLink>
+          <HeaderLink onClick={handleAboutClick}>关于我们</HeaderLink>
         </HeaderCenter>
         <HeaderRight>
           {isLoggedIn ? (
@@ -322,7 +622,10 @@ function MainEditor() {
               )}
             </UserMenu>
           ) : (
-            <LoginButton onClick={handleLoginClick}>登录</LoginButton>
+            <>
+              <RegisterButton onClick={handleRegisterClick}>注册</RegisterButton>
+              <LoginButton onClick={handleLoginClick}>登录</LoginButton>
+            </>
           )}
         </HeaderRight>
       </Header>
@@ -393,73 +696,180 @@ function MainEditor() {
 
       {/* 登录弹窗 */}
       {showLoginModal && (
-        <ModalOverlay onClick={handleCloseModal}>
-          <ModalContent onClick={(e) => e.stopPropagation()}>
-            <CloseButton onClick={handleCloseModal}>✕</CloseButton>
-            <Title>登录账号</Title>
-            
-            <Block marginTop="2rem">
-              <InputWrapper>
-                <StyledInput
-                  value={loginForm.username}
-                  onChange={(e) => setLoginForm({ ...loginForm, username: e.currentTarget.value })}
-                  placeholder="用户名"
-                  onFocus={() => setUsernameFocused(true)}
-                  onBlur={() => setUsernameFocused(false)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      handleModalLogin()
-                    }
-                  }}
-                />
-                <FloatingLabel $hasValue={!!loginForm.username} $isFocused={usernameFocused}>
-                  用户名
-                </FloatingLabel>
-              </InputWrapper>
-              
-              <InputWrapper>
-                <PasswordInputWrapper>
-                  <StyledInput
-                    value={loginForm.password}
-                    onChange={(e) => setLoginForm({ ...loginForm, password: e.currentTarget.value })}
-                    placeholder="密码"
-                    type={showPasswordInLogin ? "text" : "password"}
-                    onFocus={() => setPasswordFocused(true)}
-                    onBlur={() => setPasswordFocused(false)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        handleModalLogin()
-                      }
-                    }}
-                    style={{ paddingRight: "40px" }}
-                  />
-                  <PasswordToggle 
+        <ModalOverlay
+          onMouseDown={handleAuthBackdropMouseDown}
+          onClick={handleAuthBackdropClick}
+        >
+          <AuthModalContent
+            className={`modal-center-fade${isAuthModalClosing ? ' is-closing' : ''}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <AuthCloseButton onClick={handleCloseModal}>✕</AuthCloseButton>
+            <AuthFormPanel>
+              <AuthHeader>
+                {authMode === 'register' ? (
+                  <BackButton
                     type="button"
-                    onClick={() => setShowPasswordInLogin(!showPasswordInLogin)}
+                    onClick={() => handleAuthModeChange('login')}
+                    aria-label="返回登录"
                   >
-                    <EyeIcon visible={showPasswordInLogin} />
-                  </PasswordToggle>
-                </PasswordInputWrapper>
-                <FloatingLabel $hasValue={!!loginForm.password} $isFocused={passwordFocused}>
-                  密码
-                </FloatingLabel>
-              </InputWrapper>
-              
-              <Block marginTop="2rem">
-                <LoginButtonStyled onClick={isLoading ? undefined : handleModalLogin} disabled={isLoading}>
-                  {isLoading ? '登录中...' : '登录'}
-                </LoginButtonStyled>
+                    ←
+                  </BackButton>
+                ) : (
+                  null
+                )}
+                <AuthTitle>{authMode === 'login' ? '登录账号' : '注册账号'}</AuthTitle>
+              </AuthHeader>
+
+              <Block
+                key={authMode}
+                className={`auth-mode-fade${isAuthModeLeaving ? ' is-leaving' : ''}`}
+                marginTop="0.7rem"
+              >
+                {authMode === 'login' ? (
+                  <>
+                  {renderAuthInput({
+                    label: "手机号",
+                    value: loginForm.username,
+                    inputMode: "numeric",
+                    onChange: (value) => handlePositiveIntegerInput(
+                      value,
+                      (nextValue) => setLoginForm({ ...loginForm, username: nextValue })
+                    ),
+                    isFocused: usernameFocused,
+                    onFocus: () => setUsernameFocused(true),
+                    onBlur: () => setUsernameFocused(false),
+                  })}
+
+                  {renderPasswordInput({
+                    label: "密码",
+                    value: loginForm.password,
+                    onChange: (value) => setLoginForm({ ...loginForm, password: value }),
+                    isFocused: passwordFocused,
+                    onFocus: () => setPasswordFocused(true),
+                    onBlur: () => setPasswordFocused(false),
+                  })}
+
+                  <AuthSwitchPrompt>
+                    还没有账号？
+                    <AuthSwitchLink onClick={() => handleAuthModeChange('register')}>
+                      去注册
+                    </AuthSwitchLink>
+                  </AuthSwitchPrompt>
+                  </>
+                ) : (
+                  <>
+                  {renderAuthInput({
+                    label: "用户名",
+                    value: registerForm.userName,
+                    onChange: (value) => setRegisterForm({ ...registerForm, userName: value }),
+                    isFocused: !!registerFocused.userName,
+                    onFocus: () => setRegisterFieldFocus("userName", true),
+                    onBlur: () => setRegisterFieldFocus("userName", false),
+                  })}
+
+                  {renderAuthInput({
+                    label: "真实姓名（可选）",
+                    value: registerForm.realName,
+                    onChange: (value) => setRegisterForm({ ...registerForm, realName: value }),
+                    isFocused: !!registerFocused.realName,
+                    onFocus: () => setRegisterFieldFocus("realName", true),
+                    onBlur: () => setRegisterFieldFocus("realName", false),
+                  })}
+
+                  {renderAuthInput({
+                    label: "手机号",
+                    value: registerForm.phone,
+                    inputMode: "numeric",
+                    onChange: (value) => handlePositiveIntegerInput(
+                      value,
+                      (nextValue) => setRegisterForm({ ...registerForm, phone: nextValue })
+                    ),
+                    isFocused: !!registerFocused.phone,
+                    onFocus: () => setRegisterFieldFocus("phone", true),
+                    onBlur: () => setRegisterFieldFocus("phone", false),
+                  })}
+
+                  {renderAuthInput({
+                    label: "组织机构ID",
+                    value: registerForm.orgId,
+                    inputMode: "numeric",
+                    onChange: (value) => handlePositiveIntegerInput(
+                      value,
+                      (nextValue) => setRegisterForm({ ...registerForm, orgId: nextValue })
+                    ),
+                    isFocused: !!registerFocused.orgId,
+                    onFocus: () => setRegisterFieldFocus("orgId", true),
+                    onBlur: () => setRegisterFieldFocus("orgId", false),
+                  })}
+
+                  {renderPasswordInput({
+                    label: "密码",
+                    value: registerForm.password,
+                    onChange: (value) => setRegisterForm({ ...registerForm, password: value }),
+                    isFocused: !!registerFocused.password,
+                    onFocus: () => setRegisterFieldFocus("password", true),
+                    onBlur: () => setRegisterFieldFocus("password", false),
+                  })}
+
+                  {renderPasswordInput({
+                    label: "确认密码",
+                    value: registerForm.confirmPassword,
+                    onChange: (value) => setRegisterForm({ ...registerForm, confirmPassword: value }),
+                    isFocused: !!registerFocused.confirmPassword,
+                    onFocus: () => setRegisterFieldFocus("confirmPassword", true),
+                    onBlur: () => setRegisterFieldFocus("confirmPassword", false),
+                    showToggle: false,
+                  })}
+
+                  <AuthSwitchPrompt>
+                    已有账号？
+                    <AuthSwitchLink onClick={() => handleAuthModeChange('login')}>
+                      去登录
+                    </AuthSwitchLink>
+                  </AuthSwitchPrompt>
+                  </>
+                )}
+
+                <Block marginTop="0.5rem">
+                  <LoginButtonStyled
+                    onClick={isLoading ? undefined : authMode === 'login' ? handleModalLogin : handleModalRegister}
+                    disabled={isLoading}
+                  >
+                    {isLoading ? (authMode === 'login' ? '登录中...' : '注册中...') : (authMode === 'login' ? '登录' : '注册')}
+                  </LoginButtonStyled>
+                </Block>
               </Block>
-            </Block>
-          </ModalContent>
+            </AuthFormPanel>
+            <AuthVisualPanel>
+              <AuthInfoTitle>核心优势</AuthInfoTitle>
+              <AuthInfoList aria-label="平台能力说明">
+                {AUTH_INFO_ITEMS.map((item) => (
+                  <AuthInfoItem key={item.index}>
+                    <AuthInfoIndex>{item.index}</AuthInfoIndex>
+                    <div>
+                      <AuthInfoText>{item.title}</AuthInfoText>
+                      <AuthInfoDescription>{item.description}</AuthInfoDescription>
+                    </div>
+                  </AuthInfoItem>
+                ))}
+              </AuthInfoList>
+            </AuthVisualPanel>
+          </AuthModalContent>
         </ModalOverlay>
       )}
 
       {/* 关于我们弹窗 */}
       {showAboutModal && (
-        <ModalOverlay onClick={() => setShowAboutModal(false)}>
-          <ModalContent onClick={(e) => e.stopPropagation()}>
-            <CloseButton onClick={() => setShowAboutModal(false)}>✕</CloseButton>
+        <ModalOverlay
+          onMouseDown={handleAboutBackdropMouseDown}
+          onClick={handleAboutBackdropClick}
+        >
+          <ModalContent
+            className={`modal-center-fade${isAboutModalClosing ? ' is-closing' : ''}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <CloseButton onClick={handleCloseAboutModal}>✕</CloseButton>
             <Title>关于我们</Title>
             
             <AboutContent>
