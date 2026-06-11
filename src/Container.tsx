@@ -5,11 +5,13 @@ import Loading from "./components/Loading"
 import { editorFonts } from "./constants/fonts"
 import { ToastContainer } from 'react-toastify'
 import 'react-toastify/dist/ReactToastify.css'
+import { useRockSpeciesStore } from "./store/rockSpeciesStore"
 
 function Container({ children }: { children: React.ReactNode }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const { isMobile, setIsMobile } = useAppContext()
   const [loaded, setLoaded] = useState(false)
+  const loadRockTypes = useRockSpeciesStore((state) => state.loadRockTypes)
   const updateMediaQuery = (value: number) => {
     if (!isMobile && value >= 800) {
       setIsMobile(false)
@@ -38,10 +40,11 @@ function Container({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     loadFonts()
+    loadRockTypes()
     setTimeout(() => {
       setLoaded(true)
     }, 1000)
-  }, [])
+  }, [loadRockTypes])
 
   const loadFonts = () => {
     const promisesList = editorFonts.map((font) => {

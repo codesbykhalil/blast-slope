@@ -483,8 +483,10 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       plyMeshRef.current = null;
     }
 
+    if (!plyFileUrl) return;
+
     const loader = new PLYLoader();
-    const plyFilePath = plyFileUrl || 'LC_2_35wan_Poisson.ply';
+    const plyFilePath = plyFileUrl;
     loader.load(plyFilePath, geometry => {
       // 初始化颜色属性
       const vertexCount = geometry.attributes.position.count;
@@ -589,8 +591,10 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
 
       plyMeshRef.current = null;
     }
+    if (!plyFileUrl) return;
+
     const loader = new PLYLoader();
-    const modelFilePath = plyFileUrl || 'default_model.ply';
+    const modelFilePath = plyFileUrl;
     loader.load(modelFilePath, geometry => {
       // 检查几何体是否有索引（面片数据）
       const hasIndices = geometry.index !== null && geometry.index.count > 0;
@@ -797,6 +801,11 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
 
   // 根据文件类型加载不同的内容
   const loadContent = useCallback(() => {
+    if (!plyFileUrl) {
+      eventBus.emit('clearModel');
+      return;
+    }
+
     switch (fileType) {
       case FileType.MODEL:
         // 原来是load3DModel()，现在改为loadPLYModel()
@@ -811,9 +820,9 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
         break;
       default:
         // 默认加载点云模型（兼容旧代码）
-        loadPLYModel();
+        eventBus.emit('clearModel');
     }
-  }, [fileType, load3DModel, loadPLYModel, loadImage]);
+  }, [fileType, plyFileUrl, load3DModel, loadPLYModel, loadImage]);
 
   // 更新渲染器尺寸
   const updateRendererSize = useCallback(() => {

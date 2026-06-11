@@ -21,6 +21,7 @@ import { useToolbarStore } from "~/store/toolbarStore"
 import { useBlastAreaStore } from "~/store/blastAreaStore"
 import { blastAreaApi, type BoundaryType, type ManualBoundaryPoint } from "~/api/blastArea"
 import { getFlaskApiUrl } from "~/utils/apiConfig"
+import { parseValidateAndSubmit } from "~/utils/blastAreaCsvImport"
 import {
   buttonBaseStyle,
   buttonTextStyle,
@@ -74,13 +75,6 @@ type ManualBoundaryRow = {
   boundaryType: ManualBoundaryTypeValue
 }
 
-const DEFAULT_MANUAL_BOUNDARY_ROWS: ManualBoundaryRow[] = [
-  { id: 1, controlPoint: 1, x: "", y: "", z: "", boundaryLine: "1-2", boundaryType: "-" },
-  { id: 2, controlPoint: 2, x: "", y: "", z: "", boundaryLine: "2-3", boundaryType: "-" },
-  { id: 3, controlPoint: 3, x: "", y: "", z: "", boundaryLine: "3-4", boundaryType: "-" },
-  { id: 4, controlPoint: 4, x: "", y: "", z: "", boundaryLine: "4-1", boundaryType: "-" },
-]
-
 function normalizeManualBoundaryRows(rows: ManualBoundaryRow[]): ManualBoundaryRow[] {
   return rows.map((row, index) => ({
     ...row,
@@ -107,50 +101,6 @@ function resolveManualBoundaryType(
 ): ManualBoundaryTypeValue {
   if (!hasManualBoundaryCoordinates(row)) return "-"
   return row.boundaryType === "-" ? "VARIABLE" : row.boundaryType
-}
-function parseCsvManualBoundary(text: string): ManualBoundaryPoint[] {
-  const lines = text
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-
-  if (!lines.length) return []
-
-  const cells = lines.map((line) =>
-    line
-      .split(/,|\t|;/)
-      .map((cell) => cell.trim().replace(/^"|"$/g, ""))
-  )
-  const firstRow = cells[0].map((cell) => cell.toLowerCase())
-  const hasHeader = firstRow.some((cell) =>
-    ["x", "y", "z", "boundarytype", "boundary_type", "type"].includes(cell)
-  )
-  const header = hasHeader ? firstRow : []
-  const dataRows = hasHeader ? cells.slice(1) : cells
-  const indexOf = (names: string[], fallback: number) => {
-    const idx = header.findIndex((cell) => names.includes(cell))
-    return idx >= 0 ? idx : fallback
-  }
-  const xIndex = indexOf(["x"], 0)
-  const yIndex = indexOf(["y"], 1)
-  const zIndex = indexOf(["z"], 2)
-  const typeIndex = indexOf(["boundarytype", "boundary_type", "type"], 3)
-
-  return dataRows
-    .map((row, index) => {
-      const x = Number(row[xIndex])
-      const y = Number(row[yIndex])
-      const z = Number(row[zIndex] || 0)
-      if (!Number.isFinite(x) || !Number.isFinite(y)) return null
-      return {
-        id: index + 1,
-        x,
-        y,
-        z: Number.isFinite(z) ? z : 0,
-        boundaryType: normalizeBoundaryType(row[typeIndex]),
-      }
-    })
-    .filter((point): point is ManualBoundaryPoint => Boolean(point))
 }
 
 function buildBlastBoundaryLogicalGroups(nTop: number, nUpper: number): BlastBoundaryLogicalGroup[] {
@@ -237,9 +187,21 @@ function buildBlastSingleSegmentPopoverState(
   }
 }
 
-export default function BlastArea() {
+type BlastAreaMode = "full" | "manualOnly" | "tailOnly"
+
+type BlastAreaProps = {
+  mode?: BlastAreaMode
+  embedded?: boolean
+}
+
+export default function BlastArea({ mode = "manualOnly", embedded = false }: BlastAreaProps = {}) {
   const [css, theme] = useStyletron()
   const setIsSidebarOpen = useSetIsSidebarOpen()
+  const showHeader = !embedded
+  const showManualBoundary = mode !== "tailOnly"
+  const showTailSections = mode !== "manualOnly"
+  const ContentWrapper = embedded ? React.Fragment : Scrollable
+  const contentWrapperProps = embedded ? {} : {}
   const selectionPoints = useSelectionStore((state) => state.points)
   const isSelectingPoints = useToolbarStore((state) => state.isSelectingPoints)
   const setIsSelectingPoints = useToolbarStore((state) => state.setIsSelectingPoints)
@@ -267,7 +229,13 @@ export default function BlastArea() {
     setBlastBoundaryLoop,
     boundaryConfigSignature,
     boundarySegmentTypes,
+    manualBoundaryRows,
+    blastAreaPlaneOpen: showBlastAreaPlane,
+    blastAreaPlaneAvailable,
     setBoundaryConfig,
+    setManualBoundaryRows,
+    setBlastAreaPlaneOpen: setShowBlastAreaPlane,
+    setBlastAreaPlaneAvailable,
     resetState
   } = useBlastAreaStore()
   
@@ -558,9 +526,6 @@ export default function BlastArea() {
   }
   
   const [selectedModes, setSelectedModes] = useState<string[]>([])
-  const [manualBoundaryRows, setManualBoundaryRows] = useState<ManualBoundaryRow[]>(
-    DEFAULT_MANUAL_BOUNDARY_ROWS
-  )
   const [manualBoundaryUndoStack, setManualBoundaryUndoStack] = useState<ManualBoundaryRow[][]>([])
   const [manualBoundaryRedoStack, setManualBoundaryRedoStack] = useState<ManualBoundaryRow[][]>([])
 
@@ -569,8 +534,6 @@ export default function BlastArea() {
   const [editedPoints, setEditedPoints] = useState<Set<string>>(new Set())
 
   // 边界选择模块状态（方案5：弹窗内线段选择 + 下拉菜单设置类型）
-  const [showBlastAreaPlane, setShowBlastAreaPlane] = useState(false)
-  const [blastAreaPlaneAvailable, setBlastAreaPlaneAvailable] = useState(false)
   const [hasBoundaryLineModified, setHasBoundaryLineModified] = useState(false)
   const [showSlopeLinesInCanvas, setShowSlopeLinesInCanvas] = useState(false)
 
@@ -925,19 +888,16 @@ export default function BlastArea() {
     }
 
     if (type === "csv") {
-      const reader = new FileReader()
-      reader.onload = () => {
-        try {
-          applyImportedPoints(parseCsvManualBoundary(String(reader.result || "")))
-        } catch (error) {
+      parseValidateAndSubmit(file)
+        .then((points) => {
+          console.log("[BlastArea] CSV parsed points:", points)
+          applyImportedPoints(points)
+          alert(`CSV解析成功，共${points.length}个点。`)
+        })
+        .catch((error) => {
           console.error("[BlastArea] CSV import failed:", error)
-          alert("CSV import failed. Please check the file format.")
-        }
-      }
-      reader.onerror = () => {
-        alert("CSV file read failed.")
-      }
-      reader.readAsText(file)
+          alert(error instanceof Error ? error.message : "CSV导入失败，请检查文件格式。")
+        })
       event.target.value = ""
       return
     }
@@ -1565,6 +1525,9 @@ export default function BlastArea() {
     const canOpenBoundaryPlane =
       blastBoundarySegments.length > 0
     setBlastAreaPlaneAvailable(canOpenBoundaryPlane)
+    if (!canOpenBoundaryPlane && showBlastAreaPlane) {
+      setShowBlastAreaPlane(false)
+    }
   }, [blastBoundarySegments.length])
 
   // 注：本模块的“爆区平面图”改为弹窗内独立绘制，不再控制 Canvas3D 的闭环线显隐
@@ -1972,8 +1935,9 @@ export default function BlastArea() {
 
 
   return (
-    <Block $style={{ flex: 1, display: "flex", flexDirection: "column" }}>
+    <Block $style={{ flex: 1, height: embedded ? "100%" : undefined, display: "flex", flexDirection: "column" }}>
       {/* 顶部标题区域 */}
+      {showHeader && (
       <Block>
         <Block
           $style={{
@@ -1992,26 +1956,29 @@ export default function BlastArea() {
             } as any}
           >
             <span style={panelTitleNumberStyle}>2</span>
-            <span style={panelTitleStyle}>爆区规划</span>
+            <span style={panelTitleStyle}>二维爆区规划</span>
           </Block>
           <Block onClick={() => setIsSidebarOpen(false)} $style={{ cursor: "pointer", display: "flex" }}>
             <AngleDoubleLeft size={18} />
           </Block>
         </Block>
       </Block>
+      )}
       
       {/* 可滚动的内容区域 */}
-      <Scrollable>
-        <Block padding={"0 1.5rem 0"}>
+      <ContentWrapper {...contentWrapperProps}>
+        <Block padding={embedded ? "0" : "0 1.5rem 0"}>
           
-          <Block $style={{ ...(containerSpacingStyle as any), position: "relative", paddingLeft: "24px" }} marginTop="0">
+          {showManualBoundary && (
+          <Block $style={{ ...(containerSpacingStyle as any), position: "relative" }} marginTop="0">
             <Block
               $style={{
                 position: "absolute",
                 left: 0,
                 top: "0px",
                 bottom: "0px",
-                width: "16px"
+                width: "16px",
+                display: "none"
               }}
             >
               <Block
@@ -2213,10 +2180,14 @@ export default function BlastArea() {
             </div>
           </Block>
           {/* 框选爆区平面范围 */}
+          </Block>
+          )}
+          {showTailSections && (
+          <>
           <Block $style={{ marginBottom: "0" }} marginTop="0">
             <Block $style={sectionTitleContainerStyle as any}>
               <span style={sectionTitleBarStyle}></span>
-              <span style={sectionTitleStyle}>框选爆区平面范围</span>
+              <span style={sectionTitleStyle}>爆区范围初步选取</span>
             </Block>
             
             {/* 导入坐标按钮 - 主按钮样式 */}
@@ -2413,16 +2384,15 @@ export default function BlastArea() {
           </Block>
 
           {/* 智能识别坡顶坡脚线 */}
-          </Block>
-
-          <Block $style={{ ...(containerSpacingStyle as any), position: "relative", paddingLeft: "24px" }}>
+          <Block $style={{ ...(containerSpacingStyle as any), position: "relative" }}>
             <Block
               $style={{
                 position: "absolute",
                 left: 0,
                 top: "0px",
                 bottom: "0px",
-                width: "16px"
+                width: "16px",
+                display: "none"
               }}
             >
               <Block
@@ -2822,14 +2792,15 @@ export default function BlastArea() {
           </Block>
 
           {/* 边界设置 */}
-          <Block $style={{ ...(containerSpacingStyle as any), position: "relative", paddingLeft: "24px" }} marginTop="1rem">
+          <Block $style={{ ...(containerSpacingStyle as any), position: "relative" }} marginTop="1rem">
               <Block
                 $style={{
                   position: "absolute",
                   left: 0,
                   top: "0px",
                   bottom: "0px",
-                  width: "16px"
+                  width: "16px",
+                  display: "none"
                 }}
               >
                 <Block
@@ -2891,9 +2862,11 @@ export default function BlastArea() {
                 说明：选择爆区边界某一段后修改类型，系统将自动保存。
               </Block>
           </Block>
+          </>
+          )}
 
         </Block>
-      </Scrollable>
+      </ContentWrapper>
 
       {/* 爆区边界选择弹窗（方案5：线段选择 + 下拉菜单设置类型） */}
       <div

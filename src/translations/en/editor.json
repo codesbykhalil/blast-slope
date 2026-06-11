@@ -2,7 +2,7 @@
     "panels": {
         "panelsList": {
             "import": "导入地形",
-            "blastArea": "爆区规划",
+            "blastArea": "二维爆区规划",
             "rockSpecies": "岩石种类",
             "strength": "岩石强度",
             "rockStructure": "岩体结构",

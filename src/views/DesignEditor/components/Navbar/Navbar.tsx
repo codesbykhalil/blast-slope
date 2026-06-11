@@ -18,9 +18,14 @@ import { useRockStructureFaceStore } from '~/store/rockStructureFaceStore'
 // 导入创建新项目弹窗组件
 import CreateProjectModel from './CreateProjectModel'
 import { usePanelStore } from "~/store/panelStore"
+import { useBlastAreaStore } from "~/store/blastAreaStore"
+import { useModelStore } from "~/store/modelStore"
 import CloudFileModal from './CloudFileModal'
 import SaveFileModal from './SaveFileModal'
 import { mockSaveToCloudApi, saveToLocalFile, getCurrentProjectData } from '~/api/saveFile'
+import { clearProjectData } from "~/utils/projectDataManager"
+import ProjectManager from "~/utils/projectManager"
+import eventBus from "~/utils/eventBus"
 import { toast } from 'react-toastify'
 import { toaster } from 'baseui/toast'
 // 导入菜单图标
@@ -290,7 +295,7 @@ function UserAvatar({ name, size = 36 }: { name: string; size?: number }) {
   )
 }
 
-function UserMenu({ onClose }: { onClose: () => void }) {
+function UserMenu({ onClose, onLogout }: { onClose: () => void; onLogout: () => void }) {
   const navigate = useNavigate()
   const { setEditorType } = useDesignEditorContext()
   const { clearSession, currentUser, userInfo, username: storedUsername } = useUserStore()
@@ -298,6 +303,8 @@ function UserMenu({ onClose }: { onClose: () => void }) {
   const { setSelectedRockType, setSelectedRockTypeId, setSelectedStrength, setSelectedRangeIndex } = useRockStore()
   const { resetValues } = useRockStructureFaceStore()
   const { resetStructure } = useRockStructureStore()
+  const resetBlastAreaState = useBlastAreaStore(state => state.resetState)
+  const resetModelState = useModelStore(state => state.resetModelState)
   
   // 获取用户名
   const username = currentUser?.username || storedUsername || userInfo?.map?.username || '用户'
@@ -322,6 +329,16 @@ function UserMenu({ onClose }: { onClose: () => void }) {
         setSelectedRangeIndex(null)
         resetValues()
         resetStructure()
+        resetBlastAreaState()
+        const currentPlyFileUrl = useModelStore.getState().plyFileUrl
+        if (currentPlyFileUrl) {
+          URL.revokeObjectURL(currentPlyFileUrl)
+        }
+        resetModelState()
+        eventBus.emit('clearModel')
+        eventBus.emit('clearAllSceneArtifacts')
+        eventBus.emit('startCanvasRendering')
+        onLogout()
         clearSession()
         // 不清除用户名，保留用户信息
         setEditorType('NONE')
@@ -418,6 +435,16 @@ const Navbar = () => {
   // 获取用户信息 - 优先使用单独存储的用户名
   const { currentUser, userInfo, username: storedUsername } = useUserStore()
   const username = currentUser?.username || storedUsername || userInfo?.map?.username || '用户'
+
+  const clearProjectSession = () => {
+    setCurrentProjectTitle('')
+    sessionStorage.removeItem('currentProjectTitle')
+    sessionStorage.removeItem('AllProjectData')
+    sessionStorage.removeItem('SavedProjectMessage')
+    sessionStorage.removeItem('workFace')
+    clearProjectData()
+    ProjectManager.clearProjectId()
+  }
 
   const handleOpenFile = () => {
     closeAllPanels()
@@ -607,7 +634,10 @@ const Navbar = () => {
       </Block>
 
       {isUserMenuOpen && (
-        <UserMenu onClose={() => setIsUserMenuOpen(false)} />
+        <UserMenu
+          onClose={() => setIsUserMenuOpen(false)}
+          onLogout={clearProjectSession}
+        />
       )}
 
       <CloudFileModal

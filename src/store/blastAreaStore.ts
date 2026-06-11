@@ -25,6 +25,22 @@ interface BlastParams {
   minResistanceLine: string; // 最小抵抗线
 }
 
+type ManualBoundaryTypeValue = 'FREE_FACE' | 'VARIABLE' | 'PERMANENT' | '-';
+
+interface ManualBoundaryRow {
+  id: number;
+  controlPoint: number;
+  x: string;
+  y: string;
+  z: string;
+  boundaryLine: string;
+  boundaryType: ManualBoundaryTypeValue;
+}
+
+type ManualBoundaryRowsAction =
+  | ManualBoundaryRow[]
+  | ((prev: ManualBoundaryRow[]) => ManualBoundaryRow[]);
+
 interface BlastAreaState {
   // 框选爆区坐标数据
   coordTableData: CoordPoint[];
@@ -44,6 +60,9 @@ interface BlastAreaState {
   // 边界选择模块持久化（按边界签名存储线段类型）
   boundaryConfigSignature: string;
   boundarySegmentTypes: Array<'FREE_FACE' | 'VARIABLE' | 'PERMANENT'>;
+  manualBoundaryRows: ManualBoundaryRow[];
+  blastAreaPlaneOpen: boolean;
+  blastAreaPlaneAvailable: boolean;
 
   // 爆区边界图（弹窗）用于绘制/拾取的“闭环数据”，与 createBlastAreaClosedLoop 事件保持同源
   blastBoundaryLoopSignature: string;
@@ -63,6 +82,9 @@ interface BlastAreaState {
     signature: string;
     segmentTypes: Array<'FREE_FACE' | 'VARIABLE' | 'PERMANENT'>;
   }) => void;
+  setManualBoundaryRows: (action: ManualBoundaryRowsAction) => void;
+  setBlastAreaPlaneOpen: (open: boolean) => void;
+  setBlastAreaPlaneAvailable: (available: boolean) => void;
   setBlastBoundaryLoop: (payload: {
     signature: string;
     slopeTopPoints: CoordPoint3D[];
@@ -100,6 +122,13 @@ const defaultSlopeBottomData: CoordPoint[] = [
 const defaultUpperBoundaryData: CoordPoint3D[] = [];
 const defaultLowerBoundaryData: CoordPoint3D[] = [];
 
+const defaultManualBoundaryRows: ManualBoundaryRow[] = [
+  { id: 1, controlPoint: 1, x: '', y: '', z: '', boundaryLine: '1-2', boundaryType: '-' },
+  { id: 2, controlPoint: 2, x: '', y: '', z: '', boundaryLine: '2-3', boundaryType: '-' },
+  { id: 3, controlPoint: 3, x: '', y: '', z: '', boundaryLine: '3-4', boundaryType: '-' },
+  { id: 4, controlPoint: 4, x: '', y: '', z: '', boundaryLine: '4-1', boundaryType: '-' },
+];
+
 const defaultParamValues: BlastParams = {
   superDepth: '',
   slopeAngle: '',
@@ -122,6 +151,9 @@ export const useBlastAreaStore = create<BlastAreaState>()(
       slopeDrawEnabled: false,
       boundaryConfigSignature: '',
       boundarySegmentTypes: [],
+      manualBoundaryRows: defaultManualBoundaryRows,
+      blastAreaPlaneOpen: false,
+      blastAreaPlaneAvailable: false,
       blastBoundaryLoopSignature: '',
       blastBoundaryLoopSlopeTopPoints: [],
       blastBoundaryLoopUpperBoundaryPoints: [],
@@ -139,6 +171,15 @@ export const useBlastAreaStore = create<BlastAreaState>()(
           boundaryConfigSignature: signature,
           boundarySegmentTypes: [...segmentTypes],
         }),
+      setManualBoundaryRows: (action) =>
+        set((state) => ({
+          manualBoundaryRows:
+            typeof action === 'function'
+              ? action(state.manualBoundaryRows)
+              : action,
+        })),
+      setBlastAreaPlaneOpen: (open) => set({ blastAreaPlaneOpen: open }),
+      setBlastAreaPlaneAvailable: (available) => set({ blastAreaPlaneAvailable: available }),
       setBlastBoundaryLoop: ({ signature, slopeTopPoints, upperBoundaryPoints }) =>
         set({
           blastBoundaryLoopSignature: signature,
@@ -157,6 +198,9 @@ export const useBlastAreaStore = create<BlastAreaState>()(
         slopeDrawEnabled: false,
         boundaryConfigSignature: '',
         boundarySegmentTypes: [],
+        manualBoundaryRows: defaultManualBoundaryRows,
+        blastAreaPlaneOpen: false,
+        blastAreaPlaneAvailable: false,
         blastBoundaryLoopSignature: '',
         blastBoundaryLoopSlopeTopPoints: [],
         blastBoundaryLoopUpperBoundaryPoints: []

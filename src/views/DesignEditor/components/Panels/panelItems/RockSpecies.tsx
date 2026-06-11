@@ -7,9 +7,7 @@ import { useStyletron } from "baseui"
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
 import { Select } from "baseui/select"
 import axios from "axios"
-import request from "~/utils/request"
 import { useRockSpeciesStore } from "~/store/rockSpeciesStore"
-import { Trash, UploadCloud } from "lucide-react"
 import Search from "~/components/Icons/toolbar/Search"
 import { Modal } from "baseui/modal"
 import {
@@ -27,9 +25,6 @@ import {
   primaryButtonStyle,
   primaryButtonTextStyle
 } from "~/styles/buttonStyles"
-
-// API 基础路径 - 使用生产环境接口
-const ROCK_TYPE_API = 'http://119.45.235.102:8089/rockType/all'
 
 interface SelectOption {
   label: string;
@@ -104,9 +99,6 @@ export default function () {
   const [css] = useStyletron()
   
   // 状态管理
-  const [options1, setOptions1] = React.useState<SelectOption[]>([])
-  const [options2, setOptions2] = React.useState<SelectOption[]>([])
-  const [options3, setOptions3] = React.useState<SelectOption[]>([])
   const [value1, setValue1] = React.useState<SelectOption[]>([])
   const [value2, setValue2] = React.useState<SelectOption[]>([])
   const [value3, setValue3] = React.useState<SelectOption[]>([])
@@ -121,12 +113,18 @@ export default function () {
     selectedRockTypeId,
     uploadedImage,
     uploadedFileName,
+    rockType,
+    loadRockTypes,
     setSelectedRockType,
     setSelectedRockTypeId,
     setUploadedImage,
     setUploadedFileName,
     resetState
   } = useRockSpeciesStore()
+
+  const options1 = rockType.igneous
+  const options2 = rockType.sedimentary
+  const options3 = rockType.metamorphic
 
   // 组件挂载时设置侧边栏为打开状态
   React.useEffect(() => {
@@ -264,33 +262,30 @@ export default function () {
     }
   }
 
-  // 获取岩石种类选项 - 使用生产环境接口
-  const fetchOptions = React.useCallback(async () => {
-    try {
-      const response = await axios.get(ROCK_TYPE_API)
-      if (response.data && response.data.code === 1 && response.data.data) {
-        const data = response.data.data
-        const igneous = data.filter((item: any) => item.type_code === '002002').map((item: any) => ({ label: `${item.name} (${item.foreign_name})`, id: item.id }))
-        const sedimentary = data.filter((item: any) => item.type_code === '002001').map((item: any) => ({ label: `${item.name} (${item.foreign_name})`, id: item.id }))
-        const metamorphic = data.filter((item: any) => item.type_code === '002003').map((item: any) => ({ label: `${item.name} (${item.foreign_name})`, id: item.id }))
-        setOptions1(igneous)
-        setOptions2(sedimentary)
-        setOptions3(metamorphic)
-        if (selectedRockTypeId) {
-          const option = { label: selectedRockType, id: selectedRockTypeId }
-          if (igneous.some((opt: SelectOption) => opt.id == selectedRockTypeId)) setValue1([option])
-          else if (sedimentary.some((opt: SelectOption) => opt.id == selectedRockTypeId)) setValue2([option])
-          else if (metamorphic.some((opt: SelectOption) => opt.id == selectedRockTypeId)) setValue3([option])
-        }
-      }
-    } catch (error) {
-      console.error('获取岩石种类失败:', error)
-    }
-  }, [selectedRockType, selectedRockTypeId])
+  React.useEffect(() => {
+    loadRockTypes()
+  }, [loadRockTypes])
 
   React.useEffect(() => {
-    fetchOptions()
-  }, [fetchOptions])
+    if (!selectedRockTypeId) return
+
+    const option = [...options1, ...options2, ...options3].find((opt) => opt.id == selectedRockTypeId)
+    if (!option) return
+
+    if (options1.some((opt) => opt.id == selectedRockTypeId)) {
+      setValue1([option])
+      setValue2([])
+      setValue3([])
+    } else if (options2.some((opt) => opt.id == selectedRockTypeId)) {
+      setValue1([])
+      setValue2([option])
+      setValue3([])
+    } else if (options3.some((opt) => opt.id == selectedRockTypeId)) {
+      setValue1([])
+      setValue2([])
+      setValue3([option])
+    }
+  }, [options1, options2, options3, selectedRockTypeId])
 
   return (
     <Block $style={{ flex: 1, display: "flex", flexDirection: "column" }}>

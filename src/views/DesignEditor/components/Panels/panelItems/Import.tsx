@@ -12,6 +12,7 @@ import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
 import { useModelStore, FileType } from "~/store/modelStore"
 import eventBus from "~/utils/eventBus"
 import InteractiveButton from "~/components/Button/InteractiveButton"
+import BlastArea from "./BlastArea"
 import {
   panelTitleStyle,
   panelTitleContainerStyle,
@@ -227,6 +228,10 @@ const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
             />
             
           
+          </Block>
+
+          <Block>
+            <BlastArea mode="tailOnly" embedded />
           </Block>
          
         </Block>
