@@ -131,11 +131,11 @@ export const InputWrapper = styled("div", {
 })
 
 // 输入框样式
-export const StyledInput = styled("input", {
+export const StyledInput = styled("input", ({ $hasError }: { $hasError?: boolean }) => ({
   width: "100%",
   padding: "8px 11px",
   fontSize: "13px",
-  border: "2px solid #e5e7eb",
+  border: $hasError ? "2px solid #ef4444" : "2px solid #e5e7eb",
   borderRadius: "9px",
   outline: "none",
   transition: "all 0.2s",
@@ -143,7 +143,7 @@ export const StyledInput = styled("input", {
   color: "#1a1a1a",
   boxSizing: "border-box",
   ":focus": {
-    borderColor: "#333333",
+    borderColor: $hasError ? "#ef4444" : "#333333",
   },
   // 移除浏览器自动填充的背景色，改为淡灰色
   ":-webkit-autofill": {
@@ -163,6 +163,14 @@ export const StyledInput = styled("input", {
     WebkitBoxShadow: "0 0 0 1000px #f5f7fa inset",
     WebkitTextFillColor: "#1a1a1a",
   },
+}))
+
+export const InputErrorText = styled("div", {
+  marginTop: "4px",
+  color: "#ef4444",
+  fontSize: "11px",
+  fontWeight: 500,
+  lineHeight: 1.4,
 })
 
 // 密码输入框容器
@@ -195,7 +203,7 @@ export const PasswordToggle = styled("button", {
 export const FloatingLabel = styled("label", ({ $hasValue, $isFocused }: { $hasValue: boolean; $isFocused: boolean }) => ({
   position: "absolute",
   left: "8px",
-  top: ($hasValue || $isFocused) ? "0" : "50%",
+  top: ($hasValue || $isFocused) ? "0" : "18px",
   transform: ($hasValue || $isFocused) ? "translateY(-50%)" : "translateY(-50%)",
   fontSize: ($hasValue || $isFocused) ? "11px" : "13px",
   color: "#666666",
