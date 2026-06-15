@@ -3,7 +3,7 @@ import { styled } from 'baseui';
 import { Button } from 'baseui/button';
 import { Input } from 'baseui/input';
 import { Radio, RadioGroup } from 'baseui/radio';
-import { toast } from 'react-toastify';
+import { showGlobalMessage } from '~/components/GlobalMessage/messageBus';
 
 const ModalOverlay = styled('div', {
   position: 'fixed',
@@ -236,7 +236,7 @@ const SaveFileModal: React.FC<SaveFileModalProps> = ({
 
   const handleConfirm = async () => {
     if (!fileName.trim()) {
-      toast.warning('请输入文件名');
+      showGlobalMessage('error', '请输入文件名');
       return;
     }
 

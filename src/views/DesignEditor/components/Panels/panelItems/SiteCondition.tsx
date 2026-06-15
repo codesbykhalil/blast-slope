@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react"
+import React, { useEffect, useState } from "react"
 import { useStyletron } from "baseui"
 import { Block } from "baseui/block"
 import { Input, SIZE } from "baseui/input"
@@ -22,19 +22,17 @@ import {
   disabledTextStyle,
 } from "~/styles/buttonStyles"
 
-type SectionKey = "drilling" | "cutting"
-type DrillingKey = "diameter" | "advance" | "radio" | "density" | "burstSpeed"
-type CuttingKey =
-  | "cuttingDc"
-  | "cuttingNum"
-  | "cuttingRow"
-  | "cuttingN"
-  | "radio2"
-  | "decoupledHoleLength"
+type SectionKey = "explosive" | "mainHole" | "perimeterHole" | "bufferHole"
+type ExplosiveKey = "type" | "density" | "velocity" | "heat"
+type MainHoleKey = "diameter" | "chargeDiameter" | "unitConsumption" | "densityCoefficient"
+type PerimeterHoleKey = "diameter" | "chargeDiameter" | "overDepthCoefficient" | "type"
+type BufferHoleKey = "diameter" | "chargeDiameter" | "overDepthCoefficient"
 
 interface ParameterDesignState {
-  drilling: Record<DrillingKey, string>
-  cutting: Record<CuttingKey, string>
+  explosive: Record<ExplosiveKey, string>
+  mainHole: Record<MainHoleKey, string>
+  perimeterHole: Record<PerimeterHoleKey, string>
+  bufferHole: Record<BufferHoleKey, string>
 }
 
 interface CollapsibleSectionProps {
@@ -43,13 +41,6 @@ interface CollapsibleSectionProps {
   children: React.ReactNode
   stepNumber: number
   isLastStep?: boolean
-}
-
-interface DropdownInputProps {
-  value: string
-  onChange: (value: string) => void
-  options: string[]
-  unit?: string
 }
 
 interface NativeTableSelectProps {
@@ -63,38 +54,54 @@ interface NativeTableSelectProps {
 }
 
 const initialParameterState: ParameterDesignState = {
-  drilling: {
-    diameter: "42",
-    advance: "3.5",
-    radio: "1",
+  explosive: {
+    type: "emulsion",
     density: "1100",
-    burstSpeed: "4100",
+    velocity: "4100",
+    heat: "3200",
   },
-  cutting: {
-    cuttingDc: "40",
-    cuttingNum: "5",
-    cuttingRow: "3",
-    cuttingN: "1",
-    radio2: "0",
-    decoupledHoleLength: "",
+  mainHole: {
+    diameter: "90",
+    chargeDiameter: "70",
+    unitConsumption: "",
+    densityCoefficient: "1.25",
+  },
+  perimeterHole: {
+    diameter: "90",
+    chargeDiameter: "50",
+    overDepthCoefficient: "0.15",
+    type: "presplit",
+  },
+  bufferHole: {
+    diameter: "90",
+    chargeDiameter: "50",
+    overDepthCoefficient: "0.1",
   },
 }
 
 const emptyParameterState: ParameterDesignState = {
-  drilling: {
-    diameter: "",
-    advance: "",
-    radio: "",
+  explosive: {
+    type: "",
     density: "",
-    burstSpeed: "",
+    velocity: "",
+    heat: "",
   },
-  cutting: {
-    cuttingDc: "",
-    cuttingNum: "",
-    cuttingRow: "",
-    cuttingN: "",
-    radio2: "",
-    decoupledHoleLength: "",
+  mainHole: {
+    diameter: "",
+    chargeDiameter: "",
+    unitConsumption: "",
+    densityCoefficient: "",
+  },
+  perimeterHole: {
+    diameter: "",
+    chargeDiameter: "",
+    overDepthCoefficient: "",
+    type: "",
+  },
+  bufferHole: {
+    diameter: "",
+    chargeDiameter: "",
+    overDepthCoefficient: "",
   },
 }
 
@@ -226,147 +233,11 @@ const getInputWithUnitOverrides = (): any => ({
 
 function cloneParameterState(state: ParameterDesignState) {
   return {
-    drilling: { ...state.drilling },
-    cutting: { ...state.cutting },
+    explosive: { ...state.explosive },
+    mainHole: { ...state.mainHole },
+    perimeterHole: { ...state.perimeterHole },
+    bufferHole: { ...state.bufferHole },
   }
-}
-
-function DropdownInput({ value, onChange, options, unit = "mm" }: DropdownInputProps) {
-  const [isOpen, setIsOpen] = useState(false)
-  const containerRef = useRef<HTMLDivElement>(null)
-  const dropdownRef = useRef<HTMLDivElement>(null)
-  const inputId = useMemo(() => `diameter-input-${Math.random().toString(36).slice(2)}`, [])
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(event.target as Node) &&
-        dropdownRef.current &&
-        !dropdownRef.current.contains(event.target as Node)
-      ) {
-        setIsOpen(false)
-      }
-    }
-
-    if (isOpen) {
-      document.addEventListener("mousedown", handleClickOutside)
-      return () => document.removeEventListener("mousedown", handleClickOutside)
-    }
-  }, [isOpen])
-
-  useEffect(() => {
-    if (isOpen && containerRef.current && dropdownRef.current) {
-      const containerRect = containerRef.current.getBoundingClientRect()
-      dropdownRef.current.style.top = `${containerRect.bottom + window.scrollY}px`
-      dropdownRef.current.style.left = `${containerRect.left + window.scrollX}px`
-      dropdownRef.current.style.width = `${containerRect.width}px`
-    }
-  }, [isOpen])
-
-  const handleOptionClick = (option: string) => {
-    onChange(option)
-    setIsOpen(false)
-    const inputElement = document.getElementById(inputId) as HTMLInputElement
-    inputElement?.blur()
-  }
-
-  return (
-    <>
-      <div ref={containerRef} style={{ position: "relative", width: "100%" }}>
-        <Input
-          value={value}
-          onChange={(event) => onChange(event.currentTarget.value)}
-          onFocus={() => setIsOpen(true)}
-          size={SIZE.compact}
-          type="text"
-          overrides={{
-            ...getInputWithUnitOverrides(),
-            Input: {
-              style: getInputWithUnitOverrides().Input.style,
-              props: {
-                id: inputId,
-                onWheel: preventWheelChange,
-              },
-            },
-            EndEnhancer: {
-              style: {
-                ...getInputWithUnitOverrides().EndEnhancer.style,
-                paddingRight: "28px",
-              },
-            },
-          }}
-          endEnhancer={() => unit}
-        />
-        <span
-          style={{
-            position: "absolute",
-            right: "12px",
-            top: "50%",
-            transform: "translateY(-50%)",
-            pointerEvents: "none",
-            fontSize: "10px",
-            color: tableValueTextStyle.color,
-            zIndex: 2,
-          }}
-        >
-          ▼
-        </span>
-      </div>
-      {isOpen && (
-        <div
-          ref={dropdownRef}
-          style={{
-            position: "fixed",
-            backgroundColor: "#ffffff",
-            border: "1px solid #ddd",
-            borderRadius: "4px",
-            boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
-            zIndex: 10000,
-            maxHeight: "200px",
-            overflowY: "auto",
-            marginTop: "2px",
-          }}
-        >
-          {options.map((option) => (
-            <div
-              key={option}
-              onClick={(event) => {
-                event.preventDefault()
-                event.stopPropagation()
-                handleOptionClick(option)
-              }}
-              onMouseDown={(event) => {
-                event.preventDefault()
-                event.stopPropagation()
-              }}
-              style={{
-                padding: "6px 10px",
-                cursor: "pointer",
-                textAlign: "center",
-                fontSize: tableValueTextStyle.fontSize,
-                fontWeight: tableValueTextStyle.fontWeight,
-                lineHeight: tableValueTextStyle.lineHeight,
-                color: "#000000",
-                backgroundColor: "#ffffff",
-                pointerEvents: "auto",
-                zIndex: 1001,
-              }}
-              onMouseEnter={(event) => {
-                event.currentTarget.style.backgroundColor = "#ffffff"
-              }}
-              onMouseLeave={(event) => {
-                event.currentTarget.style.backgroundColor = "#ffffff"
-              }}
-            >
-              {option}
-              {unit}
-            </div>
-          ))}
-        </div>
-      )}
-    </>
-  )
 }
 
 function CollapsibleSection({ title, children }: CollapsibleSectionProps) {
@@ -623,43 +494,57 @@ export default function SiteCondition() {
   const [hasCalculated, setHasCalculated] = useState(false)
   const [isCalculating, setIsCalculating] = useState(false)
 
-  const setDrilling = (nextDrilling: ParameterDesignState["drilling"]) => {
-    setParams((current) => {
-      const next = cloneParameterState(current)
-      next.drilling = nextDrilling
-      if (current.drilling.diameter !== nextDrilling.diameter) {
-        next.cutting.cuttingDc = nextDrilling.diameter
-      }
-      return next
-    })
-    setHasCalculated(false)
-  }
-
-  const setCutting = (nextCutting: ParameterDesignState["cutting"]) => {
+  const setExplosive = (nextExplosive: ParameterDesignState["explosive"]) => {
     setParams((current) => ({
       ...current,
-      cutting: nextCutting.radio2 === "0" ? { ...nextCutting, decoupledHoleLength: "" } : nextCutting,
+      explosive: nextExplosive,
     }))
     setHasCalculated(false)
   }
 
-  const { drilling, cutting } = params
+  const setMainHole = (nextMainHole: ParameterDesignState["mainHole"]) => {
+    setParams((current) => ({
+      ...current,
+      mainHole: nextMainHole,
+    }))
+    setHasCalculated(false)
+  }
+
+  const setPerimeterHole = (nextPerimeterHole: ParameterDesignState["perimeterHole"]) => {
+    setParams((current) => ({
+      ...current,
+      perimeterHole: nextPerimeterHole,
+    }))
+    setHasCalculated(false)
+  }
+
+  const setBufferHole = (nextBufferHole: ParameterDesignState["bufferHole"]) => {
+    setParams((current) => ({
+      ...current,
+      bufferHole: nextBufferHole,
+    }))
+    setHasCalculated(false)
+  }
+
+  const { explosive, mainHole, perimeterHole, bufferHole } = params
   const requiredValues = [
-    drilling.diameter,
-    drilling.advance,
-    drilling.radio,
-    drilling.density,
-    drilling.burstSpeed,
-    cutting.cuttingDc,
-    cutting.cuttingNum,
-    cutting.cuttingRow,
-    cutting.cuttingN,
-    cutting.radio2,
+    explosive.type,
+    explosive.density,
+    explosive.velocity,
+    explosive.heat,
+    mainHole.diameter,
+    mainHole.chargeDiameter,
+    mainHole.densityCoefficient,
+    perimeterHole.diameter,
+    perimeterHole.chargeDiameter,
+    perimeterHole.overDepthCoefficient,
+    perimeterHole.type,
+    bufferHole.diameter,
+    bufferHole.chargeDiameter,
+    bufferHole.overDepthCoefficient,
   ]
 
-  const hasValidParamData =
-    requiredValues.every((value) => value.trim() !== "") &&
-    (cutting.radio2 !== "1" || cutting.decoupledHoleLength.trim() !== "")
+  const hasValidParamData = requiredValues.every((value) => value.trim() !== "")
 
   const handleCalculate = () => {
     if (!hasValidParamData || isCalculating) return
@@ -669,9 +554,10 @@ export default function SiteCondition() {
       setCalculationText(
         [
           "计算结果预览",
-          `钻孔与炸药：炮孔直径 ${drilling.diameter} mm，台阶高度 ${drilling.advance} m，炸药密度 ${drilling.density} kg/cm³，爆速 ${drilling.burstSpeed} m/s`,
-          `主爆孔设置：装药直径 ${cutting.cuttingDc} mm，主爆孔级数 ${cutting.cuttingNum}，主爆孔高度 ${cutting.cuttingRow} m，调整系数 ${cutting.cuttingN}`,
-          `是否解炮：${cutting.radio2 === "1" ? `是，解炮深度 ${cutting.decoupledHoleLength} m` : "否"}`,
+          `炸药：类型 ${explosive.type === "emulsion" ? "乳化炸药" : "铵油炸药"}，密度 ${explosive.density} kg/m³，爆速 ${explosive.velocity} m/s，爆热 ${explosive.heat} kJ/kg`,
+          `主爆孔：炮孔直径 ${mainHole.diameter} mm，装药直径 ${mainHole.chargeDiameter} mm，炸药单耗 ${mainHole.unitConsumption || "未填写"} kg/m³，炮孔密集系数 ${mainHole.densityCoefficient}`,
+          `周边孔：炮孔直径 ${perimeterHole.diameter} mm，炸药直径 ${perimeterHole.chargeDiameter} mm，超深系数 ${perimeterHole.overDepthCoefficient}，类型 ${perimeterHole.type === "presplit" ? "预裂" : "光面"}`,
+          `缓冲孔：炮孔直径 ${bufferHole.diameter} mm，炸药直径 ${bufferHole.chargeDiameter} mm，超深系数 ${bufferHole.overDepthCoefficient}`,
           "后续接入后端后，此处将展示真实推荐参数、校核结论或风险提示。",
         ].join("\n")
       )
@@ -730,91 +616,65 @@ export default function SiteCondition() {
 
       <Scrollable>
         <Block padding="0 1.5rem 0">
-          <CollapsibleSection title="钻孔与炸药" sectionKey="drilling" stepNumber={2}>
+          <CollapsibleSection title="炸药" sectionKey="explosive" stepNumber={2}>
             <TableShell>
-              <tr>
-                <LabelCell>炮孔直径</LabelCell>
-                <ValueCell select>
-                  <DropdownInput
-                    value={drilling.diameter}
-                    onChange={(value) => setDrilling({ ...drilling, diameter: value })}
-                    options={["42", "50"]}
-                    unit="mm"
-                  />
-                </ValueCell>
-              </tr>
-              <InputRow label="台阶高度" value={drilling.advance} onChange={(value) => setDrilling({ ...drilling, advance: value })} unit="m" />
               <NativeTableSelect
                 label="炸药类型"
-                value={drilling.radio}
-                onChange={(value) => setDrilling({ ...drilling, radio: value })}
+                value={explosive.type}
+                onChange={(value) => setExplosive({ ...explosive, type: value })}
                 displayValue={
-                  drilling.radio === "2"
-                    ? "32mm/长300mm成品乳化炸药"
-                    : drilling.radio === "1"
-                      ? "38mm/长300mm成品乳化炸药"
+                  explosive.type === "emulsion"
+                    ? "乳化炸药"
+                    : explosive.type === "anfo"
+                      ? "铵油炸药"
                       : ""
                 }
                 placeholder="请选择炸药类型"
                 options={[
-                  { value: "2", label: "32mm/长300mm成品乳化炸药" },
-                  { value: "1", label: "38mm/长300mm成品乳化炸药" },
+                  { value: "emulsion", label: "乳化炸药" },
+                  { value: "anfo", label: "铵油炸药" },
                 ]}
               />
-              <InputRow label="炸药密度" value={drilling.density} onChange={(value) => setDrilling({ ...drilling, density: value })} unit="kg/cm³" />
-              <InputRow label="炸药爆速" value={drilling.burstSpeed} onChange={(value) => setDrilling({ ...drilling, burstSpeed: value })} unit="m/s" />
+              <InputRow label="密度" value={explosive.density} onChange={(value) => setExplosive({ ...explosive, density: value })} unit="kg/m³" />
+              <InputRow label="爆速" value={explosive.velocity} onChange={(value) => setExplosive({ ...explosive, velocity: value })} unit="m/s" />
+              <InputRow label="爆热" value={explosive.heat} onChange={(value) => setExplosive({ ...explosive, heat: value })} unit="kJ/kg" />
             </TableShell>
           </CollapsibleSection>
 
-          <CollapsibleSection title="主爆孔设置" sectionKey="cutting" stepNumber={3}>
+          <CollapsibleSection title="主爆孔" sectionKey="mainHole" stepNumber={3}>
             <TableShell>
-              <InputRow label="装药直径" value={cutting.cuttingDc} onChange={(value) => setCutting({ ...cutting, cuttingDc: value })} unit="mm" type="text" />
+              <InputRow label="炮孔直径" value={mainHole.diameter} onChange={(value) => setMainHole({ ...mainHole, diameter: value })} unit="mm" />
+              <InputRow label="装药直径" value={mainHole.chargeDiameter} onChange={(value) => setMainHole({ ...mainHole, chargeDiameter: value })} unit="mm" />
+              <InputRow label="炸药单耗" value={mainHole.unitConsumption} onChange={(value) => setMainHole({ ...mainHole, unitConsumption: value })} unit="kg/m³" />
+              <InputRow label="炮孔密集系数" value={mainHole.densityCoefficient} onChange={(value) => setMainHole({ ...mainHole, densityCoefficient: value })} />
+            </TableShell>
+          </CollapsibleSection>
+
+          <CollapsibleSection title="周边孔" sectionKey="perimeterHole" stepNumber={4}>
+            <TableShell>
+              <InputRow label="炮孔直径" value={perimeterHole.diameter} onChange={(value) => setPerimeterHole({ ...perimeterHole, diameter: value })} unit="mm" />
+              <InputRow label="炸药直径" value={perimeterHole.chargeDiameter} onChange={(value) => setPerimeterHole({ ...perimeterHole, chargeDiameter: value })} unit="mm" />
+              <InputRow label="超深系数" value={perimeterHole.overDepthCoefficient} onChange={(value) => setPerimeterHole({ ...perimeterHole, overDepthCoefficient: value })} />
               <NativeTableSelect
-                label="主爆孔级数"
-                value={cutting.cuttingNum}
-                onChange={(value) => setCutting({ ...cutting, cuttingNum: value })}
-                displayValue={cutting.cuttingNum}
-                placeholder="请选择主爆孔级数"
-                displayLeft="calc(50% - 8px)"
-                options={["7", "6", "5", "4", "3", "2", "1"].map((value) => ({ value, label: value }))}
-              />
-              <InputRow label="主爆孔高度" value={cutting.cuttingRow} onChange={(value) => setCutting({ ...cutting, cuttingRow: value })} unit="m" />
-              <InputRow
-                label="调整系数"
-                value={cutting.cuttingN}
-                onChange={(value) => setCutting({ ...cutting, cuttingN: value })}
-                overrides={{
-                  ...getInputWithUnitOverrides(),
-                  Input: {
-                    style: {
-                      ...getInputWithUnitOverrides().Input.style,
-                      left: "calc(50% - 6px)",
-                    },
-                    props: {
-                      onWheel: preventWheelChange,
-                    },
-                  },
-                }}
-              />
-              <NativeTableSelect
-                label="是否解炮"
-                value={cutting.radio2}
-                onChange={(value) => setCutting({ ...cutting, radio2: value })}
-                displayValue={cutting.radio2 === "1" ? "是" : cutting.radio2 === "0" ? "否" : ""}
+                label="类型"
+                value={perimeterHole.type}
+                onChange={(value) => setPerimeterHole({ ...perimeterHole, type: value })}
+                displayValue={perimeterHole.type === "presplit" ? "预裂" : perimeterHole.type === "smooth" ? "光面" : ""}
+                placeholder="请选择类型"
                 displayLeft="calc(50% - 8px)"
                 options={[
-                  { value: "1", label: "是" },
-                  { value: "0", label: "否" },
+                  { value: "presplit", label: "预裂" },
+                  { value: "smooth", label: "光面" },
                 ]}
               />
-              {cutting.radio2 === "1" && (
-                <InputRow
-                  label="解炮深度"
-                  value={cutting.decoupledHoleLength}
-                  onChange={(value) => setCutting({ ...cutting, decoupledHoleLength: value })}
-                  unit="m"
-                />
-              )}
+            </TableShell>
+          </CollapsibleSection>
+
+          <CollapsibleSection title="缓冲孔" sectionKey="bufferHole" stepNumber={5}>
+            <TableShell>
+              <InputRow label="炮孔直径" value={bufferHole.diameter} onChange={(value) => setBufferHole({ ...bufferHole, diameter: value })} unit="mm" />
+              <InputRow label="炸药直径" value={bufferHole.chargeDiameter} onChange={(value) => setBufferHole({ ...bufferHole, chargeDiameter: value })} unit="mm" />
+              <InputRow label="超深系数" value={bufferHole.overDepthCoefficient} onChange={(value) => setBufferHole({ ...bufferHole, overDepthCoefficient: value })} />
             </TableShell>
           </CollapsibleSection>
 

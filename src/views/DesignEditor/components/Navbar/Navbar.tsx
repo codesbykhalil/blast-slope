@@ -21,8 +21,7 @@ import { usePanelStore } from "~/store/panelStore"
 import CloudFileModal from './CloudFileModal'
 import SaveFileModal from './SaveFileModal'
 import { mockSaveToCloudApi, saveToLocalFile, getCurrentProjectData } from '~/api/saveFile'
-import { toast } from 'react-toastify'
-import { toaster } from 'baseui/toast'
+import { showGlobalMessage } from '~/components/GlobalMessage/messageBus'
 // 导入菜单图标
 import { User, Folder, Settings, Book, LogOut } from '~/components/Icons/menu'
 
@@ -327,7 +326,7 @@ function UserMenu({ onClose }: { onClose: () => void }) {
         setEditorType('NONE')
         onClose()
         // 显示退出成功提示
-        toaster.positive('已退出登录', { autoHideDuration: 2000 })
+        showGlobalMessage('success', '已退出登录')
         navigate('/')  // 导航到首页
       }
     }
@@ -450,10 +449,10 @@ const Navbar = () => {
           console.log('云端保存结果:', response.data)
           // 只在单独保存云端时显示提示
           if (saveType === 'cloud') {
-            toast.success(`文件已成功保存到云端: ${fileName}`)
+            showGlobalMessage('success', `文件已成功保存到云端: ${fileName}`)
           }
         } else {
-          toast.error(`云端保存失败: ${response.msg}`)
+          showGlobalMessage('error', `云端保存失败: ${response.msg}`)
           if (saveType === 'cloud') return // 如果只保存云端且失败，直接返回
         }
       }
@@ -475,20 +474,20 @@ const Navbar = () => {
           localSuccess = true;
           // 只在单独保存本地时显示提示
           if (saveType === 'local') {
-            toast.success(`文件已成功保存到本地: ${fileName}.json`)
+            showGlobalMessage('success', `文件已成功保存到本地: ${fileName}.json`)
           }
         } else {
-          toast.error('本地保存失败，请重试')
+          showGlobalMessage('error', '本地保存失败，请重试')
         }
       }
       
       if (saveType === 'both') {
         if (cloudSuccess && localSuccess) {
-          toast.success(`文件已同时保存到云端和本地: ${fileName}`)
+          showGlobalMessage('success', `文件已同时保存到云端和本地: ${fileName}`)
         } else if (cloudSuccess) {
-          toast.warning(`文件已保存到云端，但本地保存失败: ${fileName}`)
+          showGlobalMessage('error', `文件已保存到云端，但本地保存失败: ${fileName}`)
         } else if (localSuccess) {
-          toast.warning(`文件已保存到本地，但云端保存失败: ${fileName}`)
+          showGlobalMessage('error', `文件已保存到本地，但云端保存失败: ${fileName}`)
         }
       }
       
