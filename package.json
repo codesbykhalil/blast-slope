@@ -66,6 +66,7 @@
   },
   "devDependencies": {
     "@layerhub-io/types": "^0.2.0",
+    "@types/d3-dispatch": "^3.0.6",
     "@types/lodash": "^4.14.182",
     "@types/mime": "^2.0.3",
     "@types/react": "^18.0.0",

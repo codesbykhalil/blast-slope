@@ -219,7 +219,7 @@ const CloudFileModal: React.FC<CloudFileModalProps> = ({ visible, anchorRef, onC
 
   const handleImport = async (projectId: string) => {
     try {
-      const response = await cloudProjectApi.getAllHole(projectId)
+      const response = await cloudFileApi.getAllHole(projectId)
       // 在这处理导入云端文件的操作
       console.log('导入数据:', response.data)
     } catch (error) {

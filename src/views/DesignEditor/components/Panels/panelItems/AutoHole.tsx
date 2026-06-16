@@ -316,6 +316,21 @@ export default function AutoHole() {
   )
 
   // 分页数据
+  useEffect(() => {
+    const unsubscribe = eventBus.on("selectBlastBoundaryHole", (data?: { index?: number }) => {
+      const index = Number(data?.index)
+      if (!Number.isFinite(index)) return
+
+      setSelectedHoleIndex(index)
+      const rowIndex = holeTableData.findIndex((hole) => hole.index === index)
+      if (rowIndex >= 0) {
+        setCurrentPage(Math.floor(rowIndex / pageSize) + 1)
+      }
+    })
+
+    return () => unsubscribe()
+  }, [holeTableData, pageSize])
+
   const totalPages = Math.max(1, Math.ceil(holeTableData.length / pageSize))
   const currentData = holeTableData.slice((currentPage - 1) * pageSize, currentPage * pageSize)
 
@@ -1031,21 +1046,32 @@ export default function AutoHole() {
                     {currentData.map((hole, localIdx) => {
                       const globalIdx = (currentPage - 1) * pageSize + localIdx
                       const isActive = selectedHoleIndex === hole.index
-                      const rowStyle = isActive
-                        ? { backgroundColor: "rgba(66, 153, 225, 0.08)" }
-                        : undefined
+                      const activeCellStyle = isActive
+                        ? {
+                            ...tableCellStyle,
+                            backgroundColor: "#e8f0ff",
+                            color: "#1f66ff",
+                            fontWeight: 700,
+                          }
+                        : tableCellStyle
+                      const activeInputStyle = isActive
+                        ? {
+                            ...tableInputStyle,
+                            color: "#1f66ff",
+                            fontWeight: 700,
+                          }
+                        : tableInputStyle
 
                       return (
                         <tr
                           key={hole.index}
-                          style={rowStyle}
                           onClick={() => handleRowClick(hole.index)}
                         >
-                          <td style={tableCellStyle}>{hole.index}</td>
-                          <td style={tableCellStyle}>
+                          <td style={activeCellStyle}>{hole.index}</td>
+                          <td style={activeCellStyle}>
                             <input
                               type="text"
-                              style={tableInputStyle}
+                              style={activeInputStyle}
                               value={localInputs[`hole-${hole.index}-collar-x`] !== undefined ? localInputs[`hole-${hole.index}-collar-x`] : formatNumber(hole.collar.x)}
                               onChange={(e) => {
                                 const handler = createCoordInputHandler(hole.index, "collar", "x")
@@ -1066,10 +1092,10 @@ export default function AutoHole() {
                               onFocus={() => handleRowClick(hole.index)}
                             />
                           </td>
-                          <td style={tableCellStyle}>
+                          <td style={activeCellStyle}>
                             <input
                               type="text"
-                              style={tableInputStyle}
+                              style={activeInputStyle}
                               value={localInputs[`hole-${hole.index}-collar-y`] !== undefined ? localInputs[`hole-${hole.index}-collar-y`] : formatNumber(hole.collar.y)}
                               onChange={(e) => {
                                 const handler = createCoordInputHandler(hole.index, "collar", "y")
@@ -1090,10 +1116,10 @@ export default function AutoHole() {
                               onFocus={() => handleRowClick(hole.index)}
                             />
                           </td>
-                          <td style={tableCellStyle}>
+                          <td style={activeCellStyle}>
                             <input
                               type="text"
-                              style={tableInputStyle}
+                              style={activeInputStyle}
                               value={localInputs[`hole-${hole.index}-collar-z`] !== undefined ? localInputs[`hole-${hole.index}-collar-z`] : formatNumber(hole.collar.z)}
                               onChange={(e) => {
                                 const handler = createCoordInputHandler(hole.index, "collar", "z")
@@ -1114,10 +1140,10 @@ export default function AutoHole() {
                               onFocus={() => handleRowClick(hole.index)}
                             />
                           </td>
-                          <td style={tableCellStyle}>
+                          <td style={activeCellStyle}>
                             <input
                               type="text"
-                              style={tableInputStyle}
+                              style={activeInputStyle}
                               value={localInputs[`hole-${hole.index}-bottom-x`] !== undefined ? localInputs[`hole-${hole.index}-bottom-x`] : formatNumber(hole.bottom.x)}
                               onChange={(e) => {
                                 const handler = createCoordInputHandler(hole.index, "bottom", "x")
@@ -1138,10 +1164,10 @@ export default function AutoHole() {
                               onFocus={() => handleRowClick(hole.index)}
                             />
                           </td>
-                          <td style={tableCellStyle}>
+                          <td style={activeCellStyle}>
                             <input
                               type="text"
-                              style={tableInputStyle}
+                              style={activeInputStyle}
                               value={localInputs[`hole-${hole.index}-bottom-y`] !== undefined ? localInputs[`hole-${hole.index}-bottom-y`] : formatNumber(hole.bottom.y)}
                               onChange={(e) => {
                                 const handler = createCoordInputHandler(hole.index, "bottom", "y")
@@ -1162,10 +1188,10 @@ export default function AutoHole() {
                               onFocus={() => handleRowClick(hole.index)}
                             />
                           </td>
-                          <td style={tableCellStyle}>
+                          <td style={activeCellStyle}>
                             <input
                               type="text"
-                              style={tableInputStyle}
+                              style={activeInputStyle}
                               value={localInputs[`hole-${hole.index}-bottom-z`] !== undefined ? localInputs[`hole-${hole.index}-bottom-z`] : formatNumber(hole.bottom.z)}
                               onChange={(e) => {
                                 const handler = createCoordInputHandler(hole.index, "bottom", "z")

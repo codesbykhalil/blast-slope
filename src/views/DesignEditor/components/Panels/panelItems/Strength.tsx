@@ -242,9 +242,6 @@ export default function () {
 
   // 处理文件上传
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    // 确保弹窗已关闭
-    setShowUploadModal(false)
-    
     const file = event.target.files?.[0]
     if (!file) {
       toaster.negative('请选择一个文件')
@@ -341,7 +338,6 @@ export default function () {
 
   // 处理云端文件选择
   const handleCloudFile = async () => {
-    setShowUploadModal(false)
     setShowCloudFileModal(true)
     setIsLoadingCloudFiles(true)
     

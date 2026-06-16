@@ -11,6 +11,7 @@ import {
 } from "~/views/DesignEditor/components/Panels/panelItems/blastBoundaryGeometry"
 import { BlastSegmentTypePopover } from "~/views/DesignEditor/components/Panels/panelItems/BlastSegmentTypePopover"
 import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft"
+import DownloadIcon from "~/components/Icons/toolbar/Download"
 import UndoIcon from "~/components/Icons/toolbar/Undo"
 import RedoIcon from "~/components/Icons/toolbar/Redo"
 import Scrollable from "~/components/Scrollable"
@@ -550,6 +551,7 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
   const [selectedSegmentIndex, setSelectedSegmentIndex] = useState<number | null>(null)
   const [blastBoundaryHoleMarkers, setBlastBoundaryHoleMarkers] = useState<BlastBoundaryHoleMarker[]>([])
   const [highlightedBlastBoundaryHole, setHighlightedBlastBoundaryHole] = useState<number | null>(null)
+  const [showBlastBoundaryHoleLabels, setShowBlastBoundaryHoleLabels] = useState(true)
   const initialSegmentTypesRef = useRef<BoundarySegmentType[]>([])
 
   // Popup 布局常量（与 Network 顺序图弹窗一致）
@@ -577,6 +579,15 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
     setShowBlastAreaPlane(false)
     closeBlastSegmentPopover()
   }, [closeBlastSegmentPopover])
+  const handleDownloadBlastBoundaryCanvas = useCallback(() => {
+    const canvas = blastBoundaryCanvasRef.current
+    if (!canvas) return
+
+    const link = document.createElement("a")
+    link.download = `爆区边界选择-${new Date().toISOString().slice(0, 10)}.png`
+    link.href = canvas.toDataURL("image/png")
+    link.click()
+  }, [])
 
   // 路径A（用于爆区边界图）：与 createBlastAreaClosedLoop 一致的数据拓扑
   // 坡顶段来自“框选爆区平面范围”表格中的坡顶部分，后半段来自后端上边界线
@@ -662,14 +673,19 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
 
   const SEGMENT_TYPE_OPTIONS: BoundarySegmentType[] = ["FREE_FACE", "VARIABLE", "PERMANENT"]
   const segmentTypeLabelMap: Record<BoundarySegmentType, string> = {
-    FREE_FACE: "\u81ea\u7531\u8fb9\u754c",
-    VARIABLE: "\u53ef\u53d8\u8fb9\u754c",
-    PERMANENT: "\u6c38\u4e45\u8fb9\u754c"
+    FREE_FACE: "自由边界",
+    VARIABLE: "可变边界",
+    PERMANENT: "永久边界"
   }
   const segmentTypeColorMap: Record<BoundarySegmentType, string> = {
     FREE_FACE: "#16a34a",
     VARIABLE: "#2563eb",
     PERMANENT: "#dc2626"
+  }
+  const formatScaleLabel = (value: number) => {
+    if (value >= 1000) return `${Number((value / 1000).toFixed(value >= 10000 ? 0 : 1))} km`
+    if (value >= 1) return `${Number(value.toFixed(value >= 10 ? 0 : 1))} m`
+    return `${Number((value * 100).toFixed(0))} cm`
   }
   const holeLabelStep = useMemo(() => {
     const count = blastBoundaryHoleMarkers.length
@@ -1091,6 +1107,33 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
   const hasManualSelectionPoints = selectionPoints.length > 0;
   // 后端API调用状态
   const [isProcessing, setIsProcessing] = useState(false);
+  const step1Done = hasValidCoordData || hasManualSelectionPoints
+  const step2Done = hasBoundaryData
+  const step3Done =
+    blastBoundarySegments.length > 0 &&
+    boundaryConfigSignature === boundarySignature &&
+    boundarySegmentTypes.length === blastBoundaryMicroCount
+  const step1InProgress = (isSelectingPoints || isProcessing) && !step1Done
+  const step2InProgress = step1Done && isProcessing && !step2Done
+  const step3InProgress = step2Done && !step3Done && showBlastAreaPlane
+
+  const stepColorDone = "#111111"
+  const stepColorActive = "#a3a3a3"
+  const stepColorPending = "#e5e7eb"
+  const stepTextPrimary = "#111111"
+  const stepTextMuted = "#9ca3af"
+
+  const step1ConnectorColor = step1Done
+    ? stepColorDone
+    : step1InProgress
+      ? stepColorActive
+      : stepColorPending
+  // 仅随步骤 2 的完成/进行态变色；勿用 step1Done，否则重做步骤 1 时仍会显示「已完成」的黑色连线
+  const step2ConnectorColor = step2Done
+    ? stepColorDone
+    : step2InProgress
+      ? stepColorActive
+      : stepColorPending
 
   // 调用后端API处理选点数据
   const callBackendAPI = useCallback(async () => {
@@ -1678,14 +1721,20 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
     const rangeX = maxX - minX || 1
     const rangeY = maxY - minY || 1
 
-    const pad = Math.min(28, Math.max(18, Math.round(width * 0.05)))
-    const scale = Math.min((width - pad * 2) / rangeX, (height - pad * 2) / rangeY)
+    const padX = Math.min(36, Math.max(24, Math.round(width * 0.04)))
+    const padTop = 56
+    const padBottom = 64
+    const drawableWidth = Math.max(1, width - padX * 2)
+    const drawableHeight = Math.max(1, height - padTop - padBottom)
+    const scale = Math.min(drawableWidth / rangeX, drawableHeight / rangeY)
 
     // 居中显示：避免长宽比不一致时贴左上
     const drawWidth = rangeX * scale
     const drawHeight = rangeY * scale
-    const offsetX = (width - drawWidth) / 2
-    const offsetY = (height - drawHeight) / 2
+    const offsetX = padX + (drawableWidth - drawWidth) / 2
+    const offsetY = padTop + (drawableHeight - drawHeight) / 2
+    const drawingLeftX = offsetX
+    const drawingBottomY = offsetY + drawHeight
 
     const toScreen = (p: { x: number; y: number }) => ({
       x: (p.x - minX) * scale + offsetX,
@@ -1723,13 +1772,15 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
     ctx.restore()
 
     if (blastBoundaryHoleMarkers.length > 0) {
-      const statText = `炮孔 ${blastBoundaryHoleMarkers.length} 个 · 编号每 ${holeLabelStep} 个显示`
+      const statText = showBlastBoundaryHoleLabels
+        ? `炮孔 ${blastBoundaryHoleMarkers.length} 个 · 编号每 ${holeLabelStep} 个显示`
+        : `炮孔 ${blastBoundaryHoleMarkers.length} 个 · 序号已隐藏`
       ctx.save()
       ctx.font = "600 12px system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial"
       const statWidth = Math.max(208, ctx.measureText(statText).width + 28)
       const statHeight = 30
-      const statX = 22
-      const statY = 22
+      const statX = drawingLeftX-48
+      const statY = Math.max(10, offsetY - statHeight - 10)
       const statRadius = 15
 
       ctx.beginPath()
@@ -1792,10 +1843,13 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
         const point = toScreen(hole)
         const isHighlighted = highlightedBlastBoundaryHole !== null && highlightedBlastBoundaryHole === hole.seq
         const shouldShowLabel =
-          isHighlighted ||
-          hole.seq === 1 ||
-          hole.seq === blastBoundaryHoleMarkers.length ||
-          hole.seq % holeLabelStep === 0
+          showBlastBoundaryHoleLabels &&
+          (
+            isHighlighted ||
+            hole.seq === 1 ||
+            hole.seq === blastBoundaryHoleMarkers.length ||
+            hole.seq % holeLabelStep === 0
+          )
 
         ctx.save()
         ctx.beginPath()
@@ -1846,6 +1900,40 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
       })
     }
 
+    const targetScaleWidth = Math.min(180, Math.max(84, width * 0.14))
+    const rawWorldLength = targetScaleWidth / scale
+    const exponent = Math.floor(Math.log10(rawWorldLength || 1))
+    const base = Math.pow(10, exponent)
+    const normalized = rawWorldLength / base
+    const niceMultiplier = normalized >= 5 ? 5 : normalized >= 2 ? 2 : 1
+    const worldScaleLength = niceMultiplier * base
+    const scaleBarWidth = Math.max(42, worldScaleLength * scale)
+    const scaleBarX = drawingLeftX
+    const scaleBarY = Math.min(height - 28, drawingBottomY + 28)
+    const scaleLabel = formatScaleLabel(worldScaleLength)
+
+    ctx.save()
+    ctx.lineCap = "round"
+    ctx.strokeStyle = "rgba(15, 23, 42, 0.78)"
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.moveTo(scaleBarX, scaleBarY)
+    ctx.lineTo(scaleBarX + scaleBarWidth, scaleBarY)
+    ctx.stroke()
+    ctx.lineWidth = 1.5
+    ctx.beginPath()
+    ctx.moveTo(scaleBarX, scaleBarY - 5)
+    ctx.lineTo(scaleBarX, scaleBarY + 5)
+    ctx.moveTo(scaleBarX + scaleBarWidth, scaleBarY - 5)
+    ctx.lineTo(scaleBarX + scaleBarWidth, scaleBarY + 5)
+    ctx.stroke()
+    ctx.font = "600 12px system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial"
+    ctx.fillStyle = "rgba(15, 23, 42, 0.82)"
+    ctx.textAlign = "center"
+    ctx.textBaseline = "bottom"
+    ctx.fillText(scaleLabel, scaleBarX + scaleBarWidth / 2, scaleBarY - 7)
+    ctx.restore()
+
     if (selectedSegmentIndex === null) {
       ctx.fillStyle = "rgba(100, 116, 139, 0.9)"
       ctx.font = "12px system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial"
@@ -1862,7 +1950,8 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
     blastBoundaryMicroCount,
     blastBoundaryHoleMarkers,
     highlightedBlastBoundaryHole,
-    holeLabelStep
+    holeLabelStep,
+    showBlastBoundaryHoleLabels
   ])
 
   // 拾取线段：点击线段则选中并弹出类型切换浮层；点击空白则关闭浮层
@@ -2183,7 +2272,7 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
             <div style={manualBoundaryImportActionsStyle}>
               <label style={manualBoundaryImportButtonStyle}>
                 <span style={manualBoundaryImportDotStyle} />
-                <span>{"CAD\u5bfc\u5165"}</span>
+                <span>{"CAD导入"}</span>
                 <input
                   type="file"
                   accept=".dwg,.dxf"
@@ -2193,7 +2282,7 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
               </label>
               <label style={manualBoundaryImportButtonStyle}>
                 <span style={manualBoundaryImportDotRedStyle} />
-                <span>{"CSV\u5bfc\u5165"}</span>
+                <span>{"CSV导入"}</span>
                 <input
                   type="file"
                   accept=".csv"
@@ -3024,23 +3113,64 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
       >
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "0 0 14px 0" }}>
             <h2 style={{ margin: 0, fontSize: "18px", fontWeight: 600, color: "#333" }}>爆区边界选择</h2>
-            <button
-              onClick={closeBlastAreaPlane}
-              style={{
-                width: "32px",
-                height: "32px",
-                background: "rgba(255,255,255,0.76)",
-                border: "1px solid rgba(148, 163, 184, 0.34)",
-                borderRadius: "8px",
-                fontSize: "18px",
-                lineHeight: "28px",
-                cursor: "pointer",
-                color: "#475569",
-                padding: 0,
-              }}
-            >
-              ×
-            </button>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <button
+                onClick={() => setShowBlastBoundaryHoleLabels((prev) => !prev)}
+                title={showBlastBoundaryHoleLabels ? "隐藏序号" : "显示序号"}
+                style={{
+                  height: "38px",
+                  padding: "0 13px",
+                  background: "rgba(255,255,255,0.9)",
+                  border: "1px solid rgba(148, 163, 184, 0.44)",
+                  borderRadius: "10px",
+                  fontSize: "13px",
+                  fontWeight: 600,
+                  lineHeight: "36px",
+                  cursor: "pointer",
+                  color: "#0f172a",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {showBlastBoundaryHoleLabels ? "隐藏序号" : "显示序号"}
+              </button>
+              <button
+                onClick={handleDownloadBlastBoundaryCanvas}
+                title="下载图片"
+                style={{
+                  width: "38px",
+                  height: "38px",
+                  background: "rgba(255,255,255,0.9)",
+                  border: "1px solid rgba(148, 163, 184, 0.44)",
+                  borderRadius: "10px",
+                  cursor: "pointer",
+                  color: "#334155",
+                  padding: 0,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <DownloadIcon size={18} />
+              </button>
+              <button
+                onClick={closeBlastAreaPlane}
+                title="关闭"
+                style={{
+                  width: "38px",
+                  height: "38px",
+                  background: "rgba(255,255,255,0.9)",
+                  border: "1px solid rgba(148, 163, 184, 0.44)",
+                  borderRadius: "10px",
+                  fontSize: "20px",
+                  lineHeight: "34px",
+                  cursor: "pointer",
+                  color: "#475569",
+                  padding: 0,
+                }}
+              >
+                ×
+              </button>
+            </div>
           </div>
 
           {/* 右上角图例 */}
@@ -3050,10 +3180,10 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
               top: "92px",
               right: "48px",
               zIndex: Z_INDEX.blastAreaPlaneChild,
-              background: "rgba(255,255,255,0.86)",
+              background: "rgba(255,255,255,0.1)",
               backdropFilter: "blur(12px)",
               WebkitBackdropFilter: "blur(12px)",
-              border: "1px solid rgba(148, 163, 184, 0.28)",
+              border: "1px solid rgba(148, 163, 184, 0.26)",
               borderRadius: "10px",
               padding: "10px 12px",
               display: "flex",

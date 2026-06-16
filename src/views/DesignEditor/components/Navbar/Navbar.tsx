@@ -26,6 +26,7 @@ import { mockSaveToCloudApi, saveToLocalFile, getCurrentProjectData } from '~/ap
 import { clearProjectData } from "~/utils/projectDataManager"
 import ProjectManager from "~/utils/projectManager"
 import eventBus from "~/utils/eventBus"
+import { showGlobalMessage } from '~/components/GlobalMessage/messageBus'
 import { toast } from 'react-toastify'
 import { toaster } from 'baseui/toast'
 // 导入菜单图标
