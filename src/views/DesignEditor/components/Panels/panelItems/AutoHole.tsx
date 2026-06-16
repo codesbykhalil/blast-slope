@@ -247,6 +247,7 @@ export default function AutoHole() {
         seq: h.index,
         x: h.collar.x,
         y: h.collar.y,
+        z: h.collar.z,
       }))
       eventBus.emit("displayBlastBoundaryHoles", {
         holes: payload,
