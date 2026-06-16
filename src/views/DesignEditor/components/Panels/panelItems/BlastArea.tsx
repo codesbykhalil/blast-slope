@@ -1091,33 +1091,6 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
   const hasManualSelectionPoints = selectionPoints.length > 0;
   // 后端API调用状态
   const [isProcessing, setIsProcessing] = useState(false);
-  const step1Done = hasValidCoordData || hasManualSelectionPoints
-  const step2Done = hasBoundaryData
-  const step3Done =
-    blastBoundarySegments.length > 0 &&
-    boundaryConfigSignature === boundarySignature &&
-    boundarySegmentTypes.length === blastBoundaryMicroCount
-  const step1InProgress = (isSelectingPoints || isProcessing) && !step1Done
-  const step2InProgress = step1Done && isProcessing && !step2Done
-  const step3InProgress = step2Done && !step3Done && showBlastAreaPlane
-
-  const stepColorDone = "#111111"
-  const stepColorActive = "#a3a3a3"
-  const stepColorPending = "#e5e7eb"
-  const stepTextPrimary = "#111111"
-  const stepTextMuted = "#9ca3af"
-
-  const step1ConnectorColor = step1Done
-    ? stepColorDone
-    : step1InProgress
-      ? stepColorActive
-      : stepColorPending
-  // 仅随步骤 2 的完成/进行态变色；勿用 step1Done，否则重做步骤 1 时仍会显示「已完成」的黑色连线
-  const step2ConnectorColor = step2Done
-    ? stepColorDone
-    : step2InProgress
-      ? stepColorActive
-      : stepColorPending
 
   // 调用后端API处理选点数据
   const callBackendAPI = useCallback(async () => {

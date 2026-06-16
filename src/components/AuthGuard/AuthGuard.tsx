@@ -1,18 +1,16 @@
 import React from 'react'
 import cookie from 'js-cookie'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, useLocation } from 'react-router-dom'
 import { useUserStore } from '~/store/userStore'
 
 interface AuthGuardProps {
   children: React.ReactNode
 }
 
-const PUBLIC_PATHS = ['/']
-
 export default function AuthGuard({ children }: AuthGuardProps) {
   const { isLoggedIn, setIsLoggedIn, clearSession } = useUserStore()
   const location = useLocation()
-  const navigate = useNavigate()
+  const isHomePage = location.pathname === '/'
 
   React.useEffect(() => {
     const hasToken = Boolean(cookie.get('user_token'))
@@ -24,12 +22,12 @@ export default function AuthGuard({ children }: AuthGuardProps) {
         clearSession()
       }
     }
+  }, [clearSession, isLoggedIn, setIsLoggedIn])
 
-    if (!hasToken && !PUBLIC_PATHS.includes(location.pathname)) {
-      sessionStorage.setItem('targetPath', location.pathname)
-      navigate('/', { replace: true })
-    }
-  }, [clearSession, isLoggedIn, location.pathname, navigate, setIsLoggedIn])
+  if (!isHomePage && !isLoggedIn && !cookie.get('user_token')) {
+    sessionStorage.setItem('targetPath', `${location.pathname}${location.search}${location.hash}`)
+    return <Navigate to="/" replace />
+  }
 
   return <>{children}</>
 }

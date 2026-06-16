@@ -5,16 +5,57 @@ import { CurrentUser, UserRole } from '~/store/userStore'
 
 const api_name = 'api/user'
 const isDev = import.meta.env.DEV
+const authDebugEnabled = isDev && import.meta.env.VITE_AUTH_DEBUG !== 'false'
 
 // Token 过期时间（天）
 const TOKEN_EXPIRES_DAYS = 7
 
 const normalizeRole = (role: unknown): UserRole => {
-  const value = String(role || '').trim().toLowerCase()
-  return ['admin', 'administrator', 'manager', '管理员', '1'].includes(value) ? 'admin' : 'user'
+  const value = String(role ?? '').trim().toLowerCase()
+  return ['admin', 'administrator', 'manager', '管理员', '0', 'true'].includes(value) ? 'admin' : 'user'
 }
 
 const firstDefined = (...values: any[]) => values.find(value => value !== undefined && value !== null && value !== '')
+
+const redactAuthValue = (key: string, value: unknown): unknown => {
+  const normalizedKey = key.toLowerCase()
+
+  if (['password', 'token', 'user_token', 'authorization'].some(secretKey => normalizedKey.includes(secretKey))) {
+    return typeof value === 'string' ? `[REDACTED:${value.length}]` : '[REDACTED]'
+  }
+
+  return value
+}
+
+const redactAuthPayload = (payload: unknown): unknown => {
+  if (!payload || typeof payload !== 'object') return payload
+  if (Array.isArray(payload)) return payload.map(redactAuthPayload)
+
+  return Object.entries(payload as Record<string, unknown>).reduce<Record<string, unknown>>((result, [key, value]) => {
+    result[key] = value && typeof value === 'object' ? redactAuthPayload(value) : redactAuthValue(key, value)
+    return result
+  }, {})
+}
+
+const parseDebugData = (data: unknown) => {
+  if (typeof data !== 'string') return redactAuthPayload(data)
+
+  try {
+    return redactAuthPayload(JSON.parse(data))
+  } catch {
+    return data
+  }
+}
+
+const logAuthDebug = (title: string, details: Record<string, unknown>) => {
+  if (!authDebugEnabled) return
+
+  console.groupCollapsed(title)
+  Object.entries(details).forEach(([key, value]) => {
+    console.log(key, value)
+  })
+  console.groupEnd()
+}
 
 export const normalizeLoginUser = (response: UserResponse): CurrentUser => {
   const userInfo = response.data?.user_info || {}
@@ -85,6 +126,15 @@ authRequest.interceptors.request.use(
       config.headers = config.headers || {}
       config.headers['token'] = token
     }
+    logAuthDebug(`[Auth API] -> ${(config.method || 'GET').toUpperCase()} ${config.url || ''}`, {
+      baseURL: config.baseURL || authBaseURL || '(same-origin)',
+      url: config.url,
+      method: config.method,
+      withCredentials: config.withCredentials,
+      hasCookieToken: Boolean(token),
+      params: parseDebugData(config.params),
+      data: parseDebugData(config.data),
+    })
     return config
   },
   error => Promise.reject(error)
@@ -95,6 +145,12 @@ authRequest.interceptors.response.use(
   response => {
     const url = response.config.url || ''
     const isSuccess = response.data.code === 1
+    logAuthDebug(`[Auth API] <- ${response.status} ${url}`, {
+      httpStatus: response.status,
+      code: response.data?.code,
+      msg: response.data?.msg,
+      data: parseDebugData(response.data),
+    })
     
     // 登录成功，保存 token
     if (url.includes('/login') && isSuccess) {
@@ -112,7 +168,22 @@ authRequest.interceptors.response.use(
     
     return response
   },
-  error => Promise.reject(error)
+  error => {
+    const response = error?.response
+    logAuthDebug(`[Auth API] !! ${response?.status || 'NETWORK'} ${error?.config?.url || ''}`, {
+      message: error?.message,
+      code: error?.code,
+      httpStatus: response?.status,
+      response: parseDebugData(response?.data),
+      request: {
+        baseURL: error?.config?.baseURL || authBaseURL || '(same-origin)',
+        url: error?.config?.url,
+        method: error?.config?.method,
+        data: parseDebugData(error?.config?.data),
+      },
+    })
+    return Promise.reject(error)
+  }
 )
 
 interface UserResponse {
@@ -171,11 +242,43 @@ interface SanitizedUserResponse {
   map: Record<string, any>
 }
 
+export interface RegisterRequest {
+  phone: string
+  password: string
+  orgId: string | number
+  userName?: string
+  realName?: string
+}
+
+interface RegisterResponse {
+  code: number
+  msg: string | null
+  data: {
+    id?: string | number
+    userName?: string
+    realName?: string
+    phone?: string
+    status?: number
+    role?: number | string
+    orgId?: string | number
+  } | string | null
+  map: Record<string, any>
+}
+
 export const userApi = {
   // 用户登录（使用生产环境）
   login: (data: { phone: string; password: string }): Promise<{ data: UserResponse }> => {
     return authRequest({
       url: `${api_name}/login`,
+      method: 'post',
+      data
+    })
+  },
+
+  // 用户注册（公开接口，注册成功后不自动登录）
+  register: (data: RegisterRequest): Promise<{ data: RegisterResponse }> => {
+    return authRequest({
+      url: `${api_name}/register`,
       method: 'post',
       data
     })

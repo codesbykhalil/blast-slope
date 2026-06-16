@@ -1,136 +1,593 @@
-import React, { useState, useEffect } from "react"
+import React, { useEffect, useState } from "react"
 import { useStyletron } from "baseui"
 import { Block } from "baseui/block"
-import { Input } from "baseui/input"
-import { createPortal } from "react-dom"
+import { Input, SIZE } from "baseui/input"
 import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft"
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
 import Scrollable from "~/components/Scrollable"
 import eventBus from "~/utils/eventBus"
-import { useBlastAreaStore } from "~/store/blastAreaStore"
-import { getFlaskApiUrl } from "~/utils/apiConfig"
 import {
+  dataInputStyle,
+  labelStyle,
   panelTitleStyle,
   panelTitleContainerStyle,
   panelTitleNumberStyle,
-  labelStyle,
-  successTextStyle,
-  errorTextStyle
+  sectionTitleBarStyle,
+  sectionTitleStyle,
 } from "~/styles/typographyStyles"
 import {
   primaryButtonStyle,
   primaryButtonTextStyle,
   primaryDisabledStyle,
-  disabledTextStyle
+  disabledTextStyle,
 } from "~/styles/buttonStyles"
-import { typeDotHintStyle } from "~/styles/tableStyles"
+
+type SectionKey = "explosive" | "mainHole" | "perimeterHole" | "bufferHole"
+type ExplosiveKey = "type" | "density" | "velocity" | "heat"
+type MainHoleKey = "diameter" | "chargeDiameter" | "unitConsumption" | "densityCoefficient"
+type PerimeterHoleKey = "diameter" | "chargeDiameter" | "overDepthCoefficient" | "type"
+type BufferHoleKey = "diameter" | "chargeDiameter" | "overDepthCoefficient"
+
+interface ParameterDesignState {
+  explosive: Record<ExplosiveKey, string>
+  mainHole: Record<MainHoleKey, string>
+  perimeterHole: Record<PerimeterHoleKey, string>
+  bufferHole: Record<BufferHoleKey, string>
+}
+
+interface CollapsibleSectionProps {
+  title: React.ReactNode
+  sectionKey: SectionKey
+  children: React.ReactNode
+  stepNumber: number
+  isLastStep?: boolean
+}
+
+interface NativeTableSelectProps {
+  label: string
+  value: string
+  displayValue: string
+  onChange: (value: string) => void
+  options: Array<{ value: string; label: string }>
+  placeholder?: string
+  displayLeft?: string
+}
+
+const initialParameterState: ParameterDesignState = {
+  explosive: {
+    type: "emulsion",
+    density: "1100",
+    velocity: "4100",
+    heat: "3200",
+  },
+  mainHole: {
+    diameter: "90",
+    chargeDiameter: "70",
+    unitConsumption: "",
+    densityCoefficient: "1.25",
+  },
+  perimeterHole: {
+    diameter: "90",
+    chargeDiameter: "50",
+    overDepthCoefficient: "0.15",
+    type: "presplit",
+  },
+  bufferHole: {
+    diameter: "90",
+    chargeDiameter: "50",
+    overDepthCoefficient: "0.1",
+  },
+}
+
+const emptyParameterState: ParameterDesignState = {
+  explosive: {
+    type: "",
+    density: "",
+    velocity: "",
+    heat: "",
+  },
+  mainHole: {
+    diameter: "",
+    chargeDiameter: "",
+    unitConsumption: "",
+    densityCoefficient: "",
+  },
+  perimeterHole: {
+    diameter: "",
+    chargeDiameter: "",
+    overDepthCoefficient: "",
+    type: "",
+  },
+  bufferHole: {
+    diameter: "",
+    chargeDiameter: "",
+    overDepthCoefficient: "",
+  },
+}
+
+const nativeTableSelectOptionStyle = {
+  textAlign: "center" as const,
+  color: "#000000",
+  backgroundColor: "#ffffff",
+  fontSize: dataInputStyle.fontSize,
+  fontWeight: dataInputStyle.fontWeight,
+}
+
+const tableSectionTitleStyle = {
+  ...sectionTitleStyle,
+  color: "#111827",
+}
+
+const tableLabelTextStyle = {
+  ...labelStyle,
+  color: "#000000",
+}
+
+const tableValueTextStyle = {
+  ...dataInputStyle,
+  color: "#000000",
+}
+
+const preventWheelChange = (event: React.WheelEvent<HTMLInputElement>) => {
+  event.currentTarget.blur()
+}
+
+const getInputWithUnitOverrides = (): any => ({
+  Root: {
+    style: {
+      width: "100%",
+      backgroundColor: "transparent",
+      border: "none",
+      borderStyle: "none",
+      borderWidth: "0",
+      boxShadow: "none",
+      outline: "none",
+      transition: "all 0.3s ease",
+      display: "flex",
+      alignItems: "center",
+      position: "relative",
+      minHeight: "32px",
+    },
+  },
+  Input: {
+    style: {
+      backgroundColor: "transparent",
+      color: tableValueTextStyle.color,
+      fontSize: tableValueTextStyle.fontSize,
+      fontWeight: tableValueTextStyle.fontWeight,
+      lineHeight: tableValueTextStyle.lineHeight,
+      paddingTop: "8px",
+      paddingBottom: "8px",
+      paddingLeft: "10px",
+      paddingRight: "10px",
+      minHeight: "32px",
+      outline: "none",
+      border: "none",
+      borderStyle: "none",
+      borderWidth: "0",
+      boxShadow: "none",
+      transition: "all 0.3s ease",
+      textAlign: "center",
+      position: "absolute",
+      left: "50%",
+      transform: "translateX(-50%)",
+      width: "calc(100% - 56px)",
+      maxWidth: "calc(100% - 56px)",
+      boxSizing: "border-box",
+      ":focus": {
+        outline: "none",
+        border: "none",
+        borderStyle: "none",
+        borderWidth: "0",
+        boxShadow: "none",
+      },
+    },
+    props: {
+      onWheel: preventWheelChange,
+    },
+  },
+  InputContainer: {
+    style: {
+      backgroundColor: "transparent",
+      border: "none",
+      borderStyle: "none",
+      borderWidth: "0",
+      boxShadow: "none",
+      flex: "1",
+      minWidth: "0",
+      display: "flex",
+      alignItems: "center",
+      position: "relative",
+      minHeight: "32px",
+    },
+  },
+  EndEnhancer: {
+    style: {
+      backgroundColor: "transparent",
+      paddingRight: "12px",
+      paddingLeft: "0",
+      color: tableValueTextStyle.color,
+      fontSize: tableValueTextStyle.fontSize,
+      fontWeight: tableValueTextStyle.fontWeight,
+      lineHeight: tableValueTextStyle.lineHeight,
+      border: "none",
+      borderStyle: "none",
+      borderWidth: "0",
+      boxShadow: "none",
+      transition: "all 0.3s ease",
+      minHeight: "32px",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "flex-end",
+      textAlign: "right",
+      position: "absolute",
+      right: "0",
+      top: "0",
+      bottom: "0",
+      width: "56px",
+      minWidth: "56px",
+      maxWidth: "56px",
+    },
+  },
+})
+
+function cloneParameterState(state: ParameterDesignState) {
+  return {
+    explosive: { ...state.explosive },
+    mainHole: { ...state.mainHole },
+    perimeterHole: { ...state.perimeterHole },
+    bufferHole: { ...state.bufferHole },
+  }
+}
+
+function CollapsibleSection({ title, children }: CollapsibleSectionProps) {
+  const [css] = useStyletron()
+
+  return (
+    <div className={css({ marginBottom: "30px", display: "flex", overflow: "visible" })}>
+      <div className={css({ width: "100%", overflow: "visible" })}>
+        <div
+          className={css({
+            display: "flex",
+            alignItems: "center",
+            padding: "0 0 12px 0",
+            backgroundColor: "transparent",
+            overflow: "visible",
+          })}
+        >
+          <div
+            className={css({
+              fontWeight: tableSectionTitleStyle.fontWeight,
+              fontSize: tableSectionTitleStyle.fontSize,
+              lineHeight: tableSectionTitleStyle.lineHeight,
+              letterSpacing: tableSectionTitleStyle.letterSpacing,
+              color: tableSectionTitleStyle.color,
+              width: "100%",
+              display: "flex",
+              alignItems: "center",
+              gap: "8px",
+            })}
+          >
+            <span
+              style={{
+                ...sectionTitleBarStyle,
+                backgroundColor: "#111827",
+              }}
+            ></span>
+            {title}
+          </div>
+        </div>
+
+        <div className={css({ padding: "0", backgroundColor: "transparent", overflow: "visible" })}>
+          {children}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function TableShell({ children }: { children: React.ReactNode }) {
+  return (
+    <div
+      style={{
+        width: "100%",
+        backgroundColor: "white",
+        fontSize: tableValueTextStyle.fontSize,
+        fontWeight: tableValueTextStyle.fontWeight,
+        lineHeight: tableValueTextStyle.lineHeight,
+        overflow: "visible",
+      }}
+    >
+      <table
+        style={{
+          width: "100%",
+          borderCollapse: "collapse",
+          overflow: "visible",
+        }}
+      >
+        <colgroup>
+          <col style={{ width: "96px" }} />
+          <col style={{ width: "auto" }} />
+        </colgroup>
+        <tbody>{children}</tbody>
+      </table>
+    </div>
+  )
+}
+
+function LabelCell({ children }: { children: React.ReactNode }) {
+  return (
+    <td
+      style={{
+        padding: "6px 8px",
+        border: "1px solid #ddd",
+        backgroundColor: "#f8f8fb",
+        fontSize: tableLabelTextStyle.fontSize,
+        fontWeight: tableLabelTextStyle.fontWeight,
+        lineHeight: tableLabelTextStyle.lineHeight,
+        color: tableLabelTextStyle.color,
+        width: "96px",
+        textAlign: "center",
+        verticalAlign: "middle",
+      }}
+    >
+      {children}
+    </td>
+  )
+}
+
+function ValueCell({
+  children,
+  select = false,
+}: {
+  children: React.ReactNode
+  select?: boolean
+}) {
+  return (
+    <td
+      style={{
+        padding: "0",
+        border: "1px solid #ddd",
+        position: select ? "relative" : undefined,
+        overflow: select ? "visible" : undefined,
+        verticalAlign: select ? "middle" : undefined,
+      }}
+    >
+      {children}
+    </td>
+  )
+}
+
+function InputRow({
+  label,
+  value,
+  onChange,
+  unit,
+  type = "number",
+  overrides,
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  unit?: string
+  type?: React.HTMLInputTypeAttribute
+  overrides?: any
+}) {
+  return (
+    <tr>
+      <LabelCell>{label}</LabelCell>
+      <ValueCell>
+        <Input
+          value={value}
+          onChange={(event) => onChange(event.currentTarget.value)}
+          endEnhancer={unit ? () => unit : undefined}
+          size={SIZE.compact}
+          type={type}
+          overrides={overrides ?? getInputWithUnitOverrides()}
+        />
+      </ValueCell>
+    </tr>
+  )
+}
+
+function NativeTableSelect({
+  label,
+  value,
+  displayValue,
+  onChange,
+  options,
+  placeholder = "请选择",
+  displayLeft = "50%",
+}: NativeTableSelectProps) {
+  return (
+    <tr>
+      <LabelCell>{label}</LabelCell>
+      <ValueCell select>
+        <div
+          style={{
+            position: "relative",
+            width: "100%",
+            overflow: "visible",
+            zIndex: 1000,
+            minHeight: "32px",
+            display: "flex",
+            alignItems: "center",
+          }}
+        >
+          <select
+            className="site-condition-native-select"
+            value={value}
+            onChange={(event) => onChange(event.currentTarget.value)}
+            style={{
+              display: "block",
+              width: "100%",
+              padding: "6px 56px 6px 0",
+              border: "none",
+              backgroundColor: "transparent",
+              fontSize: tableValueTextStyle.fontSize,
+              fontWeight: tableValueTextStyle.fontWeight,
+              lineHeight: tableValueTextStyle.lineHeight,
+              color: "transparent",
+              height: "32px",
+              cursor: "pointer",
+              outline: "none",
+              appearance: "none",
+              WebkitAppearance: "none",
+              MozAppearance: "none",
+              position: "relative",
+              zIndex: 1000,
+            }}
+          >
+            {options.map((option) => (
+              <option key={option.value} value={option.value} style={nativeTableSelectOptionStyle}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <span
+          style={{
+            position: "absolute",
+            left: displayLeft,
+            top: "50%",
+            transform: "translate(-50%, -50%)",
+            pointerEvents: "none",
+            fontSize: tableValueTextStyle.fontSize,
+            fontWeight: tableValueTextStyle.fontWeight,
+            lineHeight: tableValueTextStyle.lineHeight,
+            color: "#000000",
+            zIndex: 2,
+            textAlign: "center",
+            whiteSpace: "nowrap",
+            maxWidth: "calc(100% - 56px)",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+          }}
+        >
+          {displayValue || placeholder}
+        </span>
+        <span
+          style={{
+            position: "absolute",
+            right: "12px",
+            top: "50%",
+            transform: "translateY(-50%)",
+            pointerEvents: "none",
+            fontSize: "10px",
+            color: "#000000",
+            zIndex: 2,
+          }}
+        >
+          ▼
+        </span>
+      </ValueCell>
+    </tr>
+  )
+}
 
 export default function SiteCondition() {
   const [css] = useStyletron()
   const setIsSidebarOpen = useSetIsSidebarOpen()
 
-  // 模块切换：0=爆破参数（默认最左），1=地质参数（右侧）
-  const [activeModuleIndex, setActiveModuleIndex] = useState<0 | 1>(0)
-  
-  // 从blastAreaStore获取参数值和设置方法
-  const { paramValues, setParamValues } = useBlastAreaStore()
-  
-  // Tooltip状态管理
-  const [activeTooltip, setActiveTooltip] = useState<string | null>(null)
-  const [tooltipPosition, setTooltipPosition] = useState<{x: number, y: number}>({x: 0, y: 0})
-  
-  // 保存状态提示
-  const [saveMessage, setSaveMessage] = useState<{type: 'success' | 'error', text: string} | null>(null)
-  const [isSaving, setIsSaving] = useState(false)
+  const [params, setParams] = useState<ParameterDesignState>(() => cloneParameterState(initialParameterState))
+  const [calculationText, setCalculationText] = useState("请填写现场工况参数，点击计算后将在此处展示后端返回的计算结果。")
+  const [hasCalculated, setHasCalculated] = useState(false)
+  const [isCalculating, setIsCalculating] = useState(false)
 
-  // 处理参数变化
-  const handleParamChange = (paramName: string, value: string) => {
-    setParamValues({
-      ...paramValues,
-      [paramName]: value
-    })
-  }
-  
-  // 保存参数到后端
-  const handleSaveParams = async () => {
-    if (!hasValidParamData) return
-    
-    setIsSaving(true)
-    setSaveMessage(null)
-    
-    try {
-      const apiUrl = getFlaskApiUrl('/save_blast_params')
-      const response = await fetch(apiUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          params: paramValues
-        })
-      })
-      
-      const data = await response.json()
-      
-      if (data.success) {
-        console.log('[SiteCondition] 参数保存成功:', data.params)
-        setSaveMessage({ type: 'success', text: '参数保存成功' })
-        // 3秒后清除提示
-        setTimeout(() => setSaveMessage(null), 3000)
-      } else {
-        console.error('[SiteCondition] 参数保存失败:', data.error)
-        setSaveMessage({ type: 'error', text: data.error || '保存失败' })
-      }
-    } catch (error) {
-      console.error('[SiteCondition] 保存参数出错:', error)
-      setSaveMessage({ type: 'error', text: '保存出错: ' + (error instanceof Error ? error.message : '未知错误') })
-    } finally {
-      setIsSaving(false)
-    }
+  const setExplosive = (nextExplosive: ParameterDesignState["explosive"]) => {
+    setParams((current) => ({
+      ...current,
+      explosive: nextExplosive,
+    }))
+    setHasCalculated(false)
   }
 
-  // Tooltip处理函数
-  const handleTooltipShow = (tooltipId: string, event: React.MouseEvent) => {
-    const rect = event.currentTarget.getBoundingClientRect()
-    setTooltipPosition({
-      x: rect.left + rect.width / 2,
-      y: rect.top - 10
-    })
-    setActiveTooltip(tooltipId)
+  const setMainHole = (nextMainHole: ParameterDesignState["mainHole"]) => {
+    setParams((current) => ({
+      ...current,
+      mainHole: nextMainHole,
+    }))
+    setHasCalculated(false)
   }
 
-  const handleTooltipHide = () => {
-    setActiveTooltip(null)
+  const setPerimeterHole = (nextPerimeterHole: ParameterDesignState["perimeterHole"]) => {
+    setParams((current) => ({
+      ...current,
+      perimeterHole: nextPerimeterHole,
+    }))
+    setHasCalculated(false)
   }
 
-  // 检查是否有有效的参数数据
-  const hasValidParamData = paramValues.superDepth !== '' && paramValues.slopeAngle !== '' && 
-                            paramValues.holeSpacing !== '' && paramValues.rowSpacing !== '' && 
-                            paramValues.minResistanceLine !== ''
+  const setBufferHole = (nextBufferHole: ParameterDesignState["bufferHole"]) => {
+    setParams((current) => ({
+      ...current,
+      bufferHole: nextBufferHole,
+    }))
+    setHasCalculated(false)
+  }
 
-  // 监听一键清除事件，重置参数值
+  const { explosive, mainHole, perimeterHole, bufferHole } = params
+  const requiredValues = [
+    explosive.type,
+    explosive.density,
+    explosive.velocity,
+    explosive.heat,
+    mainHole.diameter,
+    mainHole.chargeDiameter,
+    mainHole.densityCoefficient,
+    perimeterHole.diameter,
+    perimeterHole.chargeDiameter,
+    perimeterHole.overDepthCoefficient,
+    perimeterHole.type,
+    bufferHole.diameter,
+    bufferHole.chargeDiameter,
+    bufferHole.overDepthCoefficient,
+  ]
+
+  const hasValidParamData = requiredValues.every((value) => value.trim() !== "")
+
+  const handleCalculate = () => {
+    if (!hasValidParamData || isCalculating) return
+
+    setIsCalculating(true)
+    setTimeout(() => {
+      setCalculationText(
+        [
+          "计算结果预览",
+          `炸药：类型 ${explosive.type === "emulsion" ? "乳化炸药" : "铵油炸药"}，密度 ${explosive.density} kg/m³，爆速 ${explosive.velocity} m/s，爆热 ${explosive.heat} kJ/kg`,
+          `主爆孔：炮孔直径 ${mainHole.diameter} mm，装药直径 ${mainHole.chargeDiameter} mm，炸药单耗 ${mainHole.unitConsumption || "未填写"} kg/m³，炮孔密集系数 ${mainHole.densityCoefficient}`,
+          `周边孔：炮孔直径 ${perimeterHole.diameter} mm，炸药直径 ${perimeterHole.chargeDiameter} mm，超深系数 ${perimeterHole.overDepthCoefficient}，类型 ${perimeterHole.type === "presplit" ? "预裂" : "光面"}`,
+          `缓冲孔：炮孔直径 ${bufferHole.diameter} mm，炸药直径 ${bufferHole.chargeDiameter} mm，超深系数 ${bufferHole.overDepthCoefficient}`,
+          "后续接入后端后，此处将展示真实推荐参数、校核结论或风险提示。",
+        ].join("\n")
+      )
+      setHasCalculated(true)
+      setIsCalculating(false)
+    }, 250)
+  }
+
   useEffect(() => {
     const handleClearAll = () => {
-      setParamValues({
-        superDepth: '',
-        slopeAngle: '',
-        holeSpacing: '',
-        rowSpacing: '',
-        minResistanceLine: ''
-      })
+      setParams(cloneParameterState(emptyParameterState))
+      setCalculationText("请填写现场工况参数，点击计算后将在此处展示后端返回的计算结果。")
+      setHasCalculated(false)
     }
-    const unsubscribe = eventBus.on('clearAllSceneArtifacts', handleClearAll)
+    const unsubscribe = eventBus.on("clearAllSceneArtifacts", handleClearAll)
     return () => unsubscribe()
-  }, [setParamValues])
-
-  const modules = [
-    { key: "blast" as const, title: "爆破参数" },
-    { key: "geo" as const, title: "地质参数" },
-  ]
+  }, [])
 
   return (
     <Block $style={{ flex: 1, display: "flex", flexDirection: "column" }}>
-      {/* 顶部标题区域 */}
+      <style>{`
+        .site-condition-native-select option,
+        .site-condition-native-select option:hover,
+        .site-condition-native-select option:checked,
+        .site-condition-native-select option:focus {
+          color: #000000 !important;
+          background-color: #ffffff !important;
+          box-shadow: 0 0 0 9999px #ffffff inset !important;
+        }
+      `}</style>
       <Block>
         <Block
           $style={{
@@ -141,11 +598,13 @@ export default function SiteCondition() {
             padding: "1.4rem 1.5rem 0.6rem",
           }}
         >
-          <Block $style={{
-            ...panelTitleContainerStyle,
-            paddingBottom: "7px",
-            marginBottom: "0px"
-          }}>
+          <Block
+            $style={{
+              ...panelTitleContainerStyle,
+              paddingBottom: "7px",
+              marginBottom: "0px",
+            }}
+          >
             <span style={panelTitleNumberStyle}>8</span>
             <span style={panelTitleStyle}>现场工况与参数设计</span>
           </Block>
@@ -154,406 +613,109 @@ export default function SiteCondition() {
           </Block>
         </Block>
       </Block>
+
       <Scrollable>
-        <Block padding={"0 1.5rem 0"}>
-          
-          {/* 模块切换：文字 + 底部横向指示条（仿哔哩哔哩简介/评论） */}
-          <div
-            style={{
-              position: "relative",
-              display: "flex",
-              alignItems: "center",
-              gap: "28px",
-              borderBottom: "1px solid #e5e7eb",
-              marginBottom: "8px",
-            }}
-          >
-            {modules.map((m, idx) => (
-              <button
-                key={m.key}
-                type="button"
-                onClick={() => setActiveModuleIndex(idx as 0 | 1)}
-                style={{
-                  position: "relative",
-                  border: "none",
-                  background: "transparent",
-                  padding: "10px 0 12px",
-                  cursor: "pointer",
-                  fontSize: "12px",
-                  lineHeight: 1.1,
-                  fontWeight: 500,
-                  color: activeModuleIndex === idx ? "#2855fc" : "#6b7280",
-                  transition: "color 180ms ease",
-                }}
-                aria-label={`切换到${m.title}`}
-              >
-                {m.title}
-                <span
-                  style={{
-                    position: "absolute",
-                    left: 0,
-                    right: 0,
-                    bottom: "-1px",
-                    height: "4px",
-                    borderRadius: "999px",
-                    backgroundColor: "#2855fc",
-                    opacity: activeModuleIndex === idx ? 1 : 0,
-                    transform: `scaleX(${activeModuleIndex === idx ? 1 : 0.4})`,
-                    transition: "opacity 180ms ease, transform 180ms ease",
-                  }}
-                />
-              </button>
-            ))}
-          </div>
+        <Block padding="0 1.5rem 0">
+          <CollapsibleSection title="炸药" sectionKey="explosive" stepNumber={2}>
+            <TableShell>
+              <NativeTableSelect
+                label="炸药类型"
+                value={explosive.type}
+                onChange={(value) => setExplosive({ ...explosive, type: value })}
+                displayValue={
+                  explosive.type === "emulsion"
+                    ? "乳化炸药"
+                    : explosive.type === "anfo"
+                      ? "铵油炸药"
+                      : ""
+                }
+                placeholder="请选择炸药类型"
+                options={[
+                  { value: "emulsion", label: "乳化炸药" },
+                  { value: "anfo", label: "铵油炸药" },
+                ]}
+              />
+              <InputRow label="密度" value={explosive.density} onChange={(value) => setExplosive({ ...explosive, density: value })} unit="kg/m³" />
+              <InputRow label="爆速" value={explosive.velocity} onChange={(value) => setExplosive({ ...explosive, velocity: value })} unit="m/s" />
+              <InputRow label="爆热" value={explosive.heat} onChange={(value) => setExplosive({ ...explosive, heat: value })} unit="kJ/kg" />
+            </TableShell>
+          </CollapsibleSection>
 
-          <div
-            style={{
-              marginTop: 10,
-              overflow: "hidden",
-              borderRadius: 12,
-              backgroundColor: "#ffffff",
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                width: "100%",
-                transform: `translateX(-${activeModuleIndex * 100}%)`,
-                transition: "transform 240ms ease",
-                willChange: "transform",
-              }}
-            >
-              <div style={{ flex: "0 0 100%", order: 2 }}>
-          {/* 地质参数输入 */}
-          <div style={{ marginBottom: "16px" }}>
-            {/* 超深 */}
-            <Block $style={{ marginBottom: "6px" }}>
-              <Block $style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
-                <Block $style={{ ...labelStyle, minWidth: "80px" }}>
-                  超深(m)
-                </Block>
-                <Input
-                  type="number"
-                  aria-label="超深"
-                  value={paramValues.superDepth}
-                  onChange={(e) => handleParamChange("superDepth", e.target.value)}
-                  overrides={{
-                    Input: {
-                      style: {
-                        backgroundColor: "#ffffff",
-                        borderRadius: "4px",
-                        flex: 1,
-                        height: "32px",
-                        fontSize: "11px"
-                      }
-                    },
-                    Root: {
-                      style: ({ $isFocused }: any) => ({
-                        ":hover": $isFocused ? {} : {
-                          borderLeftColor: "#000000",
-                          borderRightColor: "#000000",
-                          borderTopColor: "#000000",
-                          borderBottomColor: "#000000"
-                        }
-                      })
-                    }
-                  }}
-                />
-                <div 
-                  style={{ 
-                    position: "relative", 
-                    display: "inline-block",
-                    marginLeft: "4px",
-                    cursor: "pointer"
-                  }}
-                  onMouseEnter={(e) => handleTooltipShow('superDepth', e)}
-                  onMouseLeave={handleTooltipHide}
-                >
-                  <div style={typeDotHintStyle}>
-                    i
-                  </div>
-                </div>
-              </Block>
-            </Block>
+          <CollapsibleSection title="主爆孔" sectionKey="mainHole" stepNumber={3}>
+            <TableShell>
+              <InputRow label="炮孔直径" value={mainHole.diameter} onChange={(value) => setMainHole({ ...mainHole, diameter: value })} unit="mm" />
+              <InputRow label="装药直径" value={mainHole.chargeDiameter} onChange={(value) => setMainHole({ ...mainHole, chargeDiameter: value })} unit="mm" />
+              <InputRow label="炸药单耗" value={mainHole.unitConsumption} onChange={(value) => setMainHole({ ...mainHole, unitConsumption: value })} unit="kg/m³" />
+              <InputRow label="炮孔密集系数" value={mainHole.densityCoefficient} onChange={(value) => setMainHole({ ...mainHole, densityCoefficient: value })} />
+            </TableShell>
+          </CollapsibleSection>
 
-            {/* 开挖面倾角 */}
-            <Block $style={{ marginBottom: "0px" }}>
-              <Block $style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
-                <Block $style={{ ...labelStyle, minWidth: "80px" }}>
-                  开挖面倾角(°)
-                </Block>
-                <Input
-                  type="number"
-                  aria-label="开挖面倾角"
-                  value={paramValues.slopeAngle}
-                  onChange={(e) => handleParamChange("slopeAngle", e.target.value)}
-                  overrides={{
-                    Input: {
-                      style: {
-                        backgroundColor: "#ffffff",
-                        borderRadius: "4px",
-                        flex: 1,
-                        height: "32px",
-                        fontSize: "11px"
-                      }
-                    },
-                    Root: {
-                      style: ({ $isFocused }: any) => ({
-                        ":hover": $isFocused ? {} : {
-                          borderLeftColor: "#000000",
-                          borderRightColor: "#000000",
-                          borderTopColor: "#000000",
-                          borderBottomColor: "#000000"
-                        }
-                      })
-                    }
-                  }}
-                />
-                <div 
-                  style={{ 
-                    position: "relative", 
-                    display: "inline-block",
-                    marginLeft: "4px",
-                    cursor: "pointer"
-                  }}
-                  onMouseEnter={(e) => handleTooltipShow('slopeAngle', e)}
-                  onMouseLeave={handleTooltipHide}
-                >
-                  <div style={typeDotHintStyle}>
-                    i
-                  </div>
-                </div>
-              </Block>
-            </Block>
-          </div>
+          <CollapsibleSection title="周边孔" sectionKey="perimeterHole" stepNumber={4}>
+            <TableShell>
+              <InputRow label="炮孔直径" value={perimeterHole.diameter} onChange={(value) => setPerimeterHole({ ...perimeterHole, diameter: value })} unit="mm" />
+              <InputRow label="炸药直径" value={perimeterHole.chargeDiameter} onChange={(value) => setPerimeterHole({ ...perimeterHole, chargeDiameter: value })} unit="mm" />
+              <InputRow label="超深系数" value={perimeterHole.overDepthCoefficient} onChange={(value) => setPerimeterHole({ ...perimeterHole, overDepthCoefficient: value })} />
+              <NativeTableSelect
+                label="类型"
+                value={perimeterHole.type}
+                onChange={(value) => setPerimeterHole({ ...perimeterHole, type: value })}
+                displayValue={perimeterHole.type === "presplit" ? "预裂" : perimeterHole.type === "smooth" ? "光面" : ""}
+                placeholder="请选择类型"
+                displayLeft="calc(50% - 8px)"
+                options={[
+                  { value: "presplit", label: "预裂" },
+                  { value: "smooth", label: "光面" },
+                ]}
+              />
+            </TableShell>
+          </CollapsibleSection>
 
-              </div>
-              <div style={{ flex: "0 0 100%", order: 1 }}>
-          {/* 爆破参数输入 */}
-          <div style={{ marginBottom: "8px" }}>
-            {/* 孔距 */}
-            <Block $style={{ marginBottom: "6px" }}>
-              <Block $style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
-                <Block $style={{ ...labelStyle, minWidth: "80px" }}>
-                  孔距(m)
-                </Block>
-                <Input
-                  type="number"
-                  aria-label="孔距"
-                  value={paramValues.holeSpacing}
-                  onChange={(e) => handleParamChange("holeSpacing", e.target.value)}
-                  overrides={{
-                    Input: {
-                      style: {
-                        backgroundColor: "#ffffff",
-                        borderRadius: "4px",
-                        flex: 1,
-                        height: "32px",
-                        fontSize: "11px"
-                      }
-                    },
-                    Root: {
-                      style: ({ $isFocused }: any) => ({
-                        ":hover": $isFocused ? {} : {
-                          borderLeftColor: "#000000",
-                          borderRightColor: "#000000",
-                          borderTopColor: "#000000",
-                          borderBottomColor: "#000000"
-                        }
-                      })
-                    }
-                  }}
-                />
-                <div 
-                  style={{ 
-                    position: "relative", 
-                    display: "inline-block",
-                    marginLeft: "4px",
-                    cursor: "pointer"
-                  }}
-                  onMouseEnter={(e) => handleTooltipShow('holeSpacing', e)}
-                  onMouseLeave={handleTooltipHide}
-                >
-                  <div style={typeDotHintStyle}>
-                    i
-                  </div>
-                </div>
-              </Block>
-            </Block>
+          <CollapsibleSection title="缓冲孔" sectionKey="bufferHole" stepNumber={5}>
+            <TableShell>
+              <InputRow label="炮孔直径" value={bufferHole.diameter} onChange={(value) => setBufferHole({ ...bufferHole, diameter: value })} unit="mm" />
+              <InputRow label="炸药直径" value={bufferHole.chargeDiameter} onChange={(value) => setBufferHole({ ...bufferHole, chargeDiameter: value })} unit="mm" />
+              <InputRow label="超深系数" value={bufferHole.overDepthCoefficient} onChange={(value) => setBufferHole({ ...bufferHole, overDepthCoefficient: value })} />
+            </TableShell>
+          </CollapsibleSection>
 
-            {/* 排距 */}
-            <Block $style={{ marginBottom: "6px" }}>
-              <Block $style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
-                <Block $style={{ ...labelStyle, minWidth: "80px" }}>
-                  排距(m)
-                </Block>
-                <Input
-                  type="number"
-                  aria-label="排距"
-                  value={paramValues.rowSpacing}
-                  onChange={(e) => handleParamChange("rowSpacing", e.target.value)}
-                  overrides={{
-                    Input: {
-                      style: {
-                        backgroundColor: "#ffffff",
-                        borderRadius: "4px",
-                        flex: 1,
-                        height: "32px",
-                        fontSize: "11px"
-                      }
-                    },
-                    Root: {
-                      style: ({ $isFocused }: any) => ({
-                        ":hover": $isFocused ? {} : {
-                          borderLeftColor: "#000000",
-                          borderRightColor: "#000000",
-                          borderTopColor: "#000000",
-                          borderBottomColor: "#000000"
-                        }
-                      })
-                    }
-                  }}
-                />
-                <div 
-                  style={{ 
-                    position: "relative", 
-                    display: "inline-block",
-                    marginLeft: "4px",
-                    cursor: "pointer"
-                  }}
-                  onMouseEnter={(e) => handleTooltipShow('rowSpacing', e)}
-                  onMouseLeave={handleTooltipHide}
-                >
-                  <div style={typeDotHintStyle}>
-                    i
-                  </div>
-                </div>
-              </Block>
-            </Block>
-
-            {/* 最小抵抗线 */}
-            <Block $style={{ marginBottom: "0px" }}>
-              <Block $style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
-                <Block $style={{ ...labelStyle, minWidth: "80px" }}>
-                  最小抵抗线(m)
-                </Block>
-                <Input
-                  type="number"
-                  aria-label="最小抵抗线"
-                  value={paramValues.minResistanceLine}
-                  onChange={(e) => handleParamChange("minResistanceLine", e.target.value)}
-                  overrides={{
-                    Input: {
-                      style: {
-                        backgroundColor: "#ffffff",
-                        borderRadius: "4px",
-                        flex: 1,
-                        height: "32px",
-                        fontSize: "11px"
-                      }
-                    },
-                    Root: {
-                      style: ({ $isFocused }: any) => ({
-                        ":hover": $isFocused ? {} : {
-                          borderLeftColor: "#000000",
-                          borderRightColor: "#000000",
-                          borderTopColor: "#000000",
-                          borderBottomColor: "#000000"
-                        }
-                      })
-                    }
-                  }}
-                />
-                <div 
-                  style={{ 
-                    position: "relative", 
-                    display: "inline-block",
-                    marginLeft: "4px",
-                    cursor: "pointer"
-                  }}
-                  onMouseEnter={(e) => handleTooltipShow('minResistanceLine', e)}
-                  onMouseLeave={handleTooltipHide}
-                >
-                  <div style={typeDotHintStyle}>
-                    i
-                  </div>
-                </div>
-              </Block>
-            </Block>
-          </div>
-              </div>
-            </div>
-          </div>
-
-          {/* 保存数据按钮 - 使用主按钮样式 */}
-          <div
-            style={{
-              marginTop: "12px",
+          <Block
+            $style={{
               position: "sticky",
               bottom: 0,
               backgroundColor: "#ffffff",
               zIndex: 2,
-              padding: "12px 0",
+              padding: "8px 0 12px",
             }}
           >
             <div
-              onClick={handleSaveParams}
-              className={css(hasValidParamData && !isSaving ? primaryButtonStyle : primaryDisabledStyle)}
-              style={{ cursor: hasValidParamData && !isSaving ? 'pointer' : 'not-allowed' }}
+              onClick={handleCalculate}
+              className={css(hasValidParamData && !isCalculating ? primaryButtonStyle : primaryDisabledStyle)}
+              style={{ cursor: hasValidParamData && !isCalculating ? "pointer" : "not-allowed" }}
             >
-              <div style={hasValidParamData && !isSaving ? primaryButtonTextStyle : disabledTextStyle}>
-                {isSaving ? '保存中...' : '保存数据'}
+              <div style={hasValidParamData && !isCalculating ? primaryButtonTextStyle : disabledTextStyle}>
+                {isCalculating ? "计算中..." : "点击计算"}
               </div>
             </div>
-            
-            {/* 保存结果提示 */}
-            {saveMessage && (
-              <Block 
-                marginTop="8px" 
-                $style={{
-                  padding: "8px 12px",
-                  borderRadius: "4px",
-                  fontSize: "11px",
-                  ...(saveMessage.type === 'success' ? successTextStyle : errorTextStyle)
-                }}
-              >
-                {saveMessage.text}
-              </Block>
-            )}
-          </div>
 
+            <Block
+              marginTop="10px"
+              $style={{
+                border: hasCalculated ? "1px solid #b7ebc6" : "1px dashed #cfd8e3",
+                backgroundColor: hasCalculated ? "#f4fff7" : "#f8fafc",
+                color: "#000000",
+                borderRadius: "10px",
+                padding: "10px 12px",
+                fontSize: "12px",
+                lineHeight: 1.6,
+                whiteSpace: "pre-line",
+                minHeight: "64px",
+              }}
+            >
+              {calculationText}
+            </Block>
+          </Block>
         </Block>
       </Scrollable>
-      
-      {/* Portal Tooltip */}
-      {activeTooltip && createPortal(
-        <div
-          style={{
-            position: "fixed",
-            left: tooltipPosition.x,
-            top: tooltipPosition.y,
-            transform: "translateX(-50%)",
-            backgroundColor: "#333",
-            color: "white",
-            padding: "8px 12px",
-            borderRadius: "4px",
-            fontSize: "11px",
-            whiteSpace: "normal",
-            maxWidth: "300px",
-            wordWrap: "break-word",
-            zIndex: 9999,
-            pointerEvents: "none",
-            boxShadow: "0 4px 12px rgba(0, 0, 0, 0.3)"
-          }}
-        >
-          {activeTooltip === 'superDepth' && '超深是指炮孔的实际深度超出边坡台阶高度的部分'}
-          {activeTooltip === 'slopeAngle' && '开挖面倾角是指边坡坡面与水平面之间所形成的夹角'}
-          {activeTooltip === 'holeSpacing' && '孔距是指同一排相邻两个炮孔之间的距离'}
-          {activeTooltip === 'rowSpacing' && '排距是指相邻两排炮孔之间的距离'}
-          {activeTooltip === 'minResistanceLine' && '最小抵抗线是指从装药中心到自由面的最短距离'}
-        </div>,
-        document.body
-      )}
     </Block>
   )
 }
