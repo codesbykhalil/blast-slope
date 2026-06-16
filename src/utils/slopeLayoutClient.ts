@@ -21,9 +21,15 @@ export interface SlopeLayoutHoleItem {
 }
 
 export interface SlopeLayoutSuccessBody {
-  ok: boolean
-  algorithm: "variable" | "permanent"
+  ok?: boolean
+  success?: boolean
+  algorithm: "variable" | "permanent" | "ROW_LAYOUT" | "PERMANENT_LAYOUT" | string
   holes: SlopeLayoutHoleItem[]
+  holes_by_row?: Array<{
+    row_index?: number
+    display_row?: number
+    holes?: Array<SlopeLayoutHoleItem | number[]>
+  }>
   total?: number
   summary?: { rows?: number; hole_count?: number }
   geometry?: Record<string, unknown>
@@ -36,6 +42,171 @@ function parseFastApiError(body: unknown): string {
     if (Array.isArray(d)) return JSON.stringify(d)
   }
   return typeof body === "string" ? body : JSON.stringify(body)
+}
+
+function normalizeHoleItem(raw: unknown, fallbackSeq: number): SlopeLayoutHoleItem | null {
+  if (Array.isArray(raw)) {
+    const x = Number(raw[0])
+    const y = Number(raw[1])
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null
+    return { seq: fallbackSeq, x, y }
+  }
+
+  if (raw && typeof raw === "object") {
+    const item = raw as Record<string, unknown>
+    const coordinates = Array.isArray(item.coordinates)
+      ? item.coordinates
+      : Array.isArray(item.coordinate)
+        ? item.coordinate
+        : Array.isArray(item.point)
+          ? item.point
+          : Array.isArray(item.position)
+            ? item.position
+            : null
+    const collar =
+      item.collar && typeof item.collar === "object"
+        ? (item.collar as Record<string, unknown>)
+        : null
+
+    const x = Number(item.x ?? item.x1 ?? item.X ?? item[0] ?? coordinates?.[0] ?? collar?.x ?? collar?.x1)
+    const y = Number(item.y ?? item.y1 ?? item.Y ?? item[1] ?? coordinates?.[1] ?? collar?.y ?? collar?.y1)
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null
+    return {
+      ...(item as unknown as SlopeLayoutHoleItem),
+      seq: Number(item.seq ?? item.index ?? item.hole_index ?? item.holeIndex ?? item.id ?? fallbackSeq),
+      x,
+      y,
+    }
+  }
+
+  return null
+}
+
+function flattenHolesByRow(rows: unknown): SlopeLayoutHoleItem[] {
+  if (!Array.isArray(rows)) return []
+
+  let seq = 1
+  const flattened: SlopeLayoutHoleItem[] = []
+  rows.forEach((row, rowIdx) => {
+    const rowObj = row && typeof row === "object" ? (row as Record<string, unknown>) : {}
+    const rawHoles = Array.isArray(rowObj.holes) ? rowObj.holes : Array.isArray(row) ? row : []
+    rawHoles.forEach((rawHole) => {
+      const normalized = normalizeHoleItem(rawHole, seq)
+      if (!normalized) return
+      flattened.push({
+        ...normalized,
+        seq: Number(normalized.seq || seq),
+        row_index: Number(rowObj.row_index ?? normalized.row_index ?? rowIdx),
+        display_row: Number(rowObj.display_row ?? normalized.display_row ?? rowIdx + 1),
+      })
+      seq += 1
+    })
+  })
+  return flattened
+}
+
+function flattenNestedHoles(rawHoles: unknown): SlopeLayoutHoleItem[] {
+  if (!Array.isArray(rawHoles)) return []
+
+  let seq = 1
+  const flattened: SlopeLayoutHoleItem[] = []
+
+  const visit = (value: unknown, rowIndex?: number) => {
+    const normalized = normalizeHoleItem(value, seq)
+    if (normalized) {
+      flattened.push({
+        ...normalized,
+        seq: Number(normalized.seq || seq),
+        row_index: normalized.row_index ?? rowIndex,
+        display_row: normalized.display_row ?? (rowIndex !== undefined ? rowIndex + 1 : undefined),
+      })
+      seq += 1
+      return
+    }
+
+    if (Array.isArray(value)) {
+      value.forEach((item) => visit(item, rowIndex))
+      return
+    }
+
+    if (value && typeof value === "object") {
+      const obj = value as Record<string, unknown>
+      if (Array.isArray(obj.holes)) {
+        const nextRowIndex = Number.isFinite(Number(obj.row_index)) ? Number(obj.row_index) : rowIndex
+        obj.holes.forEach((item) => visit(item, nextRowIndex))
+      }
+    }
+  }
+
+  rawHoles.forEach((item, rowIndex) => visit(item, rowIndex))
+  return flattened
+}
+
+function collectPayloadCandidates(value: unknown, candidates: Record<string, unknown>[] = []): Record<string, unknown>[] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return candidates
+
+  const obj = value as Record<string, unknown>
+  candidates.push(obj)
+
+  ;["data", "result", "payload", "response"].forEach((key) => {
+    const nested = obj[key]
+    if (nested && typeof nested === "object" && !Array.isArray(nested)) {
+      collectPayloadCandidates(nested, candidates)
+    }
+  })
+
+  return candidates
+}
+
+function hasSuccessFlag(value: Record<string, unknown>): boolean {
+  return (
+    value.success === true ||
+    value.ok === true ||
+    value.code === 0 ||
+    value.code === 1 ||
+    value.code === 200 ||
+    value.status === 0 ||
+    value.status === 200 ||
+    value.status === "success"
+  )
+}
+
+function flattenPayloadHoles(payload: Record<string, unknown>): SlopeLayoutHoleItem[] {
+  const directHoles =
+    flattenNestedHoles(payload.holes).length > 0
+      ? flattenNestedHoles(payload.holes)
+      : flattenNestedHoles(payload.hole_points).length > 0
+        ? flattenNestedHoles(payload.hole_points)
+        : flattenNestedHoles(payload.holePoints).length > 0
+          ? flattenNestedHoles(payload.holePoints)
+          : flattenNestedHoles(payload.points).length > 0
+            ? flattenNestedHoles(payload.points)
+            : flattenNestedHoles(payload.coordinates)
+
+  return directHoles.length > 0 ? directHoles : flattenHolesByRow(payload.holes_by_row)
+}
+
+function normalizeSlopeLayoutResponse(json: unknown): SlopeLayoutSuccessBody | null {
+  if (!json || typeof json !== "object") return null
+
+  const root = json as Record<string, unknown>
+  const candidates = collectPayloadCandidates(root)
+  const payload =
+    candidates.find((candidate) => flattenPayloadHoles(candidate).length > 0) ??
+    candidates.find(hasSuccessFlag) ??
+    root
+
+  const holes = flattenPayloadHoles(payload)
+  const success = candidates.some(hasSuccessFlag) || holes.length > 0
+  if (!success) return null
+
+  return {
+    ...(payload as unknown as SlopeLayoutSuccessBody),
+    ok: true,
+    success: true,
+    algorithm: String(payload.algorithm ?? "variable"),
+    holes,
+  }
 }
 
 export interface BuildSlopeLayoutRequestContext {
@@ -127,8 +298,12 @@ export function buildSlopeLayoutRequestPayload(ctx: BuildSlopeLayoutRequestConte
   return {
     url: getSlopeLayoutApiUrl("/api/variable/layout"),
     body: {
-      ...base,
-      max_rows: ctx.maxRows,
+      polygon_vertices: polygonVertices,
+      boundary_types: boundaryTypes,
+      minimum_resistance_line: ctx.minResistanceLine,
+      hole_spacing: ctx.holeSpacing,
+      row_spacing: ctx.rowSpacing,
+      target_zone_index: 0,
     },
   }
 }
@@ -159,8 +334,8 @@ export async function postSlopeLayout(
     return { ok: false, message: parseFastApiError(json) || `HTTP ${res.status}` }
   }
 
-  const data = json as SlopeLayoutSuccessBody
-  if (!data.ok) {
+  const data = normalizeSlopeLayoutResponse(json)
+  if (!data) {
     return { ok: false, message: "布孔服务返回失败" }
   }
   return { ok: true, data }

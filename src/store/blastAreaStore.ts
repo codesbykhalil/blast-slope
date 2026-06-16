@@ -104,9 +104,9 @@ interface BlastAreaState {
 // 默认值
 const defaultCoordTableData: CoordPoint[] = [
   { id: 1, x: 0, y: 0 },
-  { id: 2, x: 0, y: 0 },
-  { id: 3, x: 0, y: 0 },
-  { id: 4, x: 0, y: 0 }
+  { id: 2, x: 100, y: 0 },
+  { id: 3, x: 100, y: 50 },
+  { id: 4, x: 0, y: 50 }
 ];
 
 const defaultSlopeTopData: CoordPoint[] = [
@@ -119,14 +119,25 @@ const defaultSlopeBottomData: CoordPoint[] = [
   { id: 2, x: 0, y: 0 }
 ];
 
-const defaultUpperBoundaryData: CoordPoint3D[] = [];
+const defaultUpperBoundaryData: CoordPoint3D[] = [
+  { id: 3, x: 100, y: 50, z: 0 },
+  { id: 4, x: 0, y: 50, z: 0 }
+];
 const defaultLowerBoundaryData: CoordPoint3D[] = [];
 
 const defaultManualBoundaryRows: ManualBoundaryRow[] = [
-  { id: 1, controlPoint: 1, x: '', y: '', z: '', boundaryLine: '1-2', boundaryType: '-' },
-  { id: 2, controlPoint: 2, x: '', y: '', z: '', boundaryLine: '2-3', boundaryType: '-' },
-  { id: 3, controlPoint: 3, x: '', y: '', z: '', boundaryLine: '3-4', boundaryType: '-' },
-  { id: 4, controlPoint: 4, x: '', y: '', z: '', boundaryLine: '4-1', boundaryType: '-' },
+  { id: 1, controlPoint: 1, x: '0', y: '0', z: '0', boundaryLine: '1-2', boundaryType: 'FREE_FACE' },
+  { id: 2, controlPoint: 2, x: '100', y: '0', z: '0', boundaryLine: '2-3', boundaryType: 'VARIABLE' },
+  { id: 3, controlPoint: 3, x: '100', y: '50', z: '0', boundaryLine: '3-4', boundaryType: 'PERMANENT' },
+  { id: 4, controlPoint: 4, x: '0', y: '50', z: '0', boundaryLine: '4-1', boundaryType: 'VARIABLE' },
+];
+
+const defaultBoundaryConfigSignature = 'lg|4|4|2|2|t0:0,0|u0:100,50|uL:0,50';
+const defaultBoundarySegmentTypes: Array<'FREE_FACE' | 'VARIABLE' | 'PERMANENT'> = [
+  'FREE_FACE',
+  'VARIABLE',
+  'PERMANENT',
+  'VARIABLE',
 ];
 
 const defaultParamValues: BlastParams = {
@@ -138,6 +149,11 @@ const defaultParamValues: BlastParams = {
 };
 
 // 创建持久化的store
+function isLegacyEmptyDefaultManualBoundaryRows(rows: unknown): boolean {
+  if (!Array.isArray(rows) || rows.length !== 4) return false;
+  return rows.every((row: any) => row?.x === '' && row?.y === '' && row?.z === '' && row?.boundaryType === '-');
+}
+
 export const useBlastAreaStore = create<BlastAreaState>()(
   persist(
     (set) => ({
@@ -149,8 +165,8 @@ export const useBlastAreaStore = create<BlastAreaState>()(
       paramValues: defaultParamValues,
       blastAreaDrawEnabled: false,
       slopeDrawEnabled: false,
-      boundaryConfigSignature: '',
-      boundarySegmentTypes: [],
+      boundaryConfigSignature: defaultBoundaryConfigSignature,
+      boundarySegmentTypes: defaultBoundarySegmentTypes,
       manualBoundaryRows: defaultManualBoundaryRows,
       blastAreaPlaneOpen: false,
       blastAreaPlaneAvailable: false,
@@ -196,8 +212,8 @@ export const useBlastAreaStore = create<BlastAreaState>()(
         paramValues: defaultParamValues,
         blastAreaDrawEnabled: false,
         slopeDrawEnabled: false,
-        boundaryConfigSignature: '',
-        boundarySegmentTypes: [],
+        boundaryConfigSignature: defaultBoundaryConfigSignature,
+        boundarySegmentTypes: defaultBoundarySegmentTypes,
         manualBoundaryRows: defaultManualBoundaryRows,
         blastAreaPlaneOpen: false,
         blastAreaPlaneAvailable: false,
@@ -209,6 +225,16 @@ export const useBlastAreaStore = create<BlastAreaState>()(
     {
       name: 'blast-area-store', // sessionStorage中的键名
       getStorage: () => sessionStorage, // 使用sessionStorage作为存储
+      merge: (persistedState, currentState) => {
+        const persisted = (persistedState as Partial<BlastAreaState>) || {};
+        if (isLegacyEmptyDefaultManualBoundaryRows(persisted.manualBoundaryRows)) {
+          return currentState;
+        }
+        return {
+          ...currentState,
+          ...persisted,
+        };
+      },
     }
   )
 );

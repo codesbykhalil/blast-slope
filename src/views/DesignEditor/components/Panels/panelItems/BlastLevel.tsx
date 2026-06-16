@@ -76,13 +76,13 @@ export default function () {
   const weathering = useRockStructureFaceStore((state) => state.selectedValues.weathering) || 0;
   const totalScore = cementing + roughness + weathering;
   // 从 sessionStorage 初始化可爆性等级
-  const [blastLevel, setBlastLevel] = useState<number>(() => {
+  const [blastLevel, setBlastLevel] = useState<string>(() => {
     try {
       const saved = sessionStorage.getItem('blast-level');
-      return saved ? Number(saved) : 0;
+      return saved || "";
     } catch (error) {
       console.error('从 sessionStorage 读取可爆性等级失败:', error);
-      return 0;
+      return "";
     }
   });
   const [dataValueUsing, setDataValueUsing] = useState("");
@@ -112,7 +112,6 @@ export default function () {
           ucs,
           structureScore,
           structuralPlaneScore,
-          rockLEvel
         });
 
         // 全局request返回axios响应格式：response.data 包含后端数据
@@ -122,11 +121,13 @@ export default function () {
             console.log('岩石等级返回：', response.data)
             // 只从 response.data.data 中提取数值
             const level = response.data.data;
-            if (level !== undefined && level !== null && typeof level === 'number') {
-              setBlastLevel(level);
+            console.log('提取的可爆性等级:', level);
+            if (level !== undefined && level !== null && String(level).trim() !== '') {
+              const levelText = String(level);
+              setBlastLevel(levelText);
               // API 返回的可爆性等级保存到 sessionStorage
               try {
-                sessionStorage.setItem('blast-level', String(level));
+                sessionStorage.setItem('blast-level', levelText);
                 console.log('可爆性等级已保存到 sessionStorage:', level);
               } catch (error) {
                 console.error('保存可爆性等级到 sessionStorage 失败:', error);

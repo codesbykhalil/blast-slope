@@ -1,7 +1,7 @@
 import request from '~/utils/request';
 
 // API 的基础路径
-const api_name = 'http://111.229.115.234:8099/project'; // 修改为新的基础路径
+const api_name = 'api/project'; // 修改为新的基础路径
 
 /**
  * 计算 API 对象，包含获取爆破等级的方法
@@ -14,7 +14,6 @@ export const calculateApi = {
      * @param data.ucs - 单轴抗压强度
      * @param data.structureScore - 结构得分
      * @param data.structuralPlaneScore - 结构面得分
-     * @param data.rockLEvel - 岩石等级
      * @returns 返回一个 Promise，解析为请求的响应结果
      */
     getBlastlevel: (data: {
@@ -22,7 +21,6 @@ export const calculateApi = {
         ucs: number;
         structureScore: string;
         structuralPlaneScore: number;
-        rockLEvel: string;
     }) => {
         console.log(data)
         try {

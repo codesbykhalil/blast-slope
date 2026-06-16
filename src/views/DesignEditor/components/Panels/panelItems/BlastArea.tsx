@@ -75,6 +75,12 @@ type ManualBoundaryRow = {
   boundaryType: ManualBoundaryTypeValue
 }
 
+type BlastBoundaryHoleMarker = {
+  seq: number
+  x: number
+  y: number
+}
+
 function normalizeManualBoundaryRows(rows: ManualBoundaryRow[]): ManualBoundaryRow[] {
   return rows.map((row, index) => ({
     ...row,
@@ -192,9 +198,10 @@ type BlastAreaMode = "full" | "manualOnly" | "tailOnly"
 type BlastAreaProps = {
   mode?: BlastAreaMode
   embedded?: boolean
+  portalHost?: boolean
 }
 
-export default function BlastArea({ mode = "manualOnly", embedded = false }: BlastAreaProps = {}) {
+export default function BlastArea({ mode = "manualOnly", embedded = false, portalHost = false }: BlastAreaProps = {}) {
   const [css, theme] = useStyletron()
   const setIsSidebarOpen = useSetIsSidebarOpen()
   const showHeader = !embedded
@@ -541,6 +548,8 @@ export default function BlastArea({ mode = "manualOnly", embedded = false }: Bla
   type BoundarySegmentType = BoundaryType
   const [segmentTypes, setSegmentTypes] = useState<BoundarySegmentType[]>([])
   const [selectedSegmentIndex, setSelectedSegmentIndex] = useState<number | null>(null)
+  const [blastBoundaryHoleMarkers, setBlastBoundaryHoleMarkers] = useState<BlastBoundaryHoleMarker[]>([])
+  const [highlightedBlastBoundaryHole, setHighlightedBlastBoundaryHole] = useState<number | null>(null)
   const initialSegmentTypesRef = useRef<BoundarySegmentType[]>([])
 
   // Popup 布局常量（与 Network 顺序图弹窗一致）
@@ -662,6 +671,13 @@ export default function BlastArea({ mode = "manualOnly", embedded = false }: Bla
     VARIABLE: "#2563eb",
     PERMANENT: "#dc2626"
   }
+  const holeLabelStep = useMemo(() => {
+    const count = blastBoundaryHoleMarkers.length
+    if (count <= 80) return 1
+    if (count <= 180) return 5
+    if (count <= 420) return 10
+    return 20
+  }, [blastBoundaryHoleMarkers.length])
   
   // Tooltip状态管理
   const [activeTooltip, setActiveTooltip] = useState<string | null>(null)
@@ -1604,6 +1620,31 @@ export default function BlastArea({ mode = "manualOnly", embedded = false }: Bla
     setHasBoundaryLineModified(modified)
   }, [segmentTypes, showBlastAreaPlane])
 
+  React.useEffect(() => {
+    if (!portalHost) return
+
+    const unsubscribe = eventBus.on("displayBlastBoundaryHoles", (data?: {
+      holes?: Array<{ seq?: number; x: number; y: number }>
+      highlightIndex?: number | null
+    }) => {
+      const nextHoles = (data?.holes || [])
+        .map((hole, index) => ({
+          seq: Number(hole.seq ?? index + 1),
+          x: Number(hole.x),
+          y: Number(hole.y),
+        }))
+        .filter((hole) => Number.isFinite(hole.x) && Number.isFinite(hole.y))
+
+      setBlastBoundaryHoleMarkers(nextHoles)
+      setHighlightedBlastBoundaryHole(data?.highlightIndex ?? null)
+      if (nextHoles.length > 0) {
+        setShowBlastAreaPlane(true)
+      }
+    })
+
+    return () => unsubscribe()
+  }, [portalHost])
+
   // 边界选择模块持久化（参考 blast-area/network 的 sessionStorage persist 逻辑）
   React.useEffect(() => {
     if (!boundarySignature || boundarySignature === "0") return
@@ -1687,6 +1728,60 @@ export default function BlastArea({ mode = "manualOnly", embedded = false }: Bla
 
     // 清屏（透明背景，不绘制额外底色/边框）
     ctx.clearRect(0, 0, width, height)
+    ctx.fillStyle = "#f8fafc"
+    ctx.fillRect(0, 0, width, height)
+
+    ctx.save()
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.16)"
+    ctx.lineWidth = 1
+    const gridStep = 48
+    for (let x = offsetX % gridStep; x < width; x += gridStep) {
+      ctx.beginPath()
+      ctx.moveTo(x, 0)
+      ctx.lineTo(x, height)
+      ctx.stroke()
+    }
+    for (let y = offsetY % gridStep; y < height; y += gridStep) {
+      ctx.beginPath()
+      ctx.moveTo(0, y)
+      ctx.lineTo(width, y)
+      ctx.stroke()
+    }
+    ctx.restore()
+
+    if (blastBoundaryHoleMarkers.length > 0) {
+      const statText = `炮孔 ${blastBoundaryHoleMarkers.length} 个 · 编号每 ${holeLabelStep} 个显示`
+      ctx.save()
+      ctx.font = "600 12px system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial"
+      const statWidth = Math.max(208, ctx.measureText(statText).width + 28)
+      const statHeight = 30
+      const statX = 22
+      const statY = 22
+      const statRadius = 15
+
+      ctx.beginPath()
+      ctx.moveTo(statX + statRadius, statY)
+      ctx.lineTo(statX + statWidth - statRadius, statY)
+      ctx.quadraticCurveTo(statX + statWidth, statY, statX + statWidth, statY + statRadius)
+      ctx.lineTo(statX + statWidth, statY + statHeight - statRadius)
+      ctx.quadraticCurveTo(statX + statWidth, statY + statHeight, statX + statWidth - statRadius, statY + statHeight)
+      ctx.lineTo(statX + statRadius, statY + statHeight)
+      ctx.quadraticCurveTo(statX, statY + statHeight, statX, statY + statHeight - statRadius)
+      ctx.lineTo(statX, statY + statRadius)
+      ctx.quadraticCurveTo(statX, statY, statX + statRadius, statY)
+      ctx.closePath()
+      ctx.fillStyle = "rgba(255, 255, 255, 0.86)"
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.28)"
+      ctx.lineWidth = 1
+      ctx.fill()
+      ctx.stroke()
+
+      ctx.fillStyle = "#334155"
+      ctx.textAlign = "left"
+      ctx.textBaseline = "middle"
+      ctx.fillText(statText, statX + 14, statY + statHeight / 2)
+      ctx.restore()
+    }
 
     for (let i = 0; i < screenSegments.length; i++) {
       const s = screenSegments[i]
@@ -1718,6 +1813,66 @@ export default function BlastArea({ mode = "manualOnly", embedded = false }: Bla
     }
 
     // 提示（默认无面板时，仍然给一句轻提示）
+    if (blastBoundaryHoleMarkers.length > 0) {
+      const markerRadius = blastBoundaryHoleMarkers.length > 220 ? 4.5 : 5.5
+      blastBoundaryHoleMarkers.forEach((hole) => {
+        const point = toScreen(hole)
+        const isHighlighted = highlightedBlastBoundaryHole !== null && highlightedBlastBoundaryHole === hole.seq
+        const shouldShowLabel =
+          isHighlighted ||
+          hole.seq === 1 ||
+          hole.seq === blastBoundaryHoleMarkers.length ||
+          hole.seq % holeLabelStep === 0
+
+        ctx.save()
+        ctx.beginPath()
+        ctx.arc(point.x, point.y, isHighlighted ? markerRadius + 7 : markerRadius + 3, 0, Math.PI * 2)
+        ctx.fillStyle = isHighlighted ? "rgba(220, 38, 38, 0.16)" : "rgba(37, 99, 235, 0.12)"
+        ctx.fill()
+
+        ctx.beginPath()
+        ctx.arc(point.x, point.y, isHighlighted ? markerRadius + 2 : markerRadius, 0, Math.PI * 2)
+        ctx.fillStyle = isHighlighted ? "#dc2626" : "#2563eb"
+        ctx.fill()
+        ctx.lineWidth = 1.75
+        ctx.strokeStyle = "#ffffff"
+        ctx.stroke()
+
+        if (!shouldShowLabel) {
+          ctx.restore()
+          return
+        }
+
+        const label = String(hole.seq)
+        ctx.font = `${isHighlighted ? "700" : "650"} 11px system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial`
+        const textWidth = Math.max(22, ctx.measureText(label).width + 12)
+        const labelHeight = 18
+        const labelX = Math.min(width - textWidth - 10, Math.max(10, point.x + 8))
+        const labelY = Math.min(height - labelHeight - 10, Math.max(10, point.y - 20))
+        const radius = 9
+
+        ctx.beginPath()
+        ctx.moveTo(labelX + radius, labelY)
+        ctx.lineTo(labelX + textWidth - radius, labelY)
+        ctx.quadraticCurveTo(labelX + textWidth, labelY, labelX + textWidth, labelY + radius)
+        ctx.lineTo(labelX + textWidth, labelY + labelHeight - radius)
+        ctx.quadraticCurveTo(labelX + textWidth, labelY + labelHeight, labelX + textWidth - radius, labelY + labelHeight)
+        ctx.lineTo(labelX + radius, labelY + labelHeight)
+        ctx.quadraticCurveTo(labelX, labelY + labelHeight, labelX, labelY + labelHeight - radius)
+        ctx.lineTo(labelX, labelY + radius)
+        ctx.quadraticCurveTo(labelX, labelY, labelX + radius, labelY)
+        ctx.closePath()
+        ctx.fillStyle = isHighlighted ? "#dc2626" : "rgba(30, 64, 175, 0.88)"
+        ctx.fill()
+
+        ctx.fillStyle = "#ffffff"
+        ctx.textAlign = "center"
+        ctx.textBaseline = "middle"
+        ctx.fillText(label, labelX + textWidth / 2, labelY + labelHeight / 2 + 0.5)
+        ctx.restore()
+      })
+    }
+
     if (selectedSegmentIndex === null) {
       ctx.fillStyle = "rgba(100, 116, 139, 0.9)"
       ctx.font = "12px system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial"
@@ -1731,7 +1886,10 @@ export default function BlastArea({ mode = "manualOnly", embedded = false }: Bla
     boundarySignature,
     selectedSegmentIndex,
     segmentTypes,
-    blastBoundaryMicroCount
+    blastBoundaryMicroCount,
+    blastBoundaryHoleMarkers,
+    highlightedBlastBoundaryHole,
+    holeLabelStep
   ])
 
   // 拾取线段：点击线段则选中并弹出类型切换浮层；点击空白则关闭浮层
@@ -2876,32 +3034,36 @@ export default function BlastArea({ mode = "manualOnly", embedded = false }: Bla
           left: `${SIDEBAR_WIDTH}px`,
           width: `calc(100% - ${SIDEBAR_WIDTH}px)`,
           height: `calc(100vh - ${NAVBAR_HEIGHT}px)`,
-          background: "rgba(250,250,250,0.95)",
-          backdropFilter: "blur(12px)",
-          WebkitBackdropFilter: "blur(12px)",
+          background: "linear-gradient(180deg, rgba(248, 250, 252, 0.98) 0%, rgba(241, 245, 249, 0.98) 100%)",
+          backdropFilter: "blur(16px)",
+          WebkitBackdropFilter: "blur(16px)",
           zIndex: Z_INDEX.blastAreaPlane,
-          boxShadow: "2px 0 20px rgba(0,0,0,0.1)",
+          boxShadow: "inset 1px 0 0 rgba(148, 163, 184, 0.22), 0 24px 80px rgba(15, 23, 42, 0.12)",
           transition: "all 0.3s cubic-bezier(.4,0,.2,1)",
           display: "flex",
           flexDirection: "column",
-          padding: "20px",
+          padding: "18px 24px 24px",
           visibility: showBlastAreaPlane ? "visible" : "hidden",
           opacity: showBlastAreaPlane ? 1 : 0,
           clipPath: showBlastAreaPlane ? "inset(0 0 0 0)" : "inset(0 100% 0 0)",
           pointerEvents: showBlastAreaPlane ? "auto" : "none",
         }}
       >
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "0 0 12px 0" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "0 0 14px 0" }}>
             <h2 style={{ margin: 0, fontSize: "18px", fontWeight: 600, color: "#333" }}>爆区边界选择</h2>
             <button
               onClick={closeBlastAreaPlane}
               style={{
-                background: "none",
-                border: "none",
-                fontSize: "20px",
+                width: "32px",
+                height: "32px",
+                background: "rgba(255,255,255,0.76)",
+                border: "1px solid rgba(148, 163, 184, 0.34)",
+                borderRadius: "8px",
+                fontSize: "18px",
+                lineHeight: "28px",
                 cursor: "pointer",
-                color: "#666",
-                padding: "5px",
+                color: "#475569",
+                padding: 0,
               }}
             >
               ×
@@ -2912,17 +3074,20 @@ export default function BlastArea({ mode = "manualOnly", embedded = false }: Bla
           <div
             style={{
               position: "absolute",
-              top: "96px",
-              right: "96px",
+              top: "92px",
+              right: "48px",
               zIndex: Z_INDEX.blastAreaPlaneChild,
-              background: "rgba(255,255,255,0.9)",
-              border: "1px solid rgba(229,231,235,1)",
-              borderRadius: "8px",
-              padding: "8px 10px",
+              background: "rgba(255,255,255,0.86)",
+              backdropFilter: "blur(12px)",
+              WebkitBackdropFilter: "blur(12px)",
+              border: "1px solid rgba(148, 163, 184, 0.28)",
+              borderRadius: "10px",
+              padding: "10px 12px",
               display: "flex",
               flexDirection: "column",
-              gap: "6px",
-              minWidth: "128px",
+              gap: "7px",
+              minWidth: "142px",
+              boxShadow: "0 14px 36px rgba(15, 23, 42, 0.10)",
             }}
           >
             <div style={{ fontSize: 12, fontWeight: 600, color: "#374151", marginBottom: 2 }}>图例</div>
@@ -2948,10 +3113,11 @@ export default function BlastArea({ mode = "manualOnly", embedded = false }: Bla
               style={{
                 flex: 1,
                 minWidth: 0,
-                borderRadius: "8px",
-                background: "transparent",
-                border: "none",
+                borderRadius: "12px",
+                background: "#f8fafc",
+                border: "1px solid rgba(148, 163, 184, 0.24)",
                 overflow: "hidden",
+                boxShadow: "inset 0 1px 0 rgba(255,255,255,0.78), 0 18px 46px rgba(15, 23, 42, 0.08)",
               }}
             >
               <canvas

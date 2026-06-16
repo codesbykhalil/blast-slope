@@ -12,10 +12,14 @@ const slopeLayoutFromEnv =
   typeof import.meta.env.VITE_SLOPE_LAYOUT_API_URL === "string" &&
   import.meta.env.VITE_SLOPE_LAYOUT_API_URL.trim() !== ""
     ? import.meta.env.VITE_SLOPE_LAYOUT_API_URL.trim().replace(/\/$/, "")
-    : null
+    : typeof import.meta.env.VITE_API_BASE_URL === "string" &&
+        import.meta.env.VITE_API_BASE_URL.trim() !== ""
+      ? import.meta.env.VITE_API_BASE_URL.trim().replace(/\/$/, "")
+      : null
 
 function slopeLayoutBaseRuntime(): string {
   if (slopeLayoutFromEnv) return slopeLayoutFromEnv
+  if (isDevelopment) return "http://localhost:8057"
   if (typeof window !== "undefined" && window.location?.origin) {
     return window.location.origin
   }
@@ -37,7 +41,7 @@ export const API_CONFIG = {
   /**
    * 边坡布孔算法服务（FastAPI）。实际请求 URL 请用 `getSlopeLayoutApiUrl`（含运行时 origin 回退）。
    */
-  SLOPE_LAYOUT_BASE_URL: slopeLayoutFromEnv ?? "http://bg.aiblast.cn",
+  SLOPE_LAYOUT_BASE_URL: slopeLayoutFromEnv ?? (isDevelopment ? "http://localhost:8057" : "http://bg.aiblast.cn"),
   
   // 其他API地址（如果有）
   OTHER_API_BASE_URL: 'http://212.64.29.33:8088',

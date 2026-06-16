@@ -239,15 +239,17 @@ export default function AutoHole() {
   const updateCanvasHoles = useCallback(
     (holes: NormalizedHole[], highlightIndex?: number | null) => {
       if (!holes || holes.length === 0) {
-        eventBus.emit("displayHoles", { holes: [], color: [0, 1, 0], is3D: true })
+        eventBus.emit("displayBlastBoundaryHoles", { holes: [] })
         return
       }
 
-      const payload = holes.map((h) => [h.collar.x, h.collar.y, h.collar.z])
-      eventBus.emit("displayHoles", {
+      const payload = holes.map((h) => ({
+        seq: h.index,
+        x: h.collar.x,
+        y: h.collar.y,
+      }))
+      eventBus.emit("displayBlastBoundaryHoles", {
         holes: payload,
-        color: [0, 1, 0],
-        is3D: true,
         highlightIndex: highlightIndex ?? null,
       })
     },
@@ -488,9 +490,12 @@ export default function AutoHole() {
             )
           : "0"
 
-      const holeSpacing = Math.max(1e-6, parseFloat(paramValues.holeSpacing) || 5)
-      const rowSpacing = Math.max(1e-6, parseFloat(paramValues.rowSpacing) || 4)
-      const minResistanceLine = Math.max(1e-6, parseFloat(paramValues.minResistanceLine) || 3)
+      const holeSpacing =
+        holeMethod === "row" ? 2.5 : Math.max(1e-6, parseFloat(paramValues.holeSpacing) || 5)
+      const rowSpacing =
+        holeMethod === "row" ? 3.0 : Math.max(1e-6, parseFloat(paramValues.rowSpacing) || 4)
+      const minResistanceLine =
+        holeMethod === "row" ? 3.0 : Math.max(1e-6, parseFloat(paramValues.minResistanceLine) || 3)
       const maxRows =
         holeMethod === "row" && rowCount > 0 ? Math.min(500, Math.floor(rowCount)) : 200
 
