@@ -3,9 +3,8 @@ import ResizeObserver from "resize-observer-polyfill"
 import useAppContext from "~/hooks/useAppContext"
 import Loading from "./components/Loading"
 import { editorFonts } from "./constants/fonts"
-import { ToastContainer } from 'react-toastify'
-import 'react-toastify/dist/ReactToastify.css'
 import { useRockSpeciesStore } from "./store/rockSpeciesStore"
+import GlobalMessageHost from "./components/GlobalMessage/GlobalMessage"
 
 function Container({ children }: { children: React.ReactNode }) {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -74,19 +73,8 @@ function Container({ children }: { children: React.ReactNode }) {
     >
       {loaded ? (
         <>
+          <GlobalMessageHost />
           {children}
-          <ToastContainer
-            position="top-right"
-            autoClose={3000}
-            hideProgressBar={false}
-            newestOnTop={false}
-            closeOnClick
-            rtl={false}
-            pauseOnFocusLoss
-            draggable
-            pauseOnHover
-            theme="light"
-          />
         </>
       ) : (
         <Loading />

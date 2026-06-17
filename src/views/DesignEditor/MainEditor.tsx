@@ -81,7 +81,9 @@ import {
 
 const carouselImages = [carousel1, carousel2, carousel3]
 const PHONE_PATTERN = /^1\d{10}$/
+const PASSWORD_LENGTH_PATTERN = /^.{6,20}$/
 type PositiveIntegerField = "loginUsername" | "registerPhone" | "registerOrgId"
+type PasswordField = "registerPassword"
 const authDebugEnabled = import.meta.env.DEV && import.meta.env.VITE_AUTH_DEBUG !== 'false'
 const getInitialRegisterForm = () => ({
   userName: '',
@@ -95,6 +97,9 @@ const getInitialPositiveIntegerErrors = (): Record<PositiveIntegerField, boolean
   loginUsername: false,
   registerPhone: false,
   registerOrgId: false,
+})
+const getInitialPasswordErrors = (): Record<PasswordField, boolean> => ({
+  registerPassword: false,
 })
 
 const logAuthUiDebug = (message: string, details?: Record<string, unknown>) => {
@@ -218,7 +223,9 @@ function MainEditor() {
   const [positiveIntegerErrors, setPositiveIntegerErrors] = useState<Record<PositiveIntegerField, boolean>>(
     getInitialPositiveIntegerErrors
   )
+  const [passwordErrors, setPasswordErrors] = useState<Record<PasswordField, boolean>>(getInitialPasswordErrors)
   const positiveIntegerFocusedRef = useRef<PositiveIntegerField | null>(null)
+  const passwordFocusedRef = useRef<PasswordField | null>(null)
   const [showAboutModal, setShowAboutModal] = useState(false)
 
   // 自动轮播
@@ -328,7 +335,9 @@ function MainEditor() {
       setRegisterFocused({})
     }
     positiveIntegerFocusedRef.current = null
+    passwordFocusedRef.current = null
     setPositiveIntegerErrors(getInitialPositiveIntegerErrors())
+    setPasswordErrors(getInitialPasswordErrors())
     setShowLoginModal(true)
   }
 
@@ -432,7 +441,9 @@ function MainEditor() {
     if (isLoading || authMode === mode) return
     clearAuthModeTimer()
     positiveIntegerFocusedRef.current = null
+    passwordFocusedRef.current = null
     setPositiveIntegerErrors(getInitialPositiveIntegerErrors())
+    setPasswordErrors(getInitialPasswordErrors())
     setIsAuthModeLeaving(true)
     authModeTimerRef.current = window.setTimeout(() => {
       if (mode === 'register') {
@@ -559,6 +570,8 @@ function MainEditor() {
         setLoginForm({ username: phone, password: '' })
         setRegisterForm(getInitialRegisterForm())
         setRegisterFocused({})
+        setPasswordErrors(getInitialPasswordErrors())
+        passwordFocusedRef.current = null
         setAuthMode('login')
       } else {
         logAuthUiDebug('注册后端返回非成功状态', {
@@ -615,6 +628,45 @@ function MainEditor() {
       positiveIntegerFocusedRef.current = null
     }
     clearPositiveIntegerError(field)
+    onBlur()
+  }
+
+  const handlePasswordInput = (
+    value: string,
+    updateValue: (nextValue: string) => void,
+    errorField?: PasswordField
+  ) => {
+    updateValue(value)
+
+    if (!errorField) return
+
+    if (value === '' || PASSWORD_LENGTH_PATTERN.test(value)) {
+      setPasswordErrors((prev) => ({ ...prev, [errorField]: false }))
+      return
+    }
+
+    if (passwordFocusedRef.current === errorField) {
+      setPasswordErrors((prev) => ({ ...prev, [errorField]: true }))
+    }
+  }
+
+  const clearPasswordError = (field: PasswordField) => {
+    setPasswordErrors((prev) => ({ ...prev, [field]: false }))
+  }
+
+  const handlePasswordFocus = (field: PasswordField | undefined, onFocus: () => void) => {
+    if (field) {
+      passwordFocusedRef.current = field
+      clearPasswordError(field)
+    }
+    onFocus()
+  }
+
+  const handlePasswordBlur = (field: PasswordField | undefined, onBlur: () => void) => {
+    if (field && passwordFocusedRef.current === field) {
+      passwordFocusedRef.current = null
+      clearPasswordError(field)
+    }
     onBlur()
   }
 
@@ -720,6 +772,8 @@ function MainEditor() {
     showToggle = true,
     name,
     autoComplete,
+    errorField,
+    errorText,
   }: {
     label: string
     value: string
@@ -730,17 +784,20 @@ function MainEditor() {
     showToggle?: boolean
     name?: string
     autoComplete?: string
+    errorField?: PasswordField
+    errorText?: string
   }) => (
     <InputWrapper>
       <PasswordInputWrapper>
         <StyledInput
           value={value}
-          onChange={(e) => onChange(e.currentTarget.value)}
+          onChange={(e) => handlePasswordInput(e.currentTarget.value, onChange, errorField)}
           type={showPasswordInLogin ? "text" : "password"}
           name={name}
           autoComplete={autoComplete}
-          onFocus={onFocus}
-          onBlur={onBlur}
+          $hasError={!!errorField && passwordFocusedRef.current === errorField && passwordErrors[errorField]}
+          onFocus={() => handlePasswordFocus(errorField, onFocus)}
+          onBlur={() => handlePasswordBlur(errorField, onBlur)}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               handleAuthEnter()
@@ -760,6 +817,9 @@ function MainEditor() {
       <FloatingLabel $hasValue={!!value} $isFocused={isFocused}>
         {label}
       </FloatingLabel>
+      {!!errorField && passwordFocusedRef.current === errorField && passwordErrors[errorField] && errorText ? (
+        <InputErrorText>{errorText}</InputErrorText>
+      ) : null}
     </InputWrapper>
   )
 
@@ -983,6 +1043,8 @@ function MainEditor() {
                     onBlur: () => setRegisterFieldFocus("password", false),
                     name: "new-password",
                     autoComplete: "new-password",
+                    errorField: "registerPassword",
+                    errorText: "*请输入6-20位密码",
                   })}
 
                   {renderPasswordInput({
