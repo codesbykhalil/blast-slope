@@ -93,15 +93,13 @@ const mockProjectsTree: Project[] = [
   {
     id: 1,
     name: "示例工程",
-    code: "DEMO-GC-001",
     tunnels: [
       {
         id: 11,
         name: "示例分项工程",
-        code: "DEMO-FX-001",
         work_areas: [
-          { id: 111, name: "示例工区A", code: "DEMO-GQ-A" },
-          { id: 112, name: "示例工区B", code: "DEMO-GQ-B" },
+          { id: 111, name: "示例工区A"},
+          { id: 112, name: "示例工区B" },
         ],
       },
     ],

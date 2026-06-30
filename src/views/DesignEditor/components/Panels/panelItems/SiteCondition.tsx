@@ -6,6 +6,10 @@ import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft"
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
 import Scrollable from "~/components/Scrollable"
 import eventBus from "~/utils/eventBus"
+import siteConditionApi, { SaveSiteConditionRequest } from "~/api/siteCondition"
+import { useUserStore } from "~/store/userStore"
+import ProjectManager from "~/utils/projectManager"
+import { getProjectData, syncProjectDataFromStores, updateProjectData } from "~/utils/projectDataManager"
 import {
   dataInputStyle,
   labelStyle,
@@ -238,6 +242,74 @@ function cloneParameterState(state: ParameterDesignState) {
     perimeterHole: { ...state.perimeterHole },
     bufferHole: { ...state.bufferHole },
   }
+}
+
+const explosiveTypeLabels: Record<string, string> = {
+  emulsion: "乳化炸药",
+  anfo: "铵油炸药",
+}
+
+const perimeterTypeLabels: Record<string, string> = {
+  presplit: "预裂孔",
+  smooth: "光面孔",
+}
+
+const toNumber = (value: string, fallback = 0) => {
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : fallback
+}
+
+const getCurrentUserId = () => {
+  const { currentUser, userInfo } = useUserStore.getState()
+  return currentUser?.id
+    ?? userInfo?.data?.id
+    ?? userInfo?.data?.user_id
+    ?? userInfo?.data?.userId
+    ?? userInfo?.data?.user_info?.id
+    ?? userInfo?.data?.user_info?.user_id
+    ?? userInfo?.data?.user_info?.userId
+    ?? userInfo?.map?.user_id
+    ?? userInfo?.map?.id
+    ?? userInfo?.map?.userId
+}
+
+const getBlastAreaId = () => {
+  const storedBlastAreaId = sessionStorage.getItem("blastAreaId")
+  if (storedBlastAreaId) return storedBlastAreaId
+
+  try {
+    const blastAreaStore = sessionStorage.getItem("blast-area-storage") || sessionStorage.getItem("blast-area")
+    if (blastAreaStore) {
+      const parsed = JSON.parse(blastAreaStore)
+      return parsed.state?.blastAreaId ?? parsed.state?.id ?? parsed.blast_area_id ?? parsed.id ?? 90001
+    }
+  } catch (error) {
+    console.warn("读取爆区ID失败，使用默认值:", error)
+  }
+
+  return 90001
+}
+
+const getBlastLevel = () => {
+  const projectData = getProjectData()
+  if (projectData.explosibility_lassification) {
+    return projectData.explosibility_lassification
+  }
+
+  try {
+    const blastLevelStore = sessionStorage.getItem("blast-level")
+    if (blastLevelStore) {
+      const parsed = JSON.parse(blastLevelStore)
+      return parsed.state?.blastLevel
+        ?? parsed.state?.selectedLevel
+        ?? parsed.state?.explosibilityClassification
+        ?? "易爆"
+    }
+  } catch (error) {
+    console.warn("读取爆破等级失败，使用默认值:", error)
+  }
+
+  return "易爆"
 }
 
 function CollapsibleSection({ title, children }: CollapsibleSectionProps) {
@@ -546,24 +618,97 @@ export default function SiteCondition() {
 
   const hasValidParamData = requiredValues.every((value) => value.trim() !== "")
 
-  const handleCalculate = () => {
+  const handleCalculate = async () => {
     if (!hasValidParamData || isCalculating) return
 
     setIsCalculating(true)
-    setTimeout(() => {
+    try {
+      syncProjectDataFromStores()
+      const projectData = getProjectData()
+      const projectId = projectData.id ?? ProjectManager.getProjectId()
+      const userId = getCurrentUserId()
+
+      if (!projectId) {
+        throw new Error("未获取到项目ID，请先创建项目")
+      }
+
+      if (userId === undefined || userId === null || userId === "") {
+        throw new Error("未获取到用户ID，请重新登录后再计算")
+      }
+
+      const adminProjectId = projectData.adminProjectId
+      const adminProjectName = projectData.adminProjectName || projectData.projectName || ""
+      const subprojectId = projectData.subprojectId
+      const subprojectName = projectData.subprojectName || projectData.tunnelName || ""
+      const workAreaId = projectData.workAreaId
+      const workAreaName = projectData.workArea || ""
+      const stakeNumber = projectData.pileNumber || ""
+
+      if (!adminProjectId || !subprojectId || !workAreaId) {
+        throw new Error("项目工程信息不完整，请重新创建项目后再计算")
+      }
+
+      //类型注解 请求的工况保存的类型要求
+      const payload: SaveSiteConditionRequest = {
+        project_id: projectId,
+        user_id: userId,
+        admin_project_id: adminProjectId,
+        admin_project_name: adminProjectName,
+        subproject_id: subprojectId,
+        subproject_name: subprojectName,
+        work_area_id: workAreaId,
+        work_area_name: workAreaName,
+        stake_number: stakeNumber,
+        blast_area_id: getBlastAreaId(),
+        explosive_type: explosiveTypeLabels[explosive.type] || explosive.type,
+        explosive_density: toNumber(explosive.density),
+        detonation_velocity: toNumber(explosive.velocity),
+        explosion_heat: toNumber(explosive.heat),
+        main_hole_diameter: toNumber(mainHole.diameter),
+        main_charge_diameter: toNumber(mainHole.chargeDiameter),
+        main_specific_consumption: toNumber(mainHole.unitConsumption),
+        main_hole_spacing_ratio: toNumber(mainHole.densityCoefficient),
+        perimeter_hole_diameter: toNumber(perimeterHole.diameter),
+        perimeter_charge_diameter: toNumber(perimeterHole.chargeDiameter),
+        perimeter_overdrill_coeff: toNumber(perimeterHole.overDepthCoefficient),
+        perimeter_type: perimeterTypeLabels[perimeterHole.type] || perimeterHole.type,
+        buffer_hole_diameter: toNumber(bufferHole.diameter),
+        blast_level: getBlastLevel(),
+        rock_species: projectData.rockId ?? null,
+        rock_strength: projectData.ucs ?? null,
+        rock_structure: projectData.structureScore ?? null,
+        rock_structure_face: projectData.structuralPlaneScore ?? null,
+      }
+
+      const response = await siteConditionApi.saveProjects(payload)
+      const result = response.data?.data ?? response.data
+
+      console.log("保存好的工况信息:", result)
+
+      updateProjectData({
+        holeDiameter: payload.main_hole_diameter / 1000,
+        explosiveDensity: payload.explosive_density,
+        d: payload.detonation_velocity,
+      })
+
       setCalculationText(
         [
           "计算结果预览",
-          `炸药：类型 ${explosive.type === "emulsion" ? "乳化炸药" : "铵油炸药"}，密度 ${explosive.density} kg/m³，爆速 ${explosive.velocity} m/s，爆热 ${explosive.heat} kJ/kg`,
+          `炸药：类型 ${payload.explosive_type}，密度 ${explosive.density} kg/m³，爆速 ${explosive.velocity} m/s，爆热 ${explosive.heat} kJ/kg`,
           `主爆孔：炮孔直径 ${mainHole.diameter} mm，装药直径 ${mainHole.chargeDiameter} mm，炸药单耗 ${mainHole.unitConsumption || "未填写"} kg/m³，炮孔密集系数 ${mainHole.densityCoefficient}`,
-          `周边孔：炮孔直径 ${perimeterHole.diameter} mm，炸药直径 ${perimeterHole.chargeDiameter} mm，超深系数 ${perimeterHole.overDepthCoefficient}，类型 ${perimeterHole.type === "presplit" ? "预裂" : "光面"}`,
+          `周边孔：炮孔直径 ${perimeterHole.diameter} mm，炸药直径 ${perimeterHole.chargeDiameter} mm，超深系数 ${perimeterHole.overDepthCoefficient}，类型 ${payload.perimeter_type}`,
           `缓冲孔：炮孔直径 ${bufferHole.diameter} mm，炸药直径 ${bufferHole.chargeDiameter} mm，超深系数 ${bufferHole.overDepthCoefficient}`,
           "后续接入后端后，此处将展示真实推荐参数、校核结论或风险提示。",
         ].join("\n")
       )
       setHasCalculated(true)
+    } catch (error: any) {
+      console.error("保存现场工况失败:", error)
+      setCalculationText(error?.message || "保存现场工况失败，请稍后重试。")
+      setHasCalculated(false)
+    } finally {
       setIsCalculating(false)
-    }, 250)
+    }
   }
 
   useEffect(() => {

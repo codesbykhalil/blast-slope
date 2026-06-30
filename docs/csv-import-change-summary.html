@@ -1,0 +1,578 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>二维爆区规划 CSV 导入功能修改说明</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f5f7fb;
+      --paper: #ffffff;
+      --text: #172033;
+      --muted: #5f6b7a;
+      --line: #dbe2ee;
+      --blue: #2563eb;
+      --green: #16a34a;
+      --red: #dc2626;
+      --amber: #b45309;
+      --code-bg: #f1f5f9;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+      line-height: 1.72;
+    }
+
+    main {
+      width: min(1080px, calc(100% - 40px));
+      margin: 32px auto;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);                                                         
+      overflow: hidden;
+    }
+
+    header {
+      padding: 34px 42px 28px;
+      border-bottom: 1px solid var(--line);
+      background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: 30px;
+      line-height: 1.25;
+      letter-spacing: 0;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 15px;
+    }
+
+    section {
+      padding: 28px 42px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    section:last-child {
+      border-bottom: none;
+    }
+
+    h2 {
+      margin: 0 0 16px;
+      font-size: 22px;
+      line-height: 1.35;
+      letter-spacing: 0;
+    }
+
+    h3 {
+      margin: 22px 0 10px;
+      font-size: 17px;
+      line-height: 1.35;
+      letter-spacing: 0;
+    }
+
+    p {
+      margin: 10px 0;
+    }
+
+    ul,
+    ol {
+      margin: 10px 0 0 22px;
+      padding: 0;
+    }
+
+    li {
+      margin: 7px 0;
+    }
+
+    code {
+      padding: 2px 5px;
+      border-radius: 4px;
+      background: var(--code-bg);
+      font-family: Consolas, Monaco, "Courier New", monospace;
+      font-size: 0.94em;
+    }
+
+    pre {
+      margin: 12px 0;
+      padding: 14px 16px;
+      overflow: auto;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--code-bg);
+      font-family: Consolas, Monaco, "Courier New", monospace;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 14px 0;
+      font-size: 14px;
+    }
+
+    th,
+    td {
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      background: #f8fafc;
+      font-weight: 700;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.6;
+    }
+
+    .ok {
+      background: #dcfce7;
+      color: #166534;
+    }
+
+    .warn {
+      background: #fef3c7;
+      color: #92400e;
+    }
+
+    .stop {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+
+    .info {
+      border-left: 4px solid var(--blue);
+      padding: 12px 14px;
+      background: #eff6ff;
+      border-radius: 4px;
+    }
+
+    .success {
+      border-left: 4px solid var(--green);
+      padding: 12px 14px;
+      background: #f0fdf4;
+      border-radius: 4px;
+    }
+
+    .warning {
+      border-left: 4px solid var(--amber);
+      padding: 12px 14px;
+      background: #fffbeb;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>二维爆区规划 CSV 导入功能修改说明</h1>
+      <p class="subtitle">说明范围：前端 CSV 解析、严格校验、表格同步、状态持久化，以及后端上传接口恢复后的联调方式。</p>
+    </header>
+
+    <section>
+      <h2>一、修改背景</h2>
+      <p>
+        二维爆区规划页面需要支持用户上传 CSV 文件，并将 CSV 中的边界点解析为爆区边界数据，用于后续绘制爆区平面图。
+        原先页面中存在一段手写 CSV 解析逻辑，这段逻辑会静默过滤无效行，并且不能严格保证数据质量，不适合用于爆区边界这种后续会参与几何计算的数据。
+      </p>
+      <p>
+        本次修改的目标是：前端先完成可靠解析、严格校验、数据规整和页面状态同步。后端上传接口暂时关闭，方便先验证解析和绘图链路。
+      </p>
+    </section>
+
+    <section>
+      <h2>二、改了什么</h2>
+
+      <h3>1. 新增 CSV 解析工具函数</h3>
+      <p>新增文件：</p>
+      <pre>src/utils/blastAreaCsvImport.ts</pre>
+      <p>核心导出函数：</p>
+      <pre>parseValidateAndSubmit(file: File): Promise&lt;BlastAreaCsvPoint[]&gt;</pre>
+      <p>
+        当前函数名称保留为 <code>parseValidateAndSubmit</code>，但为了便于前端验证，已经临时关闭后端上传。
+        目前它只负责：解析 CSV、校验数据、返回规整后的点数组。
+      </p>
+
+      <h3>2. 使用 PapaParse 解析 CSV</h3>
+      <p>新增依赖：</p>
+      <pre>papaparse</pre>
+      <p>
+        CSV 解析不再使用手写 <code>split</code>，避免无法正确处理空行、尾部空白、引号包裹字段等常见 CSV 情况。
+      </p>
+      <p>解析配置中启用了：</p>
+      <pre>skipEmptyLines: "greedy"</pre>
+      <p>
+        这样可以解决 Excel 导出的 CSV 中，因为尾部空行或空白行导致 PapaParse 报
+        <code>Too few fields</code> 的问题。
+      </p>
+
+      <h3>3. 使用 Turf.js 进行自交检测</h3>
+      <p>新增依赖：</p>
+      <pre>@turf/helpers
+@turf/kinks</pre>
+      <p>
+        前端会使用 Turf 的 <code>kinks</code> 检查多边形是否存在自交。只引入按需包，没有引入完整的
+        <code>@turf/turf</code>，可以减少打包体积。
+      </p>
+
+      <h3>4. 删除旧的手写 CSV 解析逻辑</h3>
+      <p>删除位置：</p>
+      <pre>src/views/DesignEditor/components/Panels/panelItems/BlastArea.tsx</pre>
+      <p>删除函数：</p>
+      <pre>parseCsvManualBoundary(text: string)</pre>
+      <p>
+        删除原因是旧逻辑会静默过滤非法数据，并且与当前严格校验要求冲突。现在 CSV 导入统一走
+        <code>src/utils/blastAreaCsvImport.ts</code>。
+      </p>
+
+      <h3>5. CSV 表头识别更宽容，但数据内容仍严格</h3>
+      <p>当前支持以下 x/y 表头形式：</p>
+      <table>
+        <thead>
+          <tr>
+            <th>坐标</th>
+            <th>支持表头</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>X</td>
+            <td><code>x</code>、<code>X</code>、<code>X(m)</code>、<code>X (m)</code>、<code>xm</code></td>
+          </tr>
+          <tr>
+            <td>Y</td>
+            <td><code>y</code>、<code>Y</code>、<code>Y(m)</code>、<code>Y (m)</code>、<code>ym</code></td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        说明：表头识别允许一定差异，是为了兼容 Excel 导出习惯；但单元格内容仍然严格校验，不会容错跳过。
+      </p>
+
+      <h3>6. z 字段自动补 0</h3>
+      <p>
+        用户 CSV 文件里只需要提供 <code>x</code> 和 <code>y</code>。没有 <code>z</code> 列时，前端会自动输出：
+      </p>
+      <pre>{ "x": 0, "y": 0, "z": 0 }</pre>
+      <p>
+        即使 CSV 中带有 <code>Z(m)</code> 或其他 z 列，当前二维爆区规划导入也统一输出 <code>z: 0</code>，
+        保证二维业务数据的一致性。
+      </p>
+
+      <h3>7. 解析结果同步到左侧表格</h3>
+      <p>
+        CSV 解析成功后，会调用页面已有的 <code>applyImportedPoints(points)</code>，将解析后的点同步到
+        “手动定义爆破区域边界”表格里。
+      </p>
+      <p>同步后的表格数据包含：</p>
+      <ul>
+        <li>控制点序号</li>
+        <li>x</li>
+        <li>y</li>
+        <li>z，固定为 0</li>
+        <li>边界线，例如 <code>1-2</code>、<code>2-3</code>、最后一行闭合为 <code>n-1</code></li>
+        <li>边界类型，默认按页面原有规则填充</li>
+      </ul>
+
+      <h3>8. 表格数据和右侧图形状态持久化</h3>
+      <p>修改文件：</p>
+      <pre>src/store/blastAreaStore.ts</pre>
+      <p>新增持久化字段：</p>
+      <pre>manualBoundaryRows
+blastAreaPlaneOpen
+blastAreaPlaneAvailable</pre>
+      <p>
+        由于 <code>blast-area-store</code> 已经使用 <code>sessionStorage</code> 持久化，这些字段会跟随 store 自动保存。
+        用户切换侧栏组件再切回“二维爆区规划”时：
+      </p>
+      <ul>
+        <li>左侧表格数据不会丢失。</li>
+        <li>右侧爆区边界选择面板会恢复打开状态。</li>
+        <li>画好的边界图会根据持久化点数据重新绘制。</li>
+        <li>边界线段类型会按已保存配置恢复。</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>三、当前 CSV 校验规则</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>校验项</th>
+            <th>规则</th>
+            <th>失败处理</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>格式校验</td>
+            <td>x/y 单元格不能为空，不能包含字母，必须是有效数字。</td>
+            <td><span class="badge stop">阻断</span> 返回中文错误。</td>
+          </tr>
+          <tr>
+            <td>点数校验</td>
+            <td>解析后的点数量必须不少于 5 个。</td>
+            <td><span class="badge stop">阻断</span> 返回中文错误。</td>
+          </tr>
+          <tr>
+            <td>闭合校验</td>
+            <td>首尾点的 x 和 y 必须严格相等。</td>
+            <td><span class="badge stop">阻断</span> 返回中文错误。</td>
+          </tr>
+          <tr>
+            <td>自交检测</td>
+            <td>使用 Turf <code>kinks</code> 检测多边形是否自交。</td>
+            <td><span class="badge stop">阻断</span> 返回中文错误。</td>
+          </tr>
+          <tr>
+            <td>顺时针校验</td>
+            <td>使用鞋带公式判断点序，必须为顺时针。</td>
+            <td><span class="badge stop">阻断</span> 返回中文错误。</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="warning">
+        <strong>注意：</strong>
+        这几个校验是严格校验。前端不会自动反转逆时针点序，也不会自动补闭合点。用户必须上传符合规则的边界点数据。
+      </div>
+    </section>
+
+    <section>
+      <h2>四、为什么这样改</h2>
+      <h3>1. 解析逻辑从页面组件中抽离</h3>
+      <p>
+        CSV 解析、几何校验、数据规整属于可复用的业务工具逻辑，不应该散落在 React 组件内部。
+        抽到 <code>src/utils/blastAreaCsvImport.ts</code> 后，后续可以单独测试，也方便恢复后端上传。
+      </p>
+
+      <h3>2. 严格校验优先于静默容错</h3>
+      <p>
+        爆区边界数据会影响后续绘图、线段类型设置和爆破规划。静默过滤一行错误数据可能导致边界形状完全错误。
+        因此现在只要发现非法数据，就立刻阻断并给出明确中文错误。
+      </p>
+
+      <h3>3. 表头兼容，内容严格</h3>
+      <p>
+        用户从 Excel 导出的 CSV 表头可能是 <code>X(m)</code>，也可能是 <code>X (m)</code>。
+        表头差异通常不是业务错误，所以前端做归一化兼容；但坐标值本身必须严格。
+      </p>
+
+      <h3>4. z 固定补 0</h3>
+      <p>
+        当前场景是二维爆区规划，CSV 只需要 x/y 即可。统一补 <code>z: 0</code> 可以保证表格和后续绘图数据结构一致，
+        也减少用户准备 CSV 的成本。
+      </p>
+
+      <h3>5. 使用 store 持久化，避免组件切换丢数据</h3>
+      <p>
+        侧栏组件切换时，React 组件可能会卸载。如果表格数据和右侧图形打开状态只放在组件本地
+        <code>useState</code>，切换回来就会丢失。现在这些状态进入 <code>blastAreaStore</code>，
+        并由 sessionStorage 持久化，切换组件后可以恢复。
+      </p>
+    </section>
+
+    <section>
+      <h2>五、当前前端流程</h2>
+      <ol>
+        <li>用户点击“CSV导入”。</li>
+        <li>选择 CSV 文件。</li>
+        <li>前端使用 PapaParse 解析文件。</li>
+        <li>定位 x/y 列。</li>
+        <li>执行格式、点数、闭合、自交、顺时针校验。</li>
+        <li>生成规整后的点数组：<code>[{ x, y, z: 0 }, ...]</code>。</li>
+        <li>同步到左侧手动边界表格。</li>
+        <li>用户点击“确认并绘制爆区平面图”。</li>
+        <li>前端生成闭环数据，绘制右侧爆区边界选择图。</li>
+        <li>用户切换组件再回来时，表格和右侧图形从 store 恢复。</li>
+      </ol>
+    </section>
+
+    <section>
+      <h2>六、测试文件</h2>
+      <p>已新增测试 CSV 文件目录：</p>
+      <pre>test/csv-import-cases/</pre>
+      <table>
+        <thead>
+          <tr>
+            <th>文件</th>
+            <th>用途</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>01-valid-x-y-no-z.csv</code></td>
+            <td>正常通过：只有 x/y，没有 z。</td>
+          </tr>
+          <tr>
+            <td><code>02-valid-x-space-m-y-space-m-empty-lines.csv</code></td>
+            <td>正常通过：表头为 X (m)、Y (m)，并包含尾部空行。</td>
+          </tr>
+          <tr>
+            <td><code>03-valid-xm-ym-with-extra-z-ignored.csv</code></td>
+            <td>正常通过：包含额外 z 和备注列，前端仍统一输出 z: 0。</td>
+          </tr>
+          <tr>
+            <td><code>04-invalid-non-number.csv</code></td>
+            <td>失败：坐标包含字母。</td>
+          </tr>
+          <tr>
+            <td><code>05-invalid-empty-value.csv</code></td>
+            <td>失败：坐标为空。</td>
+          </tr>
+          <tr>
+            <td><code>06-invalid-too-few-points.csv</code></td>
+            <td>失败：点数不足 5。</td>
+          </tr>
+          <tr>
+            <td><code>07-invalid-not-closed.csv</code></td>
+            <td>失败：首尾点不闭合。</td>
+          </tr>
+          <tr>
+            <td><code>08-invalid-self-intersection.csv</code></td>
+            <td>失败：多边形自交。</td>
+          </tr>
+          <tr>
+            <td><code>09-invalid-counterclockwise.csv</code></td>
+            <td>失败：点序逆时针。</td>
+          </tr>
+          <tr>
+            <td><code>10-invalid-missing-y-column.csv</code></td>
+            <td>失败：缺少 y 列。</td>
+          </tr>
+          <tr>
+            <td><code>11-valid-20-points-x-y-no-z.csv</code></td>
+            <td>正常通过：20 个点，只有 x/y，用于验证表格同步和绘图。</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>七、后端后续怎么联调</h2>
+
+      <h3>1. 前端当前暂时关闭上传</h3>
+      <p>
+        当前 <code>parseValidateAndSubmit(file)</code> 不会请求后端，只返回解析后的点数组。
+        这样做是为了先把前端解析、表格同步、绘图恢复链路测试稳定。
+      </p>
+
+      <h3>2. 后端接口建议</h3>
+      <p>后续恢复上传时，建议接口保持：</p>
+      <pre>POST /api/blast-areas/upload</pre>
+      <p>请求体使用 <code>multipart/form-data</code>，建议字段：</p>
+      <table>
+        <thead>
+          <tr>
+            <th>字段</th>
+            <th>类型</th>
+            <th>说明</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>points</code></td>
+            <td>string</td>
+            <td>前端规整后的 JSON 字符串，格式为 <code>[{ "x": 0, "y": 0, "z": 0 }, ...]</code>。</td>
+          </tr>
+          <tr>
+            <td><code>file</code></td>
+            <td>File</td>
+            <td>用户上传的原始 CSV 文件，用于后端归档、审计或二次解析。</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>3. 前端恢复上传时需要改哪里</h3>
+      <p>恢复上传只需要在 <code>src/utils/blastAreaCsvImport.ts</code> 中重新加入提交函数：</p>
+      <pre>async function submitBlastAreaCsv(file: File, points: BlastAreaCsvPoint[]) {
+  const formData = new FormData()
+  formData.append("points", JSON.stringify(points))
+  formData.append("file", file)
+
+  const response = await fetch("/api/blast-areas/upload", {
+    method: "POST",
+    body: formData,
+    credentials: "include",
+  })
+
+  if (!response.ok) {
+    throw new Error(`CSV上传失败：后端接口返回${response.status}。`)
+  }
+
+  const contentType = response.headers.get("content-type") || ""
+  return contentType.includes("application/json")
+    ? response.json()
+    : response.text()
+}</pre>
+      <p>然后把当前：</p>
+      <pre>return validateAndNormalizeRows(rows)</pre>
+      <p>改为：</p>
+      <pre>const points = validateAndNormalizeRows(rows)
+await submitBlastAreaCsv(file, points)
+return points</pre>
+
+      <h3>4. 推荐后端响应格式</h3>
+      <p>推荐成功响应：</p>
+      <pre>{
+  "code": 0,
+  "message": "success",
+  "data": {
+    "id": "blast-area-import-id",
+    "pointCount": 20
+  }
+}</pre>
+      <p>推荐失败响应：</p>
+      <pre>{
+  "code": 400,
+  "message": "点数量不足或坐标格式错误",
+  "data": null
+}</pre>
+
+      <div class="info">
+        <strong>联调建议：</strong>
+        前端已经完成严格校验，后端仍建议做一次服务端校验，不能完全信任客户端数据。后端至少应校验 JSON 是否可解析、点数组是否为空、x/y/z 是否为数字、首尾是否闭合。
+      </div>
+
+      <h3>5. 后端需要注意的字段语义</h3>
+      <ul>
+        <li><code>points</code> 中的 <code>z</code> 当前固定为 0，代表二维平面数据。</li>
+        <li>前端传给后端的点数组包含闭合点，即最后一个点与第一个点相同。</li>
+        <li>点序已经由前端校验为顺时针。</li>
+        <li>前端已经用 Turf 检查自交，但后端仍可按自己的几何库复核。</li>
+        <li>原始 CSV 文件通过 <code>file</code> 一并上传，便于后端保存源文件。</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>八、当前状态总结</h2>
+      <div class="success">
+        <p><strong>已完成：</strong>CSV 解析、x/y 表头兼容、z 自动补 0、严格校验、表格同步、右侧图形恢复、测试 CSV 文件。</p>
+        <p><strong>暂时关闭：</strong>后端上传请求。</p>
+        <p><strong>后续恢复：</strong>在 <code>src/utils/blastAreaCsvImport.ts</code> 里恢复 <code>fetch("/api/blast-areas/upload")</code> 提交即可。</p>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

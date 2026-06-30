@@ -279,6 +279,11 @@ const CreateProjectModel: React.FC<{
       ProjectManager.setProjectId(createdProjectId)
       initProjectData({
         id: createdProjectId,
+        adminProjectId: created.admin_project_id ?? created.id ?? currentProject.id,
+        adminProjectName: created.admin_project_name || created.name || currentProject.name,
+        subprojectId: created.sub_project_id ?? created.subproject_id ?? currentTunnel.id,
+        subprojectName: created.sub_project_name || created.subproject_name || currentTunnel.name,
+        workAreaId: created.work_area_id ?? currentWorkArea.id,
         projectName: createdProjectName,
         tunnelName: created.sub_project_name || created.subproject_name,
         workArea: created.work_area_name,

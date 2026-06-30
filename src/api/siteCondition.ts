@@ -1,0 +1,51 @@
+import request from "~/utils/request"
+
+export interface SaveSiteConditionRequest {
+  project_id: number | string
+  user_id: number | string
+  admin_project_id: number | string
+  admin_project_name: string
+  subproject_id: number | string
+  subproject_name: string
+  work_area_id: number | string
+  work_area_name: string
+  stake_number: string
+  blast_area_id: number | string
+  explosive_type: string
+  explosive_density: number
+  detonation_velocity: number
+  explosion_heat: number
+  main_hole_diameter: number
+  main_charge_diameter: number
+  main_specific_consumption: number
+  main_hole_spacing_ratio: number
+  perimeter_hole_diameter: number
+  perimeter_charge_diameter: number
+  perimeter_overdrill_coeff: number
+  perimeter_type: string
+  buffer_hole_diameter: number
+  blast_level: string
+  rock_species: number | null
+  rock_strength: number | null
+  rock_structure: number | null
+  rock_structure_face: number | null
+}
+
+export interface SaveSiteConditionResponse {
+  code: number
+  msg: string
+  data: Record<string, any> | null
+  map?: Record<string, any>
+}
+
+export const siteConditionApi = {
+  saveProjects(data: SaveSiteConditionRequest): Promise<{ data: SaveSiteConditionResponse }> {
+    return request({
+      url: "/api/user/saveProjects",
+      method: "post",
+      data,
+    })
+  },
+}
+
+export default siteConditionApi

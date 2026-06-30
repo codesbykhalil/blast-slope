@@ -37,6 +37,11 @@ export interface ProjectData {
 
   // 项目基本信息
   id?: string | number; // 项目ID（projectId）
+  adminProjectId?: string | number; // 管理员工程ID，来自创建新项目
+  adminProjectName?: string; // 管理员工程名称，来自创建新项目
+  subprojectId?: string | number; // 分项工程ID，来自创建新项目
+  subprojectName?: string; // 分项工程名称，来自创建新项目
+  workAreaId?: string | number; // 工区ID，来自创建新项目
   projectName?: string; // 标段项目名称，来自创建新项目
   workArea?: string; // 单位工程名称，来自创建新项目
   tunnelName?: string; // 工点名称，来自创建新项目
