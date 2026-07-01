@@ -35,7 +35,12 @@ import {
   tableStyle,
   tableHeaderStyle,
   tableCellStyle,
-  tableInputStyle
+  tableInputStyle,
+  tablePaginationContainerStyle,
+  tablePaginationButtonStyle,
+  tablePaginationButtonDisabledStyle,
+  tablePaginationTextStyle,
+  tablePaginationInputStyle
 } from "~/styles/tableStyles"
 
 const DATA_INSUFFICIENT_MSG =
@@ -1222,38 +1227,22 @@ export default function AutoHole() {
               </div>
 
               {totalPages > 1 && (
-                <div style={{ display: "flex", justifyContent: "center", marginTop: "0.75rem", gap: "0.25rem", alignItems: "center" }}>
+                <div style={tablePaginationContainerStyle}>
                   <button
                     onClick={() => handlePageChange(1)}
                     disabled={currentPage === 1}
-                    style={{
-                      padding: "2px 6px",
-                      backgroundColor: currentPage === 1 ? "#d9d9d9" : "#1890ff",
-                      color: "white",
-                      border: "none",
-                      borderRadius: "4px",
-                      cursor: currentPage === 1 ? "not-allowed" : "pointer",
-                      fontSize: "10px"
-                    }}
+                    style={currentPage === 1 ? tablePaginationButtonDisabledStyle : tablePaginationButtonStyle}
                   >
                     首页
                   </button>
                   <button
                     onClick={() => handlePageChange(currentPage - 1)}
                     disabled={currentPage === 1}
-                    style={{
-                      padding: "2px 6px",
-                      backgroundColor: currentPage === 1 ? "#d9d9d9" : "#1890ff",
-                      color: "white",
-                      border: "none",
-                      borderRadius: "4px",
-                      cursor: currentPage === 1 ? "not-allowed" : "pointer",
-                      fontSize: "10px"
-                    }}
+                    style={currentPage === 1 ? tablePaginationButtonDisabledStyle : tablePaginationButtonStyle}
                   >
                     上一页
                   </button>
-                  <span style={{ padding: "2px 6px", color: "#666", fontSize: "10px" }}>
+                  <span style={tablePaginationTextStyle}>
                     <input
                       type="number"
                       min="1"
@@ -1265,45 +1254,21 @@ export default function AutoHole() {
                           handlePageChange(page)
                         }
                       }}
-                      style={{
-                        width: "35px",
-                        textAlign: "center",
-                        marginRight: "4px",
-                        padding: "2px",
-                        border: "1px solid #d9d9d9",
-                        borderRadius: "4px",
-                        fontSize: "10px"
-                      }}
+                      style={tablePaginationInputStyle}
                     />
                     / {totalPages}
                   </span>
                   <button
                     onClick={() => handlePageChange(currentPage + 1)}
                     disabled={currentPage === totalPages}
-                    style={{
-                      padding: "2px 6px",
-                      backgroundColor: currentPage === totalPages ? "#d9d9d9" : "#1890ff",
-                      color: "white",
-                      border: "none",
-                      borderRadius: "4px",
-                      cursor: currentPage === totalPages ? "not-allowed" : "pointer",
-                      fontSize: "10px"
-                    }}
+                    style={currentPage === totalPages ? tablePaginationButtonDisabledStyle : tablePaginationButtonStyle}
                   >
                     下一页
                   </button>
                   <button
                     onClick={() => handlePageChange(totalPages)}
                     disabled={currentPage === totalPages}
-                    style={{
-                      padding: "2px 6px",
-                      backgroundColor: currentPage === totalPages ? "#d9d9d9" : "#1890ff",
-                      color: "white",
-                      border: "none",
-                      borderRadius: "4px",
-                      cursor: currentPage === totalPages ? "not-allowed" : "pointer",
-                      fontSize: "10px"
-                    }}
+                    style={currentPage === totalPages ? tablePaginationButtonDisabledStyle : tablePaginationButtonStyle}
                   >
                     尾页
                   </button>
