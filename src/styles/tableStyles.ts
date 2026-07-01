@@ -50,6 +50,130 @@ export const tableInputStyle: CSSProperties = {
   fontSize: "11px",
 }
 
+export const panelTableContainerStyle: CSSProperties = {
+  ...tableContainerStyle,
+}
+
+export const panelTableStyle: CSSProperties = {
+  ...tableStyle,
+  tableLayout: "fixed",
+}
+
+export const panelTableHeaderStyle: CSSProperties = {
+  ...tableHeaderStyle,
+  textAlign: "center",
+  whiteSpace: "nowrap",
+}
+
+export const panelTableCellStyle: CSSProperties = {
+  ...tableCellStyle,
+  height: "32px",
+  fontWeight: 400,
+}
+
+export const panelTableInputStyle: CSSProperties = {
+  ...tableInputStyle,
+  height: "100%",
+  lineHeight: 1.2,
+}
+
+export const compactPanelTableHeaderStyle: CSSProperties = {
+  ...panelTableHeaderStyle,
+  padding: "6px 2px",
+}
+
+export const compactPanelTableCellStyle: CSSProperties = {
+  ...panelTableCellStyle,
+  padding: "3px 2px",
+}
+
+export const compactPanelTableInputStyle: CSSProperties = {
+  ...panelTableInputStyle,
+}
+
+export const tableSidePagerStyle: CSSProperties = {
+  display: "flex",
+  flexDirection: "column",
+  backgroundColor: "#ffffff",
+  border: "1px solid rgba(226, 232, 240, 0.95)",
+  borderRadius: "10px",
+  boxShadow: "0 12px 28px rgba(15, 23, 42, 0.06)",
+  marginLeft: "4px",
+  width: "24px",
+  overflow: "hidden",
+}
+
+export const tableSidePagerButtonStyle: CSSProperties = {
+  flex: 1,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  backgroundColor: "transparent",
+  color: "#64748b",
+  cursor: "pointer",
+  fontSize: "10px",
+  userSelect: "none",
+}
+
+export const tableSidePagerButtonDisabledStyle: CSSProperties = {
+  ...tableSidePagerButtonStyle,
+  color: "#cbd5e1",
+  cursor: "not-allowed",
+}
+
+export const tableSidePagerTextStyle: CSSProperties = {
+  flex: 1,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  color: "#64748b",
+  fontSize: "9px",
+  borderTop: "1px solid rgba(226, 232, 240, 0.8)",
+  borderBottom: "1px solid rgba(226, 232, 240, 0.8)",
+  userSelect: "none",
+}
+
+export const tablePaginationContainerStyle: CSSProperties = {
+  display: "flex",
+  justifyContent: "center",
+  alignItems: "center",
+  gap: "0.25rem",
+  marginTop: "0.75rem",
+}
+
+export const tablePaginationButtonStyle: CSSProperties = {
+  padding: "2px 6px",
+  backgroundColor: "#1890ff",
+  color: "#ffffff",
+  border: "none",
+  borderRadius: "4px",
+  cursor: "pointer",
+  fontSize: "10px",
+  lineHeight: 1.4,
+}
+
+export const tablePaginationButtonDisabledStyle: CSSProperties = {
+  ...tablePaginationButtonStyle,
+  backgroundColor: "#d9d9d9",
+  cursor: "not-allowed",
+}
+
+export const tablePaginationTextStyle: CSSProperties = {
+  padding: "2px 6px",
+  color: "#666666",
+  fontSize: "10px",
+}
+
+export const tablePaginationInputStyle: CSSProperties = {
+  width: "35px",
+  textAlign: "center",
+  marginRight: "4px",
+  padding: "2px",
+  border: "1px solid #d9d9d9",
+  borderRadius: "4px",
+  fontSize: "10px",
+}
+
 export const deleteButtonStyle: CSSProperties = {
   padding: "0px 2px",
   backgroundColor: "#ff4d4f",

@@ -200,7 +200,7 @@ const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
         <Block padding={"0 1.5rem 0"}>
           
           {/* 文件导入区域 */}
-          <Block marginBottom="2rem" marginTop="0.5rem">
+          <Block marginBottom="0.75rem" marginTop="0.25rem">
             <InteractiveButton
               variant="primary"
               onClick={() => {
@@ -230,7 +230,7 @@ const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
           
           </Block>
 
-          <Block>
+          <Block marginTop="0.5rem">
             <BlastArea mode="tailOnly" embedded />
           </Block>
          
