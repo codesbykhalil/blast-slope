@@ -4,7 +4,6 @@ import { Block } from "baseui/block"
 import { Button } from "baseui/button"
 import { StatefulPopover, PLACEMENT } from "baseui/popover"
 import { createPortal } from "react-dom"
-import { toaster } from "baseui/toast"
 import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft"
 import { Cube, Cloud } from "~/components/Icons/common"
 import Scrollable from "~/components/Scrollable"
@@ -12,6 +11,7 @@ import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
 import { useModelStore, FileType } from "~/store/modelStore"
 import eventBus from "~/utils/eventBus"
 import InteractiveButton from "~/components/Button/InteractiveButton"
+import { showGlobalMessage } from "~/components/GlobalMessage/messageBus"
 import BlastArea from "./BlastArea"
 import {
   panelTitleStyle,
@@ -57,7 +57,7 @@ React.useEffect(() => {
   const off = eventBus.on('modelLoadComplete', () => {
     setTimeout(() => {
       setShowLoadingModal(false)
-      toaster.positive('导入成功', { autoHideDuration: 2000 })
+      showGlobalMessage("success", "导入成功")
     }, 300)
   })
   return () => off()

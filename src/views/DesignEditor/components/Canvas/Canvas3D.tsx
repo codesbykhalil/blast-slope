@@ -58,6 +58,15 @@ interface MeshBoundaryLineData {
   color: number[];
 }
 
+type BlastAreaLoopPoint = {
+  id: number
+  x: number
+  y: number
+  z: number
+}
+
+type BlastAreaSegmentType = "FREE" | "FREE_FACE" | "VARIABLE" | "PERMANENT"
+
 // 后端响应类型
 interface BackendResponse {
   success: boolean;
@@ -1109,6 +1118,39 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
   }, [])
 
   // 鼠标点击事件处理（用于坡顶坡底选点）
+  const projectImportedBoundaryToSurface = useCallback((points: BlastAreaLoopPoint[]) => {
+    if (!plyMeshRef.current || !points.length) return points
+
+    const geometry = (plyMeshRef.current as any).originalGeometry || plyMeshRef.current.geometry
+    const positions = geometry.getAttribute('position') as THREE.BufferAttribute | null
+    if (!positions) return points
+
+    const matrixWorld = plyMeshRef.current.matrixWorld
+    const worldVertex = new THREE.Vector3()
+
+    return points.map((point) => {
+      let bestZ = Number.isFinite(point.z) ? point.z : 0
+      let bestDistanceSq = Infinity
+
+      for (let i = 0; i < positions.count; i++) {
+        worldVertex.fromBufferAttribute(positions, i)
+        worldVertex.applyMatrix4(matrixWorld)
+        const dx = worldVertex.x - point.x
+        const dy = worldVertex.y - point.y
+        const distanceSq = dx * dx + dy * dy
+        if (distanceSq < bestDistanceSq) {
+          bestDistanceSq = distanceSq
+          bestZ = worldVertex.z
+        }
+      }
+
+      return {
+        ...point,
+        z: bestZ,
+      }
+    })
+  }, [])
+
   const onMouseClick = useCallback((event: MouseEvent) => {
     // 如果启用了坡顶坡底选点模式，处理点击选点
     if (slopePointSelectionModeRef.current.enabled && plyMeshRef.current && sceneRef.current && cameraRef.current && rendererRef.current) {
@@ -1624,6 +1666,51 @@ const clearClosedLoop = useCallback(() => {
   needsUpdateRef.current = true
 }, [])
 
+const drawClosedLoopSegments = useCallback((
+  loopPoints: THREE.Vector3[],
+  segmentTypes: BlastAreaSegmentType[] = []
+) => {
+  if (!sceneRef.current || loopPoints.length < 2) return
+
+  const segmentTypeColorMap: Record<BlastAreaSegmentType, number> = {
+    FREE: 0x22c55e,
+    FREE_FACE: 0x22c55e,
+    VARIABLE: 0x3b82f6,
+    PERMANENT: 0xef4444,
+  }
+
+  const size = new THREE.Vector2()
+  if (rendererRef.current) {
+    rendererRef.current.getSize(size)
+  } else {
+    size.set(window.innerWidth, window.innerHeight)
+  }
+
+  for (let i = 0; i < loopPoints.length - 1; i += 1) {
+    const p1 = loopPoints[i]
+    const p2 = loopPoints[i + 1]
+    const segType = segmentTypes[i] || "VARIABLE"
+    const segGeometry = new LineGeometry()
+    segGeometry.setPositions([p1.x, p1.y, p1.z, p2.x, p2.y, p2.z])
+    const segMaterial = new LineMaterial({
+      color: segmentTypeColorMap[segType],
+      linewidth: 5,
+      resolution: size,
+      dashed: false,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+    })
+    const segLine = new Line2(segGeometry, segMaterial)
+    segLine.computeLineDistances()
+    segLine.renderOrder = 999
+    sceneRef.current.add(segLine)
+    closedLoopRefs.current.push(segLine)
+  }
+
+  needsUpdateRef.current = true
+}, [])
+
 const setClosedLoopVisible = useCallback((visible: boolean) => {
   closedLoopRefs.current.forEach((line) => {
     line.visible = visible
@@ -2062,7 +2149,10 @@ const generateMeshBoundaryLines = useCallback(async () => {
     const createBlastAreaClosedLoopSub = eventBus.on('createBlastAreaClosedLoop', (data: { 
       slopeTopPoints: Array<{id: number, x: number, y: number, z: number}>, 
       upperBoundaryPoints: Array<{id: number, x: number, y: number, z: number}>,
-      segmentTypes?: Array<"FREE" | "FREE_FACE" | "VARIABLE" | "PERMANENT">
+      loopPoints?: BlastAreaLoopPoint[],
+      segmentTypes?: Array<"FREE" | "FREE_FACE" | "VARIABLE" | "PERMANENT">,
+      projectToSurface?: boolean
+      selectionProjection?: "xy"
     }) => {
       if (!sceneRef.current) {
         console.warn('[Canvas3D] sceneRef为空，无法创建闭环');
@@ -2070,6 +2160,35 @@ const generateMeshBoundaryLines = useCallback(async () => {
       }
       
       const { slopeTopPoints, upperBoundaryPoints } = data;
+      const importedLoopPoints =
+        data.loopPoints && data.loopPoints.length >= 3
+          ? (data.projectToSurface
+              ? projectImportedBoundaryToSurface(data.loopPoints)
+              : data.loopPoints)
+          : null
+
+      if (importedLoopPoints) {
+        const loopPoints = importedLoopPoints.map(
+          (point) => new THREE.Vector3(point.x, point.y, Number.isFinite(point.z) ? point.z : 0)
+        )
+        const first = loopPoints[0]
+        const last = loopPoints[loopPoints.length - 1]
+        if (!first.equals(last)) {
+          loopPoints.push(first.clone())
+        }
+
+        if (loopPoints.length < 4) {
+          console.warn("[Canvas3D] imported loop points are insufficient")
+          return
+        }
+
+        clearClosedLoop()
+        restoreOriginalVertexColors()
+        closedLoopPointsRef.current = loopPoints.map((point) => point.clone())
+        drawClosedLoopSegments(loopPoints, data.segmentTypes || [])
+        needsUpdateRef.current = true
+        return
+      }
       
       if (!slopeTopPoints || slopeTopPoints.length === 0) {
         console.warn('[Canvas3D] 没有坡顶点数据，无法创建闭环');
@@ -2118,10 +2237,10 @@ const generateMeshBoundaryLines = useCallback(async () => {
       
       // 创建闭环线条（按线段绘制，支持每段独立颜色）
       const segmentTypeColorMap: Record<"FREE" | "FREE_FACE" | "VARIABLE" | "PERMANENT", number> = {
-        FREE: 0x16a34a,
-        FREE_FACE: 0x16a34a,
-        VARIABLE: 0x2563eb,
-        PERMANENT: 0xdc2626
+        FREE: 0x22c55e,
+        FREE_FACE: 0x22c55e,
+        VARIABLE: 0x3b82f6,
+        PERMANENT: 0xef4444
       }
       const incomingSegmentTypes = data.segmentTypes || []
 
@@ -2143,12 +2262,16 @@ const generateMeshBoundaryLines = useCallback(async () => {
         segGeometry.setPositions([p1.x, p1.y, p1.z, p2.x, p2.y, p2.z])
         const segMaterial = new LineMaterial({
           color: segColor,
-          linewidth: 4,
+          linewidth: 5,
           resolution: size,
-          dashed: false
+          dashed: false,
+          transparent: true,
+          depthTest: false,
+          depthWrite: false,
         })
         const segLine = new Line2(segGeometry, segMaterial)
         segLine.computeLineDistances()
+        segLine.renderOrder = 999
         sceneRef.current.add(segLine)
         closedLoopRefs.current.push(segLine)
       }
@@ -2218,48 +2341,15 @@ const generateMeshBoundaryLines = useCallback(async () => {
     });
 
     const updateBlastAreaClosedLoopSegmentTypesSub = eventBus.on("updateBlastAreaClosedLoopSegmentTypes", (data: {
-      segmentTypes?: Array<"FREE" | "FREE_FACE" | "VARIABLE" | "PERMANENT">
+      segmentTypes?: BlastAreaSegmentType[]
     }) => {
       if (!sceneRef.current || closedLoopPointsRef.current.length < 2) return
 
-      const segmentTypeColorMap: Record<"FREE" | "FREE_FACE" | "VARIABLE" | "PERMANENT", number> = {
-        FREE: 0x16a34a,
-        FREE_FACE: 0x16a34a,
-        VARIABLE: 0x2563eb,
-        PERMANENT: 0xdc2626
-      }
       const segTypes = data.segmentTypes || []
-
       const points = closedLoopPointsRef.current.map((p) => p.clone())
       clearClosedLoop()
       closedLoopPointsRef.current = points
-
-      const size = new THREE.Vector2()
-      if (rendererRef.current) {
-        rendererRef.current.getSize(size)
-      } else {
-        size.set(window.innerWidth, window.innerHeight)
-      }
-
-      for (let i = 0; i < points.length - 1; i++) {
-        const p1 = points[i]
-        const p2 = points[i + 1]
-        const segType = segTypes[i] || "FREE_FACE"
-        const segColor = segmentTypeColorMap[segType]
-        const segGeometry = new LineGeometry()
-        segGeometry.setPositions([p1.x, p1.y, p1.z, p2.x, p2.y, p2.z])
-        const segMaterial = new LineMaterial({
-          color: segColor,
-          linewidth: 4,
-          resolution: size,
-          dashed: false
-        })
-        const segLine = new Line2(segGeometry, segMaterial)
-        segLine.computeLineDistances()
-        sceneRef.current.add(segLine)
-        closedLoopRefs.current.push(segLine)
-      }
-      needsUpdateRef.current = true
+      drawClosedLoopSegments(points, segTypes)
     })
 
     const setBlastAreaClosedLoopVisibleSub = eventBus.on("setBlastAreaClosedLoopVisible", (visible: boolean) => {
