@@ -19,9 +19,11 @@ import eventBus from "~/utils/eventBus"
 import { useSelectionStore } from "~/store/selectionStore"
 import { useToolbarStore } from "~/store/toolbarStore"
 import { useBlastAreaStore } from "~/store/blastAreaStore"
-import { blastAreaApi, type BoundaryType, type ManualBoundaryPoint } from "~/api/blastArea"
+import type { BoundaryType, ManualBoundaryPoint } from "~/api/blastArea"
 import { getFlaskApiUrl } from "~/utils/apiConfig"
 import { parseValidateAndSubmit } from "~/utils/blastAreaCsvImport"
+import { parseDxfBoundaryFile } from "~/utils/blastAreaDxfImport"
+import { showGlobalMessage } from "~/components/GlobalMessage/messageBus"
 import {
   buttonBaseStyle,
   buttonTextStyle,
@@ -55,10 +57,11 @@ import {
   panelTableHeaderStyle,
   panelTableInputStyle,
   panelTableStyle,
-  tableSidePagerButtonDisabledStyle,
-  tableSidePagerButtonStyle,
-  tableSidePagerStyle,
-  tableSidePagerTextStyle,
+  tablePaginationButtonDisabledStyle,
+  tablePaginationButtonStyle,
+  tablePaginationContainerStyle,
+  tablePaginationInputStyle,
+  tablePaginationTextStyle,
   typeDotHintStyle
 } from "~/styles/tableStyles"
 import {
@@ -143,6 +146,10 @@ function resolveManualBoundaryType(
   return row.boundaryType === "-" ? "VARIABLE" : row.boundaryType
 }
 
+function areBoundarySegmentTypesEqual(a: BoundaryType[], b: BoundaryType[]): boolean {
+  return a.length === b.length && a.every((type, index) => type === b[index])
+}
+
 function buildBlastBoundaryLogicalGroups(nTop: number, nUpper: number): BlastBoundaryLogicalGroup[] {
   const numTopEdges = Math.max(0, nTop - 1)
   const numUpperEdges = Math.max(0, nUpper - 1)
@@ -197,17 +204,13 @@ function buildDefaultLogicalSegmentTypes(groups: BlastBoundaryLogicalGroup[]): B
 }
 function computeBlastBoundaryConfigSignature(
   sortedTop: Array<{ x: number; y: number }>,
-  sortedUpper: Array<{ x: number; y: number }>
+  sortedUpper?: Array<{ x: number; y: number }>
 ): string {
-  const nTop = sortedTop.length
-  const nUpper = sortedUpper.length
-  if (nTop < 1 || nUpper < 1) return "0"
-  const groups = buildBlastBoundaryLogicalGroups(nTop, nUpper)
-  const microCount = Math.max(0, nTop - 1) + 1 + Math.max(0, nUpper - 1) + 1
-  const t0 = sortedTop[0]
-  const u0 = sortedUpper[0]
-  const uL = sortedUpper[sortedUpper.length - 1]
-  return `lg|${groups.length}|${microCount}|${nTop}|${nUpper}|t0:${t0.x},${t0.y}|u0:${u0.x},${u0.y}|uL:${uL.x},${uL.y}`
+  const points = sortedUpper ? [...sortedTop, ...sortedUpper] : sortedTop
+  if (points.length < 3) return "0"
+  const first = points[0]
+  const last = points[points.length - 1]
+  return `loop|${points.length}|first:${first.x},${first.y}|last:${last.x},${last.y}`
 }
 function buildBlastSingleSegmentPopoverState(
   cache: Array<{ x1: number; y1: number; x2: number; y2: number }>,
@@ -274,10 +277,87 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
     resetState
   } = useBlastAreaStore()
   const [showConfirmDialog, setShowConfirmDialog] = useState(false)
-  const [coordTablePage, setCoordTablePage] = useState(0)
-  const [slopeTopPage, setSlopeTopPage] = useState(0)
-  const [slopeBottomPage, setSlopeBottomPage] = useState(0)
+  const [coordTablePage, setCoordTablePage] = useState(1)
+  const [slopeTopPage, setSlopeTopPage] = useState(1)
+  const [slopeBottomPage, setSlopeBottomPage] = useState(1)
   const PAGE_SIZE = 4
+  const getTotalTablePages = (rowCount: number) => Math.max(1, Math.ceil(rowCount / PAGE_SIZE))
+  const clampTablePage = (page: number, rowCount: number) =>
+    Math.min(Math.max(page, 1), getTotalTablePages(rowCount))
+  const renderTablePagination = (
+    rowCount: number,
+    currentPage: number,
+    setPage: React.Dispatch<React.SetStateAction<number>>
+  ) => {
+    const totalPages = getTotalTablePages(rowCount)
+    if (totalPages <= 1) return null
+
+    const handlePageChange = (page: number) => {
+      setPage(clampTablePage(page, rowCount))
+    }
+
+    return (
+      <div style={tablePaginationContainerStyle}>
+        <button
+          onClick={() => handlePageChange(1)}
+          disabled={currentPage === 1}
+          style={currentPage === 1 ? tablePaginationButtonDisabledStyle : tablePaginationButtonStyle}
+        >
+          首页
+        </button>
+        <button
+          onClick={() => handlePageChange(currentPage - 1)}
+          disabled={currentPage === 1}
+          style={currentPage === 1 ? tablePaginationButtonDisabledStyle : tablePaginationButtonStyle}
+        >
+          上一页
+        </button>
+        <span style={tablePaginationTextStyle}>
+          <input
+            type="number"
+            min="1"
+            max={totalPages}
+            value={currentPage}
+            onChange={(e) => {
+              const page = parseInt(e.target.value, 10)
+              if (Number.isFinite(page)) {
+                handlePageChange(page)
+              }
+            }}
+            style={tablePaginationInputStyle}
+          />
+          / {totalPages}
+        </span>
+        <button
+          onClick={() => handlePageChange(currentPage + 1)}
+          disabled={currentPage === totalPages}
+          style={currentPage === totalPages ? tablePaginationButtonDisabledStyle : tablePaginationButtonStyle}
+        >
+          下一页
+        </button>
+        <button
+          onClick={() => handlePageChange(totalPages)}
+          disabled={currentPage === totalPages}
+          style={currentPage === totalPages ? tablePaginationButtonDisabledStyle : tablePaginationButtonStyle}
+        >
+          尾页
+        </button>
+      </div>
+    )
+  }
+
+  useEffect(() => {
+    setCoordTablePage((page) => clampTablePage(page, coordTableData.length))
+  }, [coordTableData.length])
+
+  useEffect(() => {
+    setSlopeTopPage((page) => clampTablePage(page, slopeTopData.length))
+  }, [slopeTopData.length])
+
+  useEffect(() => {
+    setSlopeBottomPage((page) => clampTablePage(page, slopeBottomData.length))
+  }, [slopeBottomData.length])
+
   const buttonOverrides = baseUIButtonOverrides
   const selectedButtonOverrides = baseUISelectedButtonOverrides
   const dangerButtonOverrides = baseUIDangerButtonOverrides
@@ -544,78 +624,52 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
     link.href = canvas.toDataURL("image/png")
     link.click()
   }, [])
+  const manualBoundaryLoopPoints = useMemo(() => {
+    const points = manualBoundaryRows
+      .filter((row) => hasManualBoundaryCoordinates(row))
+      .map((row) => ({
+        id: row.controlPoint,
+        x: Number(row.x),
+        y: Number(row.y),
+        z: Number(row.z || 0),
+        boundaryType: normalizeBoundaryType(row.boundaryType),
+      }))
+
+    if (points.length < 3) return []
+    return [...points, { ...points[0] }]
+  }, [manualBoundaryRows])
+
   const blastBoundarySegments = useMemo(() => {
-
-    const slopeTopPoints = blastBoundaryLoopSlopeTopPoints?.length
-      ? blastBoundaryLoopSlopeTopPoints
-      : coordTableData
-          .slice(0, Math.max(0, coordTableData.length - 2))
-          .map((p, idx) => ({ id: idx + 1, x: p.x, y: p.y, z: 0 }))
-
-    const upperPoints = blastBoundaryLoopUpperBoundaryPoints?.length
-      ? blastBoundaryLoopUpperBoundaryPoints
-      : upperBoundaryData
-
-    const sortedTopPoints = [...slopeTopPoints].sort((a, b) => (a.id || 0) - (b.id || 0))
-    const sortedUpperPoints = [...upperPoints].sort((a, b) => (a.id || 0) - (b.id || 0))
-
-    if (!sortedTopPoints.length || !sortedUpperPoints.length) return []
-
-    const loopPoints: Array<{ x: number; y: number }> = []
-    sortedTopPoints.forEach((p) => loopPoints.push({ x: p.x, y: p.y }))
-    loopPoints.push({ x: sortedUpperPoints[0].x, y: sortedUpperPoints[0].y })
-    for (let i = 1; i < sortedUpperPoints.length; i++) {
-      loopPoints.push({ x: sortedUpperPoints[i].x, y: sortedUpperPoints[i].y })
-    }
-    loopPoints.push({ x: sortedTopPoints[0].x, y: sortedTopPoints[0].y })
+    if (manualBoundaryLoopPoints.length < 4) return []
 
     const segments: Array<{ start: { x: number; y: number }; end: { x: number; y: number } }> = []
-    for (let i = 0; i < loopPoints.length - 1; i++) {
+    for (let i = 0; i < manualBoundaryLoopPoints.length - 1; i++) {
       segments.push({
-        start: loopPoints[i],
-        end: loopPoints[i + 1],
+        start: manualBoundaryLoopPoints[i],
+        end: manualBoundaryLoopPoints[i + 1],
       })
     }
     return segments
-  }, [
-    blastBoundaryLoopSlopeTopPoints,
-    blastBoundaryLoopUpperBoundaryPoints,
-    coordTableData,
-    upperBoundaryData
-  ])
+  }, [manualBoundaryLoopPoints])
   const blastBoundaryTopPointCount = useMemo(() => {
-    if (blastBoundaryLoopSlopeTopPoints?.length) return blastBoundaryLoopSlopeTopPoints.length
-    return Math.max(0, coordTableData.length - 2)
-  }, [blastBoundaryLoopSlopeTopPoints, coordTableData])
+    return Math.max(0, manualBoundaryLoopPoints.length - 1)
+  }, [manualBoundaryLoopPoints])
   const blastBoundaryUpperPointCount = useMemo(() => {
-    if (blastBoundaryLoopUpperBoundaryPoints?.length) return blastBoundaryLoopUpperBoundaryPoints.length
-    return upperBoundaryData.length
-  }, [blastBoundaryLoopUpperBoundaryPoints, upperBoundaryData.length])
+    return 0
+  }, [])
   const blastBoundaryLogicalGroups = useMemo(
-    () => buildBlastBoundaryLogicalGroups(blastBoundaryTopPointCount, blastBoundaryUpperPointCount),
-    [blastBoundaryTopPointCount, blastBoundaryUpperPointCount]
+    () => [],
+    []
   )
   const blastBoundaryLogicalSegmentCount = blastBoundaryLogicalGroups.length
   const blastBoundaryMicroCount = blastBoundarySegments.length
 
   const boundarySignature = useMemo(() => {
     if (!blastBoundarySegments.length) return "0"
-    const sortedTop = blastBoundaryLoopSlopeTopPoints?.length
-      ? [...blastBoundaryLoopSlopeTopPoints].sort((a, b) => (a.id || 0) - (b.id || 0))
-      : coordTableData
-          .slice(0, Math.max(0, coordTableData.length - 2))
-          .map((p) => ({ x: p.x, y: p.y }))
-    const sortedUpper = blastBoundaryLoopUpperBoundaryPoints?.length
-      ? [...blastBoundaryLoopUpperBoundaryPoints].sort((a, b) => (a.id || 0) - (b.id || 0))
-      : upperBoundaryData.map((p) => ({ x: p.x, y: p.y }))
-    if (!sortedTop.length || !sortedUpper.length) return "0"
-    return computeBlastBoundaryConfigSignature(sortedTop, sortedUpper)
+    return computeBlastBoundaryConfigSignature(manualBoundaryLoopPoints.slice(0, -1))
   }, [
     blastBoundarySegments.length,
-    blastBoundaryLoopSlopeTopPoints,
-    blastBoundaryLoopUpperBoundaryPoints,
-    coordTableData,
-    upperBoundaryData,
+    manualBoundaryLoopPoints,
   ])
 
   const lastBoundarySignatureRef = useRef<string>("")
@@ -761,10 +815,28 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
     )
   }
 
-  const syncSegmentTypesFromManualBoundaryRow = (rowIndex: number, type: BoundarySegmentType) => {
-    setSegmentTypes((prev) =>
-      prev.map((current, index) => (index === rowIndex ? type : current))
-    )
+  const getManualBoundarySegmentTypes = (rows: ManualBoundaryRow[]) =>
+    rows
+      .filter((row) => hasManualBoundaryCoordinates(row))
+      .map((row) => normalizeBoundaryType(row.boundaryType))
+
+  const syncManualBoundarySegmentTypes = (rows: ManualBoundaryRow[]) => {
+    const nextTypes = getManualBoundarySegmentTypes(rows)
+    setSegmentTypes(nextTypes)
+    initialSegmentTypesRef.current = [...nextTypes]
+    setHasBoundaryLineModified(false)
+    if (boundarySignature && boundarySignature !== "0") {
+      setBoundaryConfig({
+        signature: boundarySignature,
+        segmentTypes: nextTypes,
+      })
+    }
+    if (showBlastAreaPlane && boundarySignature && boundarySignature !== "0") {
+      eventBus.emit("updateBlastAreaClosedLoopSegmentTypes", {
+        signature: boundarySignature,
+        segmentTypes: nextTypes,
+      })
+    }
   }
 
   const handleManualBoundaryChange = (id: number, field: ManualBoundaryField, value: string) => {
@@ -772,29 +844,35 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
     if (!target || target[field] === value) return
 
     pushManualBoundaryHistory(manualBoundaryRows)
-    setManualBoundaryRows((prev) =>
-      prev.map((row) => {
-        if (row.id !== id) return row
+    const nextRows = manualBoundaryRows.map((row) => {
+      if (row.id !== id) return row
 
-        const nextRow = { ...row, [field]: value }
-        if (field === "x" || field === "y") {
-          nextRow.boundaryType = resolveManualBoundaryType(nextRow)
-        } else if (field === "boundaryType") {
-          nextRow.boundaryType = hasManualBoundaryCoordinates(nextRow)
-            ? (value as ManualBoundaryTypeValue)
-            : "-"
-        }
-
-        return nextRow
-      })
-    )
-
-    if (field === "boundaryType" && hasManualBoundaryCoordinates(target)) {
-      const rowIndex = manualBoundaryRows.findIndex((row) => row.id === id)
-      if (rowIndex >= 0) {
-        syncSegmentTypesFromManualBoundaryRow(rowIndex, normalizeBoundaryType(value))
+      const nextRow = { ...row, [field]: value }
+      if (field === "x" || field === "y") {
+        nextRow.boundaryType = resolveManualBoundaryType(nextRow)
+      } else if (field === "boundaryType") {
+        nextRow.boundaryType = hasManualBoundaryCoordinates(nextRow)
+          ? (value as ManualBoundaryTypeValue)
+          : "-"
       }
+
+      return nextRow
+    })
+
+    setManualBoundaryRows(nextRows)
+    syncManualBoundarySegmentTypes(nextRows)
+    if (field === "boundaryType" && hasManualBoundaryCoordinates(target)) {
+      const validRowIndex = nextRows
+        .filter((row) => hasManualBoundaryCoordinates(row))
+        .findIndex((row) => row.id === id)
+      const nextType = normalizeBoundaryType(value)
+      setBlastBoundaryObjectTooltip((prev) =>
+        prev?.kind === "segment" && prev.index === validRowIndex
+          ? { ...prev, type: nextType }
+          : prev
+      )
     }
+
   }
 
   const handleManualBoundaryFileImport = (
@@ -804,38 +882,50 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
     const file = event.target.files?.[0]
     if (!file) return
     console.log("[BlastArea] manual boundary import pending API:", { type, file })
+    showGlobalMessage("success", "导入成功")
     event.target.value = ""
   }
 
   const handleManualBoundaryUndo = () => {
-    if (manualBoundaryUndoStack.length === 0) return
+    if (manualBoundaryUndoStack.length === 0) {
+      showGlobalMessage("error", "没有可撤回的操作")
+      return
+    }
 
     const previousRows = manualBoundaryUndoStack[manualBoundaryUndoStack.length - 1]
     setManualBoundaryUndoStack((prev) => prev.slice(0, -1))
     setManualBoundaryRedoStack((prev) => [...prev, manualBoundaryRows])
     setManualBoundaryRows(previousRows)
+    syncManualBoundarySegmentTypes(previousRows)
+    showGlobalMessage("success", "撤回成功")
   }
 
   const handleManualBoundaryRedo = () => {
-    if (manualBoundaryRedoStack.length === 0) return
+    if (manualBoundaryRedoStack.length === 0) {
+      showGlobalMessage("error", "没有可重做的操作")
+      return
+    }
 
     const nextRows = manualBoundaryRedoStack[manualBoundaryRedoStack.length - 1]
     setManualBoundaryRedoStack((prev) => prev.slice(0, -1))
     setManualBoundaryUndoStack((prev) => [...prev, manualBoundaryRows])
     setManualBoundaryRows(nextRows)
+    syncManualBoundarySegmentTypes(nextRows)
+    showGlobalMessage("success", "重做成功")
   }
 
   const handleManualBoundaryClear = () => {
     pushManualBoundaryHistory(manualBoundaryRows)
-    setManualBoundaryRows((prev) =>
-      prev.map((row) => ({
+    const nextRows = manualBoundaryRows.map((row) => ({
         ...row,
         x: "",
         y: "",
         z: "",
         boundaryType: "-",
       }))
-    )
+    setManualBoundaryRows(nextRows)
+    syncManualBoundarySegmentTypes(nextRows)
+    showGlobalMessage("success", "清空成功")
   }
 
   const handleManualBoundaryAddPointOrLine = () => {
@@ -852,52 +942,44 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
     const file = event.target.files?.[0]
     if (!file) return
 
+    const importLabel = type === "cad" ? "CAD" : "CSV"
+
     const applyImportedPoints = (points: ManualBoundaryPoint[]) => {
       if (points.length < 3) {
-        alert("Import requires at least 3 valid boundary points.")
+        showGlobalMessage("error", "至少需要 3 个有效边界点")
         return
       }
 
       pushManualBoundaryHistory(manualBoundaryRows)
-      setManualBoundaryRows(
-        normalizeManualBoundaryRows(
-          points.map((point, index) => ({
-            id: index + 1,
-            controlPoint: index + 1,
-            x: String(point.x),
-            y: String(point.y),
-            z: String(point.z ?? 0),
-            boundaryLine: "",
-            boundaryType: normalizeBoundaryType(point.boundaryType),
-          }))
-        )
+      const nextRows = normalizeManualBoundaryRows(
+        points.map((point, index) => ({
+          id: index + 1,
+          controlPoint: index + 1,
+          x: String(point.x),
+          y: String(point.y),
+          z: String(point.z ?? 0),
+          boundaryLine: "",
+          boundaryType: normalizeBoundaryType(point.boundaryType),
+        }))
       )
+      setManualBoundaryRows(nextRows)
+      syncManualBoundarySegmentTypes(nextRows)
     }
 
-    if (type === "csv") {
-      parseValidateAndSubmit(file)
-        .then((points) => {
-          console.log("[BlastArea] CSV parsed points:", points)
-          applyImportedPoints(points)
-          alert(`CSV解析成功，共${points.length}个点。`)
-        })
-        .catch((error) => {
-          console.error("[BlastArea] CSV import failed:", error)
-          alert(error instanceof Error ? error.message : "CSV导入失败，请检查文件格式。")
-        })
-      event.target.value = ""
-      return
-    }
+    const parseTask =
+      type === "csv"
+        ? parseValidateAndSubmit(file)
+        : parseDxfBoundaryFile(file)
 
-    blastAreaApi
-      .importManualBoundaryFile(file, type)
-      .then((response) => {
-        const points = response.data?.data?.points || []
+    parseTask
+      .then((points) => {
+        console.log(`[BlastArea] ${importLabel} parsed points:`, points)
         applyImportedPoints(points)
+        showGlobalMessage("success", `${importLabel}导入成功，共 ${points.length} 个点`)
       })
       .catch((error) => {
-        console.error("[BlastArea] CAD import failed:", error)
-        alert("CAD import requires backend parsing. Please implement /blast-area/manual-boundary/import.")
+        console.error(`[BlastArea] ${importLabel} import failed:`, error)
+        showGlobalMessage("error", error instanceof Error ? error.message : `${importLabel}导入失败，请检查文件格式`)
       })
     event.target.value = ""
   }
@@ -943,59 +1025,29 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
       .filter((point): point is ManualBoundaryPoint => Boolean(point))
 
     if (points.length < 3) {
-      alert("Please enter at least 3 valid boundary points before drawing.")
+      showGlobalMessage("error", "请至少输入 3 个有效边界点")
       return
     }
 
-    const slopeTopPoints = points.slice(0, 1).map((point) => ({
-      id: point.id,
-      x: point.x,
-      y: point.y,
-      z: point.z,
-    }))
-    const upperBoundaryPoints = points.map((point) => ({
-      id: point.id,
-      x: point.x,
-      y: point.y,
-      z: point.z,
-    }))
-    const logicalGroups = buildBlastBoundaryLogicalGroups(
-      slopeTopPoints.length,
-      upperBoundaryPoints.length
-    )
-    const signature = computeBlastBoundaryConfigSignature(
-      slopeTopPoints.map((point) => ({ x: point.x, y: point.y })),
-      upperBoundaryPoints.map((point) => ({ x: point.x, y: point.y }))
-    )
-    const logicalTypes = logicalGroups.map((group, index) => {
-      const point = points[Math.min(index, points.length - 1)]
-      return point?.boundaryType || (group.label === "upper" ? "FREE_FACE" : "VARIABLE")
-    })
-    const totalMicro =
-      Math.max(0, slopeTopPoints.length - 1) +
-      1 +
-      Math.max(0, upperBoundaryPoints.length - 1) +
-      1
-    const segmentTypesForLoop = expandLogicalSegmentTypesToMicro(
-      logicalTypes,
-      logicalGroups,
-      totalMicro
-    )
+    const loopPoints = [...points, points[0]]
+    const signature = computeBlastBoundaryConfigSignature(points.map((point) => ({ x: point.x, y: point.y })))
+    const segmentTypesForLoop = points.map((point) => normalizeBoundaryType(point.boundaryType))
 
     setCoordTableData(points.map((point) => ({ id: point.id, x: point.x, y: point.y })))
-    setUpperBoundaryData(upperBoundaryPoints)
+    setUpperBoundaryData([])
     setLowerBoundaryData([])
-    setSlopeTopData(slopeTopPoints.map((point) => ({ id: point.id, x: point.x, y: point.y })))
+    setSlopeTopData([])
     setSlopeBottomData([])
     setBlastBoundaryLoop({
       signature,
-      slopeTopPoints,
-      upperBoundaryPoints,
+      slopeTopPoints: points,
+      upperBoundaryPoints: [],
     })
     setBoundaryConfig({
       signature,
       segmentTypes: segmentTypesForLoop,
     })
+    lastBoundarySignatureRef.current = signature
     setSegmentTypes(segmentTypesForLoop)
     initialSegmentTypesRef.current = [...segmentTypesForLoop]
     setHasBoundaryLineModified(false)
@@ -1004,9 +1056,17 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
     setShowSlopeLinesInCanvas(false)
     eventBus.emit("drawSlopeLines", { topPoints: [], bottomPoints: [] })
     eventBus.emit("createBlastAreaClosedLoop", {
-      slopeTopPoints,
-      upperBoundaryPoints,
+      slopeTopPoints: points,
+      upperBoundaryPoints: [],
+      loopPoints: loopPoints.map((point) => ({
+        id: point.id,
+        x: point.x,
+        y: point.y,
+        z: point.z,
+      })),
       segmentTypes: segmentTypesForLoop,
+      projectToSurface: true,
+      selectionProjection: "xy",
     })
     eventBus.emit("setBlastAreaClosedLoopVisible", true)
   }
@@ -1446,15 +1506,31 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
 
     const segmentLen = blastBoundaryMicroCount
     if (segmentLen <= 0 || !blastBoundarySegments.length) return
+    const hasStoreTypesForCurrentLoop =
+      boundaryConfigSignature === boundarySignature &&
+      Array.isArray(boundarySegmentTypes) &&
+      boundarySegmentTypes.length === segmentLen
+    const normalizedStoreTypes = hasStoreTypesForCurrentLoop
+      ? boundarySegmentTypes.map((type) => normalizeBoundaryType(type))
+      : []
+
+    if (
+      hasStoreTypesForCurrentLoop &&
+      !areBoundarySegmentTypesEqual(segmentTypes, normalizedStoreTypes)
+    ) {
+      const nextTypes = [...normalizedStoreTypes] as BoundarySegmentType[]
+      setSegmentTypes(nextTypes)
+      initialSegmentTypesRef.current = [...nextTypes]
+      setHasBoundaryLineModified(false)
+      return
+    }
+
     const needReset =
       lastBoundarySignatureRef.current !== boundarySignature || segmentTypes.length !== segmentLen
 
     if (needReset) {
       lastBoundarySignatureRef.current = boundarySignature
-      const hasPersisted =
-        boundaryConfigSignature === boundarySignature &&
-        Array.isArray(boundarySegmentTypes) &&
-        boundarySegmentTypes.length === segmentLen
+      const hasPersisted = hasStoreTypesForCurrentLoop
 
       const defaultTypes = expandLogicalSegmentTypesToMicro(
         buildDefaultLogicalSegmentTypes(blastBoundaryLogicalGroups),
@@ -1468,7 +1544,7 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
         boundarySegmentTypes.length === blastBoundaryMicroCount &&
         blastBoundaryMicroCount !== segmentLen
 
-      const persistedTypes = boundarySegmentTypes.map((type) => normalizeBoundaryType(type))
+      const persistedTypes = normalizedStoreTypes
       const shouldMigrateFromLegacyAllFree =
         hasPersisted &&
         boundarySegmentTypes.every((t) => t === "FREE") &&
@@ -1977,7 +2053,7 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
 
       handleCADImport(file);
     } else {
-      alert('不支持的文件格式，请选择Excel文件(.xlsx, .xls)或CAD文件(.dwg, .dxf)');
+      showGlobalMessage("error", "不支持的文件格式，请选择 Excel 或 CAD 文件")
     }
     event.target.value = '';
   };
@@ -1995,10 +2071,10 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
         ];
 
         setCoordTableData([...coordTableData, ...mockData]);
-        alert('Excel文件导入成功！');
+        showGlobalMessage("success", "Excel 文件导入成功")
       } catch (error) {
         console.error('Excel文件解析失败:', error);
-        alert('Excel文件解析失败，请检查文件格式');
+        showGlobalMessage("error", "Excel 文件解析失败，请检查文件格式")
       }
     };
     reader.readAsText(file);
@@ -2017,10 +2093,10 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
         ];
 
         setCoordTableData([...coordTableData, ...mockData]);
-        alert('CAD文件导入成功！');
+        showGlobalMessage("success", "CAD 文件导入成功")
       } catch (error) {
         console.error('CAD文件解析失败:', error);
-        alert('CAD文件解析失败，请检查文件格式');
+        showGlobalMessage("error", "CAD 文件解析失败，请检查文件格式")
       }
     };
     reader.readAsText(file);
@@ -2350,14 +2426,14 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
                     </thead>
                     <tbody>
                       {coordTableData
-                        .slice(coordTablePage * PAGE_SIZE, (coordTablePage + 1) * PAGE_SIZE)
+                        .slice((coordTablePage - 1) * PAGE_SIZE, coordTablePage * PAGE_SIZE)
                         .map((item, idx) => (
                         <tr key={item.id}>
-                        <td style={blastAreaTableCellStyle}>{coordTablePage * PAGE_SIZE + idx + 1}</td>
+                        <td style={blastAreaTableCellStyle}>{(coordTablePage - 1) * PAGE_SIZE + idx + 1}</td>
                         <td style={blastAreaTableCellStyle}>
                           <input
                             type="text"
-                              aria-label={`坐标点${coordTablePage * PAGE_SIZE + idx + 1}的X值`}
+                              aria-label={`坐标点${(coordTablePage - 1) * PAGE_SIZE + idx + 1}的X值`}
                               value={localInputs[`${item.id}-x`] !== undefined
                                 ? localInputs[`${item.id}-x`]
                                 : (item.x === Math.floor(item.x) ? item.x.toString() : item.x.toFixed(2))
@@ -2390,7 +2466,7 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
                         <td style={blastAreaTableCellStyle}>
                           <input
                             type="text"
-                              aria-label={`坐标点${coordTablePage * PAGE_SIZE + idx + 1}的Y值`}
+                              aria-label={`坐标点${(coordTablePage - 1) * PAGE_SIZE + idx + 1}的Y值`}
                               value={localInputs[`${item.id}-y`] !== undefined
                                 ? localInputs[`${item.id}-y`]
                                 : (item.y === Math.floor(item.y) ? item.y.toString() : item.y.toFixed(2))
@@ -2425,27 +2501,8 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
                     </tbody>
                   </table>
                 </div>
-              {}
-              {coordTableData.length > PAGE_SIZE && (
-                <div style={tableSidePagerStyle}>
-                  <div
-                    onClick={() => coordTablePage > 0 && setCoordTablePage(p => p - 1)}
-                    style={coordTablePage === 0 ? tableSidePagerButtonDisabledStyle : tableSidePagerButtonStyle}
-                  >
-                    ∧
-                  </div>
-                  <div style={tableSidePagerTextStyle}>
-                    {coordTablePage + 1}/{Math.ceil(coordTableData.length / PAGE_SIZE)}
-                  </div>
-                  <div
-                    onClick={() => coordTablePage < Math.ceil(coordTableData.length / PAGE_SIZE) - 1 && setCoordTablePage(p => p + 1)}
-                    style={coordTablePage >= Math.ceil(coordTableData.length / PAGE_SIZE) - 1 ? tableSidePagerButtonDisabledStyle : tableSidePagerButtonStyle}
-                  >
-                    ∨
-                  </div>
-                </div>
-              )}
               </div>
+              {renderTablePagination(coordTableData.length, coordTablePage, setCoordTablePage)}
 
             {}
             <div style={{ marginTop: "1rem", marginBottom: "1rem" }}>
@@ -2565,14 +2622,14 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
                   </thead>
                   <tbody>
                     {slopeTopData
-                      .slice(slopeTopPage * PAGE_SIZE, (slopeTopPage + 1) * PAGE_SIZE)
+                      .slice((slopeTopPage - 1) * PAGE_SIZE, slopeTopPage * PAGE_SIZE)
                       .map((item, idx) => (
                       <tr key={`top-${item.id}`}>
-                        <td style={blastAreaTableCellStyle}>{slopeTopPage * PAGE_SIZE + idx + 1}</td>
+                        <td style={blastAreaTableCellStyle}>{(slopeTopPage - 1) * PAGE_SIZE + idx + 1}</td>
                         <td style={blastAreaTableCellStyle}>
                           <input
                             type="text"
-                            aria-label={`坡顶点${slopeTopPage * PAGE_SIZE + idx + 1}的X值`}
+                            aria-label={`坡顶点${(slopeTopPage - 1) * PAGE_SIZE + idx + 1}的X值`}
                             value={localInputs[`slopeTop-${item.id}-x`] !== undefined
                               ? localInputs[`slopeTop-${item.id}-x`]
                               : (item.x === Math.floor(item.x) ? item.x.toString() : item.x.toFixed(2))
@@ -2605,7 +2662,7 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
                         <td style={blastAreaTableCellStyle}>
                           <input
                             type="text"
-                            aria-label={`坡顶点${slopeTopPage * PAGE_SIZE + idx + 1}的Y值`}
+                            aria-label={`坡顶点${(slopeTopPage - 1) * PAGE_SIZE + idx + 1}的Y值`}
                             value={localInputs[`slopeTop-${item.id}-y`] !== undefined
                               ? localInputs[`slopeTop-${item.id}-y`]
                               : (item.y === Math.floor(item.y) ? item.y.toString() : item.y.toFixed(2))
@@ -2640,27 +2697,8 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
                   </tbody>
                 </table>
               </div>
-              {}
-              {slopeTopData.length > PAGE_SIZE && (
-                <div style={tableSidePagerStyle}>
-                  <div
-                    onClick={() => slopeTopPage > 0 && setSlopeTopPage(p => p - 1)}
-                    style={slopeTopPage === 0 ? tableSidePagerButtonDisabledStyle : tableSidePagerButtonStyle}
-                  >
-                    ∧
-                  </div>
-                  <div style={tableSidePagerTextStyle}>
-                    {slopeTopPage + 1}/{Math.ceil(slopeTopData.length / PAGE_SIZE)}
-                  </div>
-                  <div
-                    onClick={() => slopeTopPage < Math.ceil(slopeTopData.length / PAGE_SIZE) - 1 && setSlopeTopPage(p => p + 1)}
-                    style={slopeTopPage >= Math.ceil(slopeTopData.length / PAGE_SIZE) - 1 ? tableSidePagerButtonDisabledStyle : tableSidePagerButtonStyle}
-                  >
-                    ∨
-                  </div>
-                </div>
-              )}
             </div>
+            {renderTablePagination(slopeTopData.length, slopeTopPage, setSlopeTopPage)}
 
             {}
             <div style={{ marginBottom: "0.5rem", display: 'flex', alignItems: 'stretch' }}>
@@ -2675,14 +2713,14 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
                   </thead>
                   <tbody>
                     {slopeBottomData
-                      .slice(slopeBottomPage * PAGE_SIZE, (slopeBottomPage + 1) * PAGE_SIZE)
+                      .slice((slopeBottomPage - 1) * PAGE_SIZE, slopeBottomPage * PAGE_SIZE)
                       .map((item, idx) => (
                       <tr key={`bottom-${item.id}`}>
-                        <td style={blastAreaTableCellStyle}>{slopeBottomPage * PAGE_SIZE + idx + 1}</td>
+                        <td style={blastAreaTableCellStyle}>{(slopeBottomPage - 1) * PAGE_SIZE + idx + 1}</td>
                         <td style={blastAreaTableCellStyle}>
                           <input
                             type="text"
-                            aria-label={`坡脚点${slopeBottomPage * PAGE_SIZE + idx + 1}的X值`}
+                            aria-label={`坡脚点${(slopeBottomPage - 1) * PAGE_SIZE + idx + 1}的X值`}
                             value={localInputs[`slopeBottom-${item.id}-x`] !== undefined
                               ? localInputs[`slopeBottom-${item.id}-x`]
                               : (item.x === Math.floor(item.x) ? item.x.toString() : item.x.toFixed(2))
@@ -2715,7 +2753,7 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
                         <td style={blastAreaTableCellStyle}>
                           <input
                             type="text"
-                            aria-label={`坡脚点${slopeBottomPage * PAGE_SIZE + idx + 1}的Y值`}
+                            aria-label={`坡脚点${(slopeBottomPage - 1) * PAGE_SIZE + idx + 1}的Y值`}
                             value={localInputs[`slopeBottom-${item.id}-y`] !== undefined
                               ? localInputs[`slopeBottom-${item.id}-y`]
                               : (item.y === Math.floor(item.y) ? item.y.toString() : item.y.toFixed(2))
@@ -2750,27 +2788,8 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
                   </tbody>
                 </table>
               </div>
-              {}
-              {slopeBottomData.length > PAGE_SIZE && (
-                <div style={tableSidePagerStyle}>
-                  <div
-                    onClick={() => slopeBottomPage > 0 && setSlopeBottomPage(p => p - 1)}
-                    style={slopeBottomPage === 0 ? tableSidePagerButtonDisabledStyle : tableSidePagerButtonStyle}
-                  >
-                    ∧
-                  </div>
-                  <div style={tableSidePagerTextStyle}>
-                    {slopeBottomPage + 1}/{Math.ceil(slopeBottomData.length / PAGE_SIZE)}
-                  </div>
-                  <div
-                    onClick={() => slopeBottomPage < Math.ceil(slopeBottomData.length / PAGE_SIZE) - 1 && setSlopeBottomPage(p => p + 1)}
-                    style={slopeBottomPage >= Math.ceil(slopeBottomData.length / PAGE_SIZE) - 1 ? tableSidePagerButtonDisabledStyle : tableSidePagerButtonStyle}
-                  >
-                    ∨
-                  </div>
-                </div>
-              )}
             </div>
+            {renderTablePagination(slopeBottomData.length, slopeBottomPage, setSlopeBottomPage)}
 
             {}
             <div style={{ marginTop: "1rem", marginBottom: "1rem" }}>
@@ -3008,6 +3027,41 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
             </div>
           </div>
 
+          {showBlastAreaPlane &&
+            selectedSegmentIndex !== null &&
+            segmentPopoverState && (
+              <BlastSegmentTypePopover
+                ref={segmentTypePopoverRef}
+                open
+                refClientX={segmentPopoverState.refClientX}
+                refClientY={segmentPopoverState.refClientY}
+                placement={segmentPopoverState.placement}
+                segmentTypes={segmentTypes}
+                selectedSegmentIndex={selectedSegmentIndex}
+                onSegmentTypeChange={(nextType) => {
+                  const curType = segmentTypes[selectedSegmentIndex] || "FREE_FACE"
+                  if (nextType === curType) return
+                  const nextTypes = segmentTypes.map((t, i) => (i === selectedSegmentIndex ? nextType : t))
+                  setSegmentTypes(nextTypes)
+                  if (boundarySignature && boundarySignature !== "0") {
+                    setBoundaryConfig({
+                      signature: boundarySignature,
+                      segmentTypes: nextTypes,
+                    })
+                  }
+                  setBlastBoundaryObjectTooltip((prev) =>
+                    prev?.kind === "segment" && prev.index === selectedSegmentIndex
+                      ? { ...prev, type: nextType }
+                      : prev
+                  )
+                  syncManualBoundaryRowsFromSegmentType(selectedSegmentIndex, nextType)
+                }}
+                onRequestClose={closeBlastSegmentPopover}
+                options={SEGMENT_TYPE_OPTIONS}
+                optionLabels={segmentTypeLabelMap}
+              />
+            )}
+
           {showBlastAreaPlane && blastBoundaryObjectTooltip && createPortal(
             <div
               ref={blastBoundaryObjectTooltipRef}
@@ -3213,3 +3267,4 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
     </Block>
   )
 }
+
