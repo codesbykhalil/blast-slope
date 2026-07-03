@@ -1,14 +1,9 @@
 import React, { useState, useCallback, useRef, useMemo, useEffect } from "react"
-import type { Placement } from "@floating-ui/react"
 import { useStyletron } from "baseui"
 import { Block } from "baseui/block"
 import { Button } from "baseui/button"
 import { createPortal } from "react-dom"
 import { Z_INDEX } from "~/constants/zIndex"
-import {
-  midpointOnPolylineChain,
-  placementFromCanvasNormal,
-} from "~/views/DesignEditor/components/Panels/panelItems/blastBoundaryGeometry"
 import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft"
 import DownloadIcon from "~/components/Icons/toolbar/Download"
 import UndoIcon from "~/components/Icons/toolbar/Undo"
@@ -25,9 +20,6 @@ import { parseValidateAndSubmit } from "~/utils/blastAreaCsvImport"
 import { parseDxfBoundaryFile } from "~/utils/blastAreaDxfImport"
 import { showGlobalMessage } from "~/components/GlobalMessage/messageBus"
 import {
-  buttonBaseStyle,
-  buttonTextStyle,
-  buttonContainerStyle,
   buttonColors,
   buttonEffects,
   buttonSizes,
@@ -39,14 +31,8 @@ import {
   secondaryButtonTextStyle,
   auxiliaryButtonStyle,
   auxiliaryButtonTextStyle,
-  primaryDisabledStyle,
   auxiliaryDisabledStyle,
   disabledTextStyle,
-  disabledButtonStyle,
-  disabledButtonTextStyle,
-  baseUIButtonOverrides,
-  baseUISelectedButtonOverrides,
-  baseUIDangerButtonOverrides
 } from "~/styles/buttonStyles"
 import {
   compactPanelTableCellStyle,
@@ -212,17 +198,24 @@ function computeBlastBoundaryConfigSignature(
   const last = points[points.length - 1]
   return `loop|${points.length}|first:${first.x},${first.y}|last:${last.x},${last.y}`
 }
-function buildBlastSingleSegmentPopoverState(
+
+function computeManualBoundaryRowsSignature(rows: ManualBoundaryRow[]): string {
+  const points = rows
+    .filter((row) => hasManualBoundaryCoordinates(row))
+    .map((row) => ({ x: Number(row.x), y: Number(row.y) }))
+  return computeBlastBoundaryConfigSignature(points)
+}
+
+function getBlastSegmentTooltipAnchor(
   cache: Array<{ x1: number; y1: number; x2: number; y2: number }>,
   segmentIndex: number,
   rect: DOMRect
-): { refClientX: number; refClientY: number; placement: Placement } | null {
+): { clientX: number; clientY: number } | null {
   if (segmentIndex < 0 || segmentIndex >= cache.length) return null
-  const { mx, my, nx, ny } = midpointOnPolylineChain(cache, [segmentIndex])
+  const segment = cache[segmentIndex]
   return {
-    refClientX: rect.left + mx,
-    refClientY: rect.top + my,
-    placement: placementFromCanvasNormal(nx, ny),
+    clientX: rect.left + (segment.x1 + segment.x2) / 2,
+    clientY: rect.top + (segment.y1 + segment.y2) / 2,
   }
 }
 
@@ -231,11 +224,10 @@ type BlastAreaMode = "full" | "manualOnly" | "tailOnly"
 type BlastAreaProps = {
   mode?: BlastAreaMode
   embedded?: boolean
-  portalHost?: boolean
 }
 
-export default function BlastArea({ mode = "manualOnly", embedded = false, portalHost = false }: BlastAreaProps = {}) {
-  const [css, theme] = useStyletron()
+export default function BlastArea({ mode = "manualOnly", embedded = false }: BlastAreaProps = {}) {
+  const [css] = useStyletron()
   const setIsSidebarOpen = useSetIsSidebarOpen()
   const showHeader = !embedded
   const showManualBoundary = mode !== "tailOnly"
@@ -358,10 +350,6 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
     setSlopeBottomPage((page) => clampTablePage(page, slopeBottomData.length))
   }, [slopeBottomData.length])
 
-  const buttonOverrides = baseUIButtonOverrides
-  const selectedButtonOverrides = baseUISelectedButtonOverrides
-  const dangerButtonOverrides = baseUIDangerButtonOverrides
-
   const blastAreaTableContainerStyle = panelTableContainerStyle
   const blastAreaTableStyle = panelTableStyle
   const blastAreaTableHeaderStyle = panelTableHeaderStyle
@@ -370,6 +358,12 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
   const manualBoundaryTableHeaderStyle = compactPanelTableHeaderStyle
   const manualBoundaryTableCellStyle = compactPanelTableCellStyle
   const manualBoundaryTableInputStyle = compactPanelTableInputStyle
+  const manualBoundarySelectedTableCellStyle: React.CSSProperties = {
+    ...manualBoundaryTableCellStyle,
+    backgroundColor: "rgba(37, 99, 235, 0.08)",
+    color: "#1e40af",
+    boxShadow: "inset 0 1px 0 rgba(37, 99, 235, 0.08), inset 0 -1px 0 rgba(37, 99, 235, 0.08)"
+  }
 
   const manualBoundaryTypeSelectStyle: React.CSSProperties = {
     ...manualBoundaryTableInputStyle,
@@ -599,15 +593,8 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
   const holeScreenCacheRef = useRef<Array<BlastBoundaryHoleMarker & { sx: number; sy: number }>>([])
   const blastBoundaryObjectTooltipRef = useRef<HTMLDivElement | null>(null)
 
-  const [segmentPopoverState, setSegmentPopoverState] = useState<{
-    refClientX: number
-    refClientY: number
-    placement: Placement
-  } | null>(null)
-
   const closeBlastSegmentPopover = useCallback(() => {
     setSelectedSegmentIndex(null)
-    setSegmentPopoverState(null)
     setBlastBoundaryObjectTooltip(null)
     blastBoundaryCanvasRef.current?.focus({ preventScroll: true })
   }, [])
@@ -716,15 +703,11 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
     if (!canvas || !cache?.length || index < 0 || index >= cache.length) return
 
     const rect = canvas.getBoundingClientRect()
-    const pop = buildBlastSingleSegmentPopoverState(cache, index, rect)
-    if (!pop) return
+    const anchor = getBlastSegmentTooltipAnchor(cache, index, rect)
+    if (!anchor) return
 
     setSelectedSegmentIndex(index)
-    setSegmentPopoverState(pop)
-    showBoundarySegmentTooltip(index, {
-      clientX: pop.refClientX,
-      clientY: pop.refClientY,
-    })
+    showBoundarySegmentTooltip(index, anchor)
   }, [showBoundarySegmentTooltip])
   const holeLabelStep = useMemo(() => {
     const count = blastBoundaryHoleMarkers.length
@@ -820,23 +803,44 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
       .filter((row) => hasManualBoundaryCoordinates(row))
       .map((row) => normalizeBoundaryType(row.boundaryType))
 
+  const writeBoundarySegmentTypes = (signature: string, nextTypes: BoundarySegmentType[]) => {
+    if (!signature || signature === "0" || !nextTypes.length) return
+    setBoundaryConfig({
+      signature,
+      segmentTypes: nextTypes,
+    })
+  }
+
   const syncManualBoundarySegmentTypes = (rows: ManualBoundaryRow[]) => {
     const nextTypes = getManualBoundarySegmentTypes(rows)
+    const nextSignature = computeManualBoundaryRowsSignature(rows)
     setSegmentTypes(nextTypes)
     initialSegmentTypesRef.current = [...nextTypes]
     setHasBoundaryLineModified(false)
-    if (boundarySignature && boundarySignature !== "0") {
-      setBoundaryConfig({
-        signature: boundarySignature,
-        segmentTypes: nextTypes,
-      })
-    }
-    if (showBlastAreaPlane && boundarySignature && boundarySignature !== "0") {
-      eventBus.emit("updateBlastAreaClosedLoopSegmentTypes", {
-        signature: boundarySignature,
-        segmentTypes: nextTypes,
-      })
-    }
+    writeBoundarySegmentTypes(nextSignature, nextTypes)
+  }
+
+  const updateBoundarySegmentType = (index: number, nextType: BoundarySegmentType) => {
+    const sourceTypes =
+      segmentTypes.length === blastBoundaryMicroCount
+        ? segmentTypes
+        : getManualBoundarySegmentTypes(manualBoundaryRows)
+    if (index < 0 || index >= sourceTypes.length) return
+
+    const curType = sourceTypes[index] || "FREE_FACE"
+    if (nextType === curType) return
+
+    const nextTypes = sourceTypes.map((type, typeIndex) =>
+      typeIndex === index ? nextType : type
+    )
+    setSegmentTypes(nextTypes)
+    writeBoundarySegmentTypes(boundarySignature, nextTypes)
+    setBlastBoundaryObjectTooltip((prev) =>
+      prev?.kind === "segment" && prev.index === index
+        ? { ...prev, type: nextType }
+        : prev
+    )
+    syncManualBoundaryRowsFromSegmentType(index, nextType)
   }
 
   const handleManualBoundaryChange = (id: number, field: ManualBoundaryField, value: string) => {
@@ -873,17 +877,6 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
       )
     }
 
-  }
-
-  const handleManualBoundaryFileImport = (
-    type: "cad" | "csv",
-    event: React.ChangeEvent<HTMLInputElement>
-  ) => {
-    const file = event.target.files?.[0]
-    if (!file) return
-    console.log("[BlastArea] manual boundary import pending API:", { type, file })
-    showGlobalMessage("success", "导入成功")
-    event.target.value = ""
   }
 
   const handleManualBoundaryUndo = () => {
@@ -928,13 +921,6 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
     showGlobalMessage("success", "清空成功")
   }
 
-  const handleManualBoundaryAddPointOrLine = () => {
-    console.log("[BlastArea] manual boundary add point/line pending API")
-  }
-
-  const handleManualBoundaryDrawPlane = () => {
-    console.log("[BlastArea] manual boundary draw plane pending API")
-  }
   const handleManualBoundaryFileImportImplemented = (
     type: "cad" | "csv",
     event: React.ChangeEvent<HTMLInputElement>
@@ -1156,7 +1142,6 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
     setShowBlastAreaPlane(false)
     setSegmentTypes([])
     setSelectedSegmentIndex(null)
-    setSegmentPopoverState(null)
     eventBus.emit('drawSlopeLines', { topPoints: [], bottomPoints: [] })
     setShowSlopeLinesInCanvas(false)
     eventBus.emit("setBlastAreaClosedLoopVisible", true)
@@ -1391,13 +1376,6 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
     eventBus.emit("setBlastAreaClosedLoopVisible", false)
     setShowSlopeLinesInCanvas(true)
   };
-  const handleSaveBoundaryChanges = () => {
-    if (!hasBoundaryLineModified) return
-
-    console.log("[BlastArea] 保存边界线段类型配置:", segmentTypes)
-    initialSegmentTypesRef.current = [...segmentTypes]
-    setHasBoundaryLineModified(false)
-  }
   const handleToggleBlastAreaPlane = useCallback(() => {
     const nextOpen = !showBlastAreaPlane
     setShowBlastAreaPlane(nextOpen)
@@ -1474,7 +1452,6 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
       setHasBoundaryLineModified(false)
       setSegmentTypes([])
       setSelectedSegmentIndex(null)
-      setSegmentPopoverState(null)
       setShowConfirmDialog(false)
       eventBus.emit('drawSlopeLines', { topPoints: [], bottomPoints: [] })
       eventBus.emit("setBlastAreaClosedLoopVisible", true)
@@ -1560,7 +1537,6 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
       setHasBoundaryLineModified(false)
     }
     setSelectedSegmentIndex(null)
-    setSegmentPopoverState(null)
   }, [
     showBlastAreaPlane,
     blastAreaPlaneAvailable,
@@ -1582,8 +1558,6 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
   }, [segmentTypes, showBlastAreaPlane])
 
   React.useEffect(() => {
-    if (!portalHost) return
-
     const unsubscribe = eventBus.on("displayBlastBoundaryHoles", (data?: {
       holes?: Array<{ seq?: number; x: number; y: number; z?: number }>
       highlightIndex?: number | null
@@ -1605,23 +1579,24 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
     })
 
     return () => unsubscribe()
-  }, [portalHost])
+  }, [setShowBlastAreaPlane])
   React.useEffect(() => {
+    if (!showBlastAreaPlane) return
     if (!boundarySignature || boundarySignature === "0") return
-    if (!segmentTypes.length) return
-    if (!blastBoundaryMicroCount) return
-    setBoundaryConfig({
-      signature: boundarySignature,
-      segmentTypes,
-    })
+    if (boundaryConfigSignature !== boundarySignature) return
+    if (!Array.isArray(boundarySegmentTypes)) return
+    if (boundarySegmentTypes.length !== blastBoundaryMicroCount) return
+
+    const nextTypes = boundarySegmentTypes.map((type) => normalizeBoundaryType(type))
     eventBus.emit("updateBlastAreaClosedLoopSegmentTypes", {
       signature: boundarySignature,
-      segmentTypes,
+      segmentTypes: nextTypes,
     })
   }, [
+    showBlastAreaPlane,
     boundarySignature,
-    segmentTypes,
-    setBoundaryConfig,
+    boundaryConfigSignature,
+    boundarySegmentTypes,
     blastBoundaryMicroCount,
   ])
   React.useEffect(() => {
@@ -1922,7 +1897,6 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
         if (holeCandidate && minHoleDist <= holeThreshold) {
           setHighlightedBlastBoundaryHole(holeCandidate.seq)
           setSelectedSegmentIndex(null)
-          setSegmentPopoverState(null)
           setBlastBoundaryObjectTooltip({
             kind: "hole",
             seq: holeCandidate.seq,
@@ -1971,7 +1945,6 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
         selectBlastBoundarySegment(candidate)
       } else {
         setSelectedSegmentIndex(null)
-        setSegmentPopoverState(null)
         setBlastBoundaryObjectTooltip(null)
       }
     }
@@ -1992,13 +1965,9 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
       const idx = selectedSegmentIndex
       if (!cache?.length || idx === null) return
       const rect = canvas.getBoundingClientRect()
-      const next = buildBlastSingleSegmentPopoverState(cache, idx, rect)
+      const next = getBlastSegmentTooltipAnchor(cache, idx, rect)
       if (next) {
-        setSegmentPopoverState(next)
-        showBoundarySegmentTooltip(idx, {
-          clientX: next.refClientX,
-          clientY: next.refClientY,
-        })
+        showBoundarySegmentTooltip(idx, next)
       }
     }
 
@@ -2019,7 +1988,6 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
       ro?.disconnect()
     }
   }, [showBlastAreaPlane, selectedSegmentIndex, showBoundarySegmentTooltip])
-  const segmentTypePopoverRef = useRef<HTMLDivElement | null>(null)
   React.useEffect(() => {
     if (!showBlastAreaPlane) return
 
@@ -2027,10 +1995,9 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
       const canvas = blastBoundaryCanvasRef.current
       if (!canvas) return
 
-      const pop = segmentTypePopoverRef.current
       const objectTooltip = blastBoundaryObjectTooltipRef.current
       const target = e.target as Node
-      if (pop && pop.contains(target)) return
+      if (objectTooltip && objectTooltip.contains(target)) return
 
       if (canvas.contains(target)) return
 
@@ -2290,6 +2257,8 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
                                   aria-label={`手动边界控制点${row.controlPoint}边界类型`}
                                   value={row.boundaryType === "-" ? "VARIABLE" : row.boundaryType}
                                   onChange={(e) => handleManualBoundaryChange(row.id, "boundaryType", normalizeBoundaryType(e.target.value))}
+                                  onPointerDown={(e) => e.stopPropagation()}
+                                  onClick={(e) => e.stopPropagation()}
                                   style={manualBoundaryTypeSelectStyle}
                                 >
                                   {SEGMENT_TYPE_OPTIONS.map((type) => (
@@ -2307,6 +2276,8 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
                                 aria-label={`手动边界控制点${row.controlPoint}${field}`}
                                 value={row[field]}
                                 onChange={(e) => handleManualBoundaryChange(row.id, field, e.target.value)}
+                                onPointerDown={(e) => e.stopPropagation()}
+                                onClick={(e) => e.stopPropagation()}
                                 style={manualBoundaryTableInputStyle}
                               />
                             )}
@@ -3027,41 +2998,6 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
             </div>
           </div>
 
-          {showBlastAreaPlane &&
-            selectedSegmentIndex !== null &&
-            segmentPopoverState && (
-              <BlastSegmentTypePopover
-                ref={segmentTypePopoverRef}
-                open
-                refClientX={segmentPopoverState.refClientX}
-                refClientY={segmentPopoverState.refClientY}
-                placement={segmentPopoverState.placement}
-                segmentTypes={segmentTypes}
-                selectedSegmentIndex={selectedSegmentIndex}
-                onSegmentTypeChange={(nextType) => {
-                  const curType = segmentTypes[selectedSegmentIndex] || "FREE_FACE"
-                  if (nextType === curType) return
-                  const nextTypes = segmentTypes.map((t, i) => (i === selectedSegmentIndex ? nextType : t))
-                  setSegmentTypes(nextTypes)
-                  if (boundarySignature && boundarySignature !== "0") {
-                    setBoundaryConfig({
-                      signature: boundarySignature,
-                      segmentTypes: nextTypes,
-                    })
-                  }
-                  setBlastBoundaryObjectTooltip((prev) =>
-                    prev?.kind === "segment" && prev.index === selectedSegmentIndex
-                      ? { ...prev, type: nextType }
-                      : prev
-                  )
-                  syncManualBoundaryRowsFromSegmentType(selectedSegmentIndex, nextType)
-                }}
-                onRequestClose={closeBlastSegmentPopover}
-                options={SEGMENT_TYPE_OPTIONS}
-                optionLabels={segmentTypeLabelMap}
-              />
-            )}
-
           {showBlastAreaPlane && blastBoundaryObjectTooltip && createPortal(
             <div
               ref={blastBoundaryObjectTooltipRef}
@@ -3117,15 +3053,7 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
                       onChange={(e) => {
                         const nextType = normalizeBoundaryType(e.target.value)
                         const index = blastBoundaryObjectTooltip.index
-                        setSegmentTypes((prev) =>
-                          prev.map((t, i) => (i === index ? nextType : t))
-                        )
-                        setBlastBoundaryObjectTooltip((prev) =>
-                          prev?.kind === "segment" && prev.index === index
-                            ? { ...prev, type: nextType }
-                            : prev
-                        )
-                        syncManualBoundaryRowsFromSegmentType(index, nextType)
+                        updateBoundarySegmentType(index, nextType)
                       }}
                       onPointerDown={(e) => e.stopPropagation()}
                       onClick={(e) => e.stopPropagation()}
