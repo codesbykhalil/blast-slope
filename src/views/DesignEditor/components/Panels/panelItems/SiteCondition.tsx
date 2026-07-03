@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react"
+import React, { CSSProperties, useEffect, useState } from "react"
 import { useStyletron } from "baseui"
 import { Block } from "baseui/block"
 import { Input, SIZE } from "baseui/input"
@@ -330,9 +330,9 @@ function CollapsibleSection({ title, children }: CollapsibleSectionProps) {
           <div
             className={css({
               fontWeight: tableSectionTitleStyle.fontWeight,
-              fontSize: tableSectionTitleStyle.fontSize,
+              fontSize: tableSectionTitleStyle.fontSize as any,
               lineHeight: tableSectionTitleStyle.lineHeight,
-              letterSpacing: tableSectionTitleStyle.letterSpacing,
+              letterSpacing: tableSectionTitleStyle.letterSpacing as any,
               color: tableSectionTitleStyle.color,
               width: "100%",
               display: "flex",
@@ -748,7 +748,7 @@ export default function SiteCondition() {
               ...panelTitleContainerStyle,
               paddingBottom: "7px",
               marginBottom: "0px",
-            }}
+            }as any}
           >
             <span style={panelTitleNumberStyle}>8</span>
             <span style={panelTitleStyle}>现场工况与参数设计</span>
