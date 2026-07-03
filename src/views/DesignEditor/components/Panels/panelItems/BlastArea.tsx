@@ -234,6 +234,7 @@ export default function BlastArea({
   const showHeader = !embedded
   const showManualBoundary = mode !== "tailOnly"
   const showTailSections = mode !== "manualOnly"
+  const canRenderBlastAreaPlane = showManualBoundary
   const ContentWrapper = embedded ? React.Fragment : Scrollable
   const contentWrapperProps = embedded ? {} : {}
   const selectionPoints = useSelectionStore((state) => state.points)
@@ -604,6 +605,14 @@ export default function BlastArea({
     setShowBlastAreaPlane(false)
     closeBlastSegmentPopover()
   }, [closeBlastSegmentPopover])
+
+  useEffect(() => {
+    if (!canRenderBlastAreaPlane) return
+    return () => {
+      setShowBlastAreaPlane(false)
+    }
+  }, [canRenderBlastAreaPlane, setShowBlastAreaPlane])
+
   const handleDownloadBlastBoundaryCanvas = useCallback(() => {
     const canvas = blastBoundaryCanvasRef.current
     if (!canvas) return
@@ -1543,6 +1552,8 @@ export default function BlastArea({
   }, [segmentTypes, showBlastAreaPlane])
 
   React.useEffect(() => {
+    if (!canRenderBlastAreaPlane) return
+
     const unsubscribe = eventBus.on("displayBlastBoundaryHoles", (data?: {
       holes?: Array<{ seq?: number; x: number; y: number; z?: number }>
       highlightIndex?: number | null
@@ -1564,7 +1575,7 @@ export default function BlastArea({
     })
 
     return () => unsubscribe()
-  }, [setShowBlastAreaPlane])
+  }, [canRenderBlastAreaPlane, setShowBlastAreaPlane])
   React.useEffect(() => {
     if (!showBlastAreaPlane) return
     if (!boundarySignature || boundarySignature === "0") return
@@ -2768,7 +2779,7 @@ export default function BlastArea({
       </ContentWrapper>
 
       {}
-      {createPortal(
+      {canRenderBlastAreaPlane && createPortal(
       <div
         style={{
           position: "fixed",

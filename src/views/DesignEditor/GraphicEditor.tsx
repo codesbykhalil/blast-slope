@@ -12,6 +12,7 @@ import { PanelType } from "~/constants/app-options"
 import { SITE_LOGO_URL } from "~/constants/siteLogo"
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
 import useIsSidebarOpen from "~/hooks/useIsSidebarOpen"
+import { useBlastAreaStore } from "~/store/blastAreaStore"
 
 const SIDEBAR_PANEL_WIDTH = 364
 const SIDEBAR_ANIMATION_MS = 280
@@ -23,7 +24,8 @@ function GraphicEditor() {
   const { setEditorType, setEditorConfig } = useDesignEditorContext()
   const setIsSidebarOpen = useSetIsSidebarOpen()
   const isSidebarOpen = useIsSidebarOpen()
-  const { setActivePanel } = useAppContext()
+  const { activePanel, setActivePanel } = useAppContext()
+  const setBlastAreaPlaneOpen = useBlastAreaStore((state) => state.setBlastAreaPlaneOpen)
   const [canvasSidebarOffset, setCanvasSidebarOffset] = useState(() =>
     isSidebarOpen ? SIDEBAR_PANEL_WIDTH : 0
   )
@@ -39,11 +41,20 @@ function GraphicEditor() {
   }, [setEditorType, setEditorConfig, setIsSidebarOpen, setActivePanel])
 
   useEffect(() => {
+    if (activePanel !== PanelType.BLASTAREA) {
+      setBlastAreaPlaneOpen(false)
+    }
+  }, [activePanel, setBlastAreaPlaneOpen])
+
+  useEffect(() => {
+    if (!isSidebarOpen) {
+      setBlastAreaPlaneOpen(false)
+    }
     const timeoutId = window.setTimeout(() => {
       setCanvasSidebarOffset(isSidebarOpen ? SIDEBAR_PANEL_WIDTH : 0)
     }, SIDEBAR_ANIMATION_MS)
     return () => window.clearTimeout(timeoutId)
-  }, [isSidebarOpen])
+  }, [isSidebarOpen, setBlastAreaPlaneOpen])
 
   useEffect(() => {
     const frameId = window.requestAnimationFrame(() => {
