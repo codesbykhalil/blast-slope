@@ -1,4 +1,4 @@
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import Navbar from "./components/Navbar"
 import Panels from "./components/Panels"
 import Canvas from "./components/Canvas"
@@ -11,6 +11,10 @@ import useAppContext from "~/hooks/useAppContext"
 import { PanelType } from "~/constants/app-options"
 import { SITE_LOGO_URL } from "~/constants/siteLogo"
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
+import useIsSidebarOpen from "~/hooks/useIsSidebarOpen"
+
+const SIDEBAR_PANEL_WIDTH = 364
+const SIDEBAR_ANIMATION_MS = 280
 
 /**
  * 边坡爆破设计工作区主编辑器。
@@ -18,7 +22,11 @@ import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
 function GraphicEditor() {
   const { setEditorType, setEditorConfig } = useDesignEditorContext()
   const setIsSidebarOpen = useSetIsSidebarOpen()
+  const isSidebarOpen = useIsSidebarOpen()
   const { setActivePanel } = useAppContext()
+  const [canvasSidebarOffset, setCanvasSidebarOffset] = useState(() =>
+    isSidebarOpen ? SIDEBAR_PANEL_WIDTH : 0
+  )
 
   useEffect(() => {
     setEditorType("GRAPHIC")
@@ -30,12 +38,34 @@ function GraphicEditor() {
     setActivePanel(PanelType.IMPORT)
   }, [setEditorType, setEditorConfig, setIsSidebarOpen, setActivePanel])
 
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      setCanvasSidebarOffset(isSidebarOpen ? SIDEBAR_PANEL_WIDTH : 0)
+    }, SIDEBAR_ANIMATION_MS)
+    return () => window.clearTimeout(timeoutId)
+  }, [isSidebarOpen])
+
+  useEffect(() => {
+    const frameId = window.requestAnimationFrame(() => {
+      window.dispatchEvent(new Event("resize"))
+    })
+    return () => window.cancelAnimationFrame(frameId)
+  }, [canvasSidebarOffset])
+
   return (
     <EditorContainer>
       <Navbar />
       <div style={{ display: "flex", flex: 1 }}>
         <Panels />
-        <div style={{ flex: 1, display: "flex", flexDirection: "column" }}>
+        <div
+          style={{
+            flex: 1,
+            minWidth: 0,
+            display: "flex",
+            flexDirection: "column",
+            marginLeft: canvasSidebarOffset,
+          }}
+        >
           <Toolbox />
           <Canvas />
           <Footer />

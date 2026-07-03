@@ -58,7 +58,6 @@ import {
   sectionTitleStyle,
   sectionTitleContainerStyle,
   sectionTitleBarStyle,
-  labelStyle
 } from "~/styles/typographyStyles"
 type BlastBoundaryLogicalGroup = {
   label: "top" | "bridge" | "upper" | "close"
@@ -226,7 +225,10 @@ type BlastAreaProps = {
   embedded?: boolean
 }
 
-export default function BlastArea({ mode = "manualOnly", embedded = false }: BlastAreaProps = {}) {
+export default function BlastArea({
+  mode = "manualOnly",
+  embedded = false,
+}: BlastAreaProps = {}) {
   const [css] = useStyletron()
   const setIsSidebarOpen = useSetIsSidebarOpen()
   const showHeader = !embedded
@@ -1101,13 +1103,8 @@ export default function BlastArea({ mode = "manualOnly", embedded = false }: Bla
   const [isProcessing, setIsProcessing] = useState(false);
   const step1Done = hasValidCoordData || hasManualSelectionPoints
   const step2Done = hasBoundaryData
-  const step3Done =
-    blastBoundarySegments.length > 0 &&
-    boundaryConfigSignature === boundarySignature &&
-    boundarySegmentTypes.length === blastBoundaryMicroCount
   const step1InProgress = (isSelectingPoints || isProcessing) && !step1Done
   const step2InProgress = step1Done && isProcessing && !step2Done
-  const step3InProgress = step2Done && !step3Done && showBlastAreaPlane
 
   const stepColorDone = "#111111"
   const stepColorActive = "#a3a3a3"
@@ -1376,18 +1373,6 @@ export default function BlastArea({ mode = "manualOnly", embedded = false }: Bla
     eventBus.emit("setBlastAreaClosedLoopVisible", false)
     setShowSlopeLinesInCanvas(true)
   };
-  const handleToggleBlastAreaPlane = useCallback(() => {
-    const nextOpen = !showBlastAreaPlane
-    setShowBlastAreaPlane(nextOpen)
-
-    if (nextOpen) {
-      if (showSlopeLinesInCanvas) {
-        eventBus.emit('drawSlopeLines', { topPoints: [], bottomPoints: [] })
-        setShowSlopeLinesInCanvas(false)
-      }
-      eventBus.emit("setBlastAreaClosedLoopVisible", true)
-    }
-  }, [showBlastAreaPlane, showSlopeLinesInCanvas])
   const hasReceivedBackendDataRef = useRef(false)
   React.useEffect(() => {
     if (upperBoundaryData.length > 0 || lowerBoundaryData.length > 0) {
@@ -2776,78 +2761,6 @@ export default function BlastArea({ mode = "manualOnly", embedded = false }: Bla
             </div>
           </Block>
 
-          {}
-          <Block $style={{ ...(containerSpacingStyle as any), position: "relative" }} marginTop="1rem">
-              <Block
-                $style={{
-                  position: "absolute",
-                  left: 0,
-                  top: "0px",
-                  bottom: "0px",
-                  width: "16px",
-                  display: "none"
-                }}
-              >
-                <Block
-                  $style={{
-                    position: "absolute",
-                    left: 0,
-                    top: 0,
-                    boxSizing: "border-box",
-                    width: "16px",
-                    height: "16px",
-                    borderRadius: "50%",
-                    backgroundColor: "transparent",
-                    border: `2px solid ${
-                      step3Done
-                        ? stepColorDone
-                        : step3InProgress
-                          ? stepColorActive
-                          : stepColorPending
-                    }`,
-                    color:
-                      step3Done || step3InProgress || step2Done
-                        ? stepTextPrimary
-                        : stepTextMuted,
-                    fontSize: "10px",
-                    fontWeight: 600,
-                    lineHeight: 1,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center"
-                  }}
-                >
-                  <span style={{ display: "block", transform: "translateY(-1px)" }}>3</span>
-                </Block>
-              </Block>
-
-              <Block $style={sectionTitleContainerStyle as any}>
-                <span style={sectionTitleBarStyle}></span>
-                <span style={sectionTitleStyle}>边界设置</span>
-              </Block>
-
-              <div
-                className={css(!blastAreaPlaneAvailable ? auxiliaryDisabledStyle : auxiliaryButtonStyle)}
-                onClick={blastAreaPlaneAvailable ? handleToggleBlastAreaPlane : undefined}
-                style={{ marginTop: "0.5rem", cursor: !blastAreaPlaneAvailable ? "not-allowed" : "pointer" }}
-                title={
-                  blastAreaPlaneAvailable
-                    ? showBlastAreaPlane
-                      ? "关闭爆区平面图"
-                      : "在平面图中选择线段并配置边界类型"
-                    : "请先完成前两步后再设置边界"
-                }
-              >
-                <div style={!blastAreaPlaneAvailable ? disabledTextStyle : auxiliaryButtonTextStyle}>
-                  {showBlastAreaPlane ? "关闭爆区平面图" : "打开爆区平面图"}
-                </div>
-              </div>
-
-              <Block marginTop="1rem" $style={{ ...labelStyle, color: "#999", lineHeight: 1.6 } as any}>
-
-                说明：选择爆区边界某一段后修改类型，系统将自动保存。
-              </Block>
-          </Block>
           </>
           )}
 
@@ -2855,6 +2768,7 @@ export default function BlastArea({ mode = "manualOnly", embedded = false }: Bla
       </ContentWrapper>
 
       {}
+      {createPortal(
       <div
         style={{
           position: "fixed",
@@ -3087,7 +3001,9 @@ export default function BlastArea({ mode = "manualOnly", embedded = false }: Bla
             </div>,
             document.body
           )}
-        </div>
+        </div>,
+        document.body
+      )}
 
       {}
       {activeTooltip && createPortal(
