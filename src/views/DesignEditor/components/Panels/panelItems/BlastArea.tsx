@@ -5,12 +5,12 @@ import { Block } from "baseui/block"
 import { Button } from "baseui/button"
 import { createPortal } from "react-dom"
 import { Z_INDEX } from "~/constants/zIndex"
+import { BlastSegmentTypePopover } from "~/views/DesignEditor/components/Panels/panelItems/BlastSegmentTypePopover"
 import {
   midpointOnPolylineChain,
   placementFromCanvasNormal,
 } from "~/views/DesignEditor/components/Panels/panelItems/blastBoundaryGeometry"
 import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft"
-import DownloadIcon from "~/components/Icons/toolbar/Download"
 import UndoIcon from "~/components/Icons/toolbar/Undo"
 import RedoIcon from "~/components/Icons/toolbar/Redo"
 import Scrollable from "~/components/Scrollable"
@@ -19,11 +19,13 @@ import eventBus from "~/utils/eventBus"
 import { useSelectionStore } from "~/store/selectionStore"
 import { useToolbarStore } from "~/store/toolbarStore"
 import { useBlastAreaStore } from "~/store/blastAreaStore"
-import type { BoundaryType, ManualBoundaryPoint } from "~/api/blastArea"
+import { blastAreaApi, type BoundaryType, type ManualBoundaryPoint, type SaveBlastAreaRequest } from "~/api/blastArea"
 import { getFlaskApiUrl } from "~/utils/apiConfig"
 import { parseValidateAndSubmit } from "~/utils/blastAreaCsvImport"
 import { parseDxfBoundaryFile } from "~/utils/blastAreaDxfImport"
 import { showGlobalMessage } from "~/components/GlobalMessage/messageBus"
+import ProjectManager from "~/utils/projectManager"
+import { getProjectData } from "~/utils/projectDataManager"
 import {
   buttonBaseStyle,
   buttonTextStyle,
@@ -277,6 +279,7 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
     resetState
   } = useBlastAreaStore()
   const [showConfirmDialog, setShowConfirmDialog] = useState(false)
+  const [isSavingManualBoundary, setIsSavingManualBoundary] = useState(false)
   const [coordTablePage, setCoordTablePage] = useState(1)
   const [slopeTopPage, setSlopeTopPage] = useState(1)
   const [slopeBottomPage, setSlopeBottomPage] = useState(1)
@@ -370,6 +373,12 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
   const manualBoundaryTableHeaderStyle = compactPanelTableHeaderStyle
   const manualBoundaryTableCellStyle = compactPanelTableCellStyle
   const manualBoundaryTableInputStyle = compactPanelTableInputStyle
+  const manualBoundarySelectedTableCellStyle: React.CSSProperties = {
+    ...manualBoundaryTableCellStyle,
+    backgroundColor: "rgba(40, 85, 252, 0.08)",
+    color: "#1e3a8a",
+    fontWeight: 700,
+  }
 
   const manualBoundaryTypeSelectStyle: React.CSSProperties = {
     ...manualBoundaryTableInputStyle,
@@ -584,20 +593,17 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
   const [selectedSegmentIndex, setSelectedSegmentIndex] = useState<number | null>(null)
   const [blastBoundaryHoleMarkers, setBlastBoundaryHoleMarkers] = useState<BlastBoundaryHoleMarker[]>([])
   const [highlightedBlastBoundaryHole, setHighlightedBlastBoundaryHole] = useState<number | null>(null)
-  const [showBlastBoundaryHoleLabels, setShowBlastBoundaryHoleLabels] = useState(true)
+  const showBlastBoundaryHoleLabels = true
   const [blastBoundaryObjectTooltip, setBlastBoundaryObjectTooltip] =
     useState<BlastBoundaryObjectTooltip | null>(null)
   const initialSegmentTypesRef = useRef<BoundarySegmentType[]>([])
-  const SIDEBAR_ICON_WIDTH = 60
-  const SIDEBAR_PANEL_WIDTH = 364
-  const SIDEBAR_WIDTH = SIDEBAR_ICON_WIDTH + SIDEBAR_PANEL_WIDTH
-  const NAVBAR_HEIGHT = 56
 
   const blastBoundaryCanvasWrapRef = useRef<HTMLDivElement | null>(null)
   const blastBoundaryCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const segmentScreenCacheRef = useRef<Array<{ x1: number; y1: number; x2: number; y2: number }>>([])
   const holeScreenCacheRef = useRef<Array<BlastBoundaryHoleMarker & { sx: number; sy: number }>>([])
   const blastBoundaryObjectTooltipRef = useRef<HTMLDivElement | null>(null)
+  const [blastAreaPlaneHost, setBlastAreaPlaneHost] = useState<HTMLElement | null>(null)
 
   const [segmentPopoverState, setSegmentPopoverState] = useState<{
     refClientX: number
@@ -615,15 +621,18 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
     setShowBlastAreaPlane(false)
     closeBlastSegmentPopover()
   }, [closeBlastSegmentPopover])
-  const handleDownloadBlastBoundaryCanvas = useCallback(() => {
-    const canvas = blastBoundaryCanvasRef.current
-    if (!canvas) return
 
-    const link = document.createElement("a")
-    link.download = `爆区边界选择-${new Date().toISOString().slice(0, 10)}.png`
-    link.href = canvas.toDataURL("image/png")
-    link.click()
-  }, [])
+  useEffect(() => {
+    const syncBlastAreaPlaneHost = () => {
+      setBlastAreaPlaneHost(document.getElementById("blast-area-plane-canvas-host"))
+    }
+
+    syncBlastAreaPlaneHost()
+    if (!showBlastAreaPlane) return
+
+    const frame = window.requestAnimationFrame(syncBlastAreaPlaneHost)
+    return () => window.cancelAnimationFrame(frame)
+  }, [showBlastAreaPlane])
   const manualBoundaryLoopPoints = useMemo(() => {
     const points = manualBoundaryRows
       .filter((row) => hasManualBoundaryCoordinates(row))
@@ -806,13 +815,14 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
   }
 
   const syncManualBoundaryRowsFromSegmentType = (logicalIndex: number, type: BoundarySegmentType) => {
-    setManualBoundaryRows((prev) =>
-      prev.map((row, index) =>
-        index === logicalIndex && hasManualBoundaryCoordinates(row)
-          ? { ...row, boundaryType: type }
-          : row
-      )
-    )
+    setManualBoundaryRows((prev) => {
+      let segmentIndex = -1
+      return prev.map((row) => {
+        if (!hasManualBoundaryCoordinates(row)) return row
+        segmentIndex += 1
+        return segmentIndex === logicalIndex ? { ...row, boundaryType: type } : row
+      })
+    })
   }
 
   const getManualBoundarySegmentTypes = (rows: ManualBoundaryRow[]) =>
@@ -1002,11 +1012,12 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
     )
   }
 
-  const handleManualBoundaryDrawPlaneImplemented = () => {
+  const handleManualBoundaryDrawPlaneImplemented = async () => {
     if (showBlastAreaPlane) {
       closeBlastAreaPlane()
       return
     }
+    if (isSavingManualBoundary) return
 
     const points = manualBoundaryRows
       .map((row) => {
@@ -1027,6 +1038,56 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
     if (points.length < 3) {
       showGlobalMessage("error", "请至少输入 3 个有效边界点")
       return
+    }
+
+    const projectData = getProjectData()
+    const rawProjectId = projectData.id ?? ProjectManager.getProjectId()
+    const projectIdText = String(rawProjectId ?? "").trim()
+    if (!projectIdText) {
+      showGlobalMessage("error", "未获取到项目ID，请先创建项目")
+      return
+    }
+
+    const projectIdNumber = Number(projectIdText)
+    const projectId =
+      /^\d+$/.test(projectIdText) && Number.isSafeInteger(projectIdNumber)
+        ? projectIdNumber
+        : projectIdText
+    const stakeNumber = projectData.pileNumber || ""
+    const areaName = projectData.workArea
+      ? stakeNumber
+        ? `${projectData.workArea}-${stakeNumber}爆破`
+        : `${projectData.workArea}爆破`
+      : projectData.projectName || sessionStorage.getItem("currentProjectTitle") || "爆区"
+    const payload: SaveBlastAreaRequest = {
+      projectId,
+      areaName,
+      stakeNumber,
+      geometries: points.map((point, index) => ({
+        vertexIndex: point.id,
+        coordX: point.x,
+        coordY: point.y,
+        coordZ: point.z ?? 0,
+        nextVertexIndex: points[(index + 1) % points.length].id,
+        boundaryType: segmentTypeLabelMap[normalizeBoundaryType(point.boundaryType)],
+      })),
+    }
+
+    setIsSavingManualBoundary(true)
+    try {
+      const response = await blastAreaApi.saveBlastArea(payload)
+      const result = response.data
+      if (typeof result?.code === "number" && result.code !== 0 && result.code !== 200) {
+        throw new Error(result.msg || "保存爆区失败")
+      }
+      console.log("[BlastArea] 保存爆区成功:", payload, result)
+    } catch (error) {
+      console.error("[BlastArea] 保存爆区失败:", error)
+      const responseData = (error as { response?: { data?: { msg?: string; message?: string } } }).response?.data
+      showGlobalMessage("error", responseData?.msg || responseData?.message || (error instanceof Error ? error.message : "保存爆区失败"))
+      return
+    } finally {
+      setIsSavingManualBoundary(false)
     }
 
     const loopPoints = [...points, points[0]]
@@ -1069,6 +1130,7 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
       selectionProjection: "xy",
     })
     eventBus.emit("setBlastAreaClosedLoopVisible", true)
+    showGlobalMessage("success", "爆区保存并绘制成功")
   }
 
   const handleSelectionModeChange = (modeId: string, group: string) => {
@@ -2261,7 +2323,14 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
                 </thead>
                 <tbody>
                   {manualBoundaryRows.map((row, rowIndex) => {
-                    const isRowSelected = selectedSegmentIndex === rowIndex
+                    const hasCoordinates = hasManualBoundaryCoordinates(row)
+                    const segmentIndex = manualBoundaryRows
+                      .slice(0, rowIndex)
+                      .filter((item) => hasManualBoundaryCoordinates(item)).length
+                    const canSelectSegment =
+                      hasCoordinates && segmentIndex < segmentScreenCacheRef.current.length
+                    const isRowSelected =
+                      canSelectSegment && selectedSegmentIndex === segmentIndex
                     const rowCellStyle = isRowSelected
                       ? manualBoundarySelectedTableCellStyle
                       : manualBoundaryTableCellStyle
@@ -2270,16 +2339,14 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
                     <tr
                       key={row.id}
                       onClick={() => {
-                        if (rowIndex < segmentScreenCacheRef.current.length) {
-                          selectBlastBoundarySegment(rowIndex)
+                        if (canSelectSegment) {
+                          selectBlastBoundarySegment(segmentIndex)
                         }
                       }}
-                      style={{ cursor: rowIndex < segmentScreenCacheRef.current.length ? "pointer" : "default" }}
+                      style={{ cursor: canSelectSegment ? "pointer" : "default" }}
                     >
                       <td style={rowCellStyle}>{row.controlPoint}</td>
                       {(["x", "y", "z", "boundaryLine", "boundaryType"] as ManualBoundaryField[]).map((field) => {
-                        const hasCoordinates = hasManualBoundaryCoordinates(row)
-
                         return (
                           <td key={field} style={rowCellStyle}>
                             {field === "boundaryLine" ? (
@@ -2289,7 +2356,12 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
                                 <select
                                   aria-label={`手动边界控制点${row.controlPoint}边界类型`}
                                   value={row.boundaryType === "-" ? "VARIABLE" : row.boundaryType}
-                                  onChange={(e) => handleManualBoundaryChange(row.id, "boundaryType", normalizeBoundaryType(e.target.value))}
+                                  onPointerDown={(e) => e.stopPropagation()}
+                                  onClick={(e) => e.stopPropagation()}
+                                  onChange={(e) => {
+                                    e.stopPropagation()
+                                    handleManualBoundaryChange(row.id, "boundaryType", normalizeBoundaryType(e.target.value))
+                                  }}
                                   style={manualBoundaryTypeSelectStyle}
                                 >
                                   {SEGMENT_TYPE_OPTIONS.map((type) => (
@@ -2367,10 +2439,12 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
                 <button
                   type="button"
                   onClick={handleManualBoundaryDrawPlaneImplemented}
+                  disabled={isSavingManualBoundary}
                   className={css(primaryButtonStyle)}
+                  style={{ cursor: isSavingManualBoundary ? "not-allowed" : "pointer" }}
                 >
                   <div style={primaryButtonTextStyle}>
-                    {showBlastAreaPlane ? "关闭爆区平面图" : "确认并绘制爆区平面图"}
+                    {isSavingManualBoundary ? "保存中..." : showBlastAreaPlane ? "关闭爆区平面图" : "确认并绘制爆区平面图"}
                   </div>
                 </button>
               </div>
@@ -2883,91 +2957,21 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
         </Block>
       </ContentWrapper>
 
-      {}
+      {blastAreaPlaneHost && createPortal(
       <div
         style={{
-          position: "fixed",
-          top: `${NAVBAR_HEIGHT}px`,
-          left: `${SIDEBAR_WIDTH}px`,
-          width: `calc(100% - ${SIDEBAR_WIDTH}px)`,
-          height: `calc(100vh - ${NAVBAR_HEIGHT}px)`,
-          background: "linear-gradient(180deg, rgba(248, 250, 252, 0.98) 0%, rgba(241, 245, 249, 0.98) 100%)",
-          backdropFilter: "blur(16px)",
-          WebkitBackdropFilter: "blur(16px)",
+          position: "absolute",
+          inset: 0,
+          width: "100%",
+          height: "100%",
+          background: "#f5f7fa",
           zIndex: Z_INDEX.blastAreaPlane,
-          boxShadow: "inset 1px 0 0 rgba(148, 163, 184, 0.22), 0 24px 80px rgba(15, 23, 42, 0.12)",
-          transition: "all 0.3s cubic-bezier(.4,0,.2,1)",
-          display: "flex",
-          flexDirection: "column",
-          padding: "18px 24px 24px",
+          display: "block",
           visibility: showBlastAreaPlane ? "visible" : "hidden",
           opacity: showBlastAreaPlane ? 1 : 0,
-          clipPath: showBlastAreaPlane ? "inset(0 0 0 0)" : "inset(0 100% 0 0)",
           pointerEvents: showBlastAreaPlane ? "auto" : "none",
         }}
       >
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "0 0 14px 0" }}>
-            <h2 style={{ margin: 0, fontSize: "18px", fontWeight: 600, color: "#333" }}>爆区边界选择</h2>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-              <button
-                onClick={() => setShowBlastBoundaryHoleLabels((prev) => !prev)}
-                title={showBlastBoundaryHoleLabels ? "隐藏序号" : "显示序号"}
-                style={{
-                  height: "38px",
-                  padding: "0 13px",
-                  background: "rgba(255,255,255,0.9)",
-                  border: "1px solid rgba(148, 163, 184, 0.44)",
-                  borderRadius: "10px",
-                  fontSize: "13px",
-                  fontWeight: 600,
-                  lineHeight: "36px",
-                  cursor: "pointer",
-                  color: "#0f172a",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {showBlastBoundaryHoleLabels ? "隐藏序号" : "显示序号"}
-              </button>
-              <button
-                onClick={handleDownloadBlastBoundaryCanvas}
-                title="下载图片"
-                style={{
-                  width: "38px",
-                  height: "38px",
-                  background: "rgba(255,255,255,0.9)",
-                  border: "1px solid rgba(148, 163, 184, 0.44)",
-                  borderRadius: "10px",
-                  cursor: "pointer",
-                  color: "#334155",
-                  padding: 0,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <DownloadIcon size={18} />
-              </button>
-              <button
-                onClick={closeBlastAreaPlane}
-                title="关闭"
-                style={{
-                  width: "38px",
-                  height: "38px",
-                  background: "rgba(255,255,255,0.9)",
-                  border: "1px solid rgba(148, 163, 184, 0.44)",
-                  borderRadius: "10px",
-                  fontSize: "20px",
-                  lineHeight: "34px",
-                  cursor: "pointer",
-                  color: "#475569",
-                  padding: 0,
-                }}
-              >
-                ×
-              </button>
-            </div>
-          </div>
-
           {}
           <div
             style={{
@@ -2975,9 +2979,7 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
               top: "92px",
               right: "48px",
               zIndex: Z_INDEX.blastAreaPlaneChild,
-              background: "rgba(255,255,255,0.1)",
-              backdropFilter: "blur(12px)",
-              WebkitBackdropFilter: "blur(12px)",
+              background: "rgba(255,255,255,0.86)",
               border: "1px solid rgba(148, 163, 184, 0.26)",
               borderRadius: "10px",
               padding: "10px 12px",
@@ -3005,17 +3007,14 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
             ))}
           </div>
 
-          <div style={{ display: "flex", flex: 1 }}>
+          <div style={{ position: "absolute", inset: 0 }}>
             <div
               ref={blastBoundaryCanvasWrapRef}
               style={{
-                flex: 1,
-                minWidth: 0,
-                borderRadius: "12px",
-                background: "#f8fafc",
-                border: "1px solid rgba(148, 163, 184, 0.24)",
+                position: "absolute",
+                inset: 0,
+                background: "#f5f7fa",
                 overflow: "hidden",
-                boxShadow: "inset 0 1px 0 rgba(255,255,255,0.78), 0 18px 46px rgba(15, 23, 42, 0.08)",
               }}
             >
               <canvas
@@ -3159,7 +3158,9 @@ export default function BlastArea({ mode = "manualOnly", embedded = false, porta
             </div>,
             document.body
           )}
-        </div>
+        </div>,
+        blastAreaPlaneHost
+      )}
 
       {}
       {activeTooltip && createPortal(

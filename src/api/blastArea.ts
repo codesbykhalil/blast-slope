@@ -18,6 +18,30 @@ export interface ManualBoundaryImportResponse {
   } | null
 }
 
+export type BlastAreaBoundaryTypeLabel = "自由边界" | "可变边界" | "永久边界"
+
+export interface SaveBlastAreaGeometry {
+  vertexIndex: number
+  coordX: number
+  coordY: number
+  coordZ: number
+  nextVertexIndex: number
+  boundaryType: BlastAreaBoundaryTypeLabel
+}
+
+export interface SaveBlastAreaRequest {
+  projectId: string | number
+  areaName: string
+  stakeNumber: string
+  geometries: SaveBlastAreaGeometry[]
+}
+
+export interface SaveBlastAreaResponse {
+  code?: number
+  msg?: string | null
+  data?: unknown
+}
+
 export const blastAreaApi = {
   importManualBoundaryFile: (
     file: File,
@@ -34,6 +58,14 @@ export const blastAreaApi = {
       headers: {
         "Content-Type": "multipart/form-data",
       },
+    })
+  },
+
+  saveBlastArea: (data: SaveBlastAreaRequest): Promise<{ data: SaveBlastAreaResponse }> => {
+    return request({
+      url: "/api/blast-area/saveBlastArea",
+      method: "post",
+      data,
     })
   },
 }

@@ -7,23 +7,23 @@
 // 生产模式：使用远程服务器
 const isDevelopment = import.meta.env.DEV || import.meta.env.MODE === 'development';
 
-// 边坡布孔 FastAPI。未配置时优先用当前页面 origin（与 nginx 同域反代 /api/*，避免 https 页面请求 http 被拦截）
+const LOCAL_SLOPE_LAYOUT_BASE_URL = "http://127.0.0.1:8020"
+const REMOTE_SLOPE_LAYOUT_FALLBACK_URL = "http://bg.aiblast.cn:8020"
+
+// 边坡布孔 FastAPI。只使用专用配置或默认直连 Python 8020，避免落到 Java 的同域代理。
 const slopeLayoutFromEnv =
   typeof import.meta.env.VITE_SLOPE_LAYOUT_API_URL === "string" &&
   import.meta.env.VITE_SLOPE_LAYOUT_API_URL.trim() !== ""
     ? import.meta.env.VITE_SLOPE_LAYOUT_API_URL.trim().replace(/\/$/, "")
-    : typeof import.meta.env.VITE_API_BASE_URL === "string" &&
-        import.meta.env.VITE_API_BASE_URL.trim() !== ""
-      ? import.meta.env.VITE_API_BASE_URL.trim().replace(/\/$/, "")
-      : null
+    : null
 
 function slopeLayoutBaseRuntime(): string {
   if (slopeLayoutFromEnv) return slopeLayoutFromEnv
-  if (isDevelopment) return "http://localhost:8057"
-  if (typeof window !== "undefined" && window.location?.origin) {
-    return window.location.origin
+  if (isDevelopment) return LOCAL_SLOPE_LAYOUT_BASE_URL
+  if (typeof window !== "undefined" && window.location?.hostname) {
+    return `http://${window.location.hostname}:8020`
   }
-  return "http://bg.aiblast.cn"
+  return REMOTE_SLOPE_LAYOUT_FALLBACK_URL
 }
 
 // API基础地址配置
@@ -39,9 +39,9 @@ export const API_CONFIG = {
     : 'http://212.64.29.33:5002',  // 生产环境
 
   /**
-   * 边坡布孔算法服务（FastAPI）。实际请求 URL 请用 `getSlopeLayoutApiUrl`（含运行时 origin 回退）。
+   * 边坡布孔算法服务（FastAPI）。实际请求 URL 请用 `getSlopeLayoutApiUrl`。
    */
-  SLOPE_LAYOUT_BASE_URL: slopeLayoutFromEnv ?? (isDevelopment ? "http://localhost:8057" : "http://bg.aiblast.cn"),
+  SLOPE_LAYOUT_BASE_URL: slopeLayoutFromEnv ?? (isDevelopment ? LOCAL_SLOPE_LAYOUT_BASE_URL : REMOTE_SLOPE_LAYOUT_FALLBACK_URL),
   
   // 其他API地址（如果有）
   OTHER_API_BASE_URL: 'http://212.64.29.33:8088',

@@ -1,9 +1,11 @@
-import React, { useState } from "react"
+import React, { useEffect, useState } from "react"
 import useDesignEditorContext from "~/hooks/useDesignEditorContext"
 import { Button } from "baseui/button"
 import Canvas2D from "./Canvas2D"
 import Canvas3D from "./Canvas3D"
 import Toolbar from "./Toolbar"
+import { useBlastAreaStore } from "~/store/blastAreaStore"
+import { Z_INDEX } from "~/constants/zIndex"
 
 /**
  * 设计编辑器的主画布组件
@@ -12,17 +14,32 @@ import Toolbar from "./Toolbar"
 export default function () {
   const [is3D, setIs3D] = useState(true)  // 默认显示3D视图
   const [is2D, setIs2D] = useState(false)
+  const blastAreaPlaneOpen = useBlastAreaStore((state) => state.blastAreaPlaneOpen)
+  const blastAreaPlaneAvailable = useBlastAreaStore((state) => state.blastAreaPlaneAvailable)
+  const setBlastAreaPlaneOpen = useBlastAreaStore((state) => state.setBlastAreaPlaneOpen)
 
   // 处理视图切换
   const handleViewChange = (viewType: '3D' | '2D') => {
     if (viewType === '3D') {
+      if (blastAreaPlaneOpen) {
+        setBlastAreaPlaneOpen(false)
+      }
       setIs3D(true)
       setIs2D(false)
     } else if (viewType === '2D') {
       setIs3D(false)
       setIs2D(true)
+      if (blastAreaPlaneAvailable && !blastAreaPlaneOpen) {
+        setBlastAreaPlaneOpen(true)
+      }
     }
   }
+
+  useEffect(() => {
+    if (!blastAreaPlaneOpen) return
+    setIs3D(false)
+    setIs2D(true)
+  }, [blastAreaPlaneOpen])
 
   return (
     <div style={{ flex: 1, display: "flex", position: "relative" }}>
@@ -31,7 +48,7 @@ export default function () {
         position: "absolute",
         top: "10px",
         right: "10px",
-        zIndex: 1000,
+        zIndex: Z_INDEX.blastAreaPlaneChild + 100,
         display: "flex",
         gap: "4px",
         background: "rgba(255, 255, 255, 0.9)",

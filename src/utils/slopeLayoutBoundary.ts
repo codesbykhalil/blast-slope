@@ -2,7 +2,7 @@
  * 与 BlastArea 中爆区闭环、逻辑段分组一致，供一键布孔调用边坡布孔 FastAPI 时组装 polygon_vertices / boundary_types。
  */
 
-export type BlastBoundarySegType = "FREE" | "VARIABLE" | "PERMANENT"
+export type BlastBoundarySegType = "FREE" | "FREE_FACE" | "VARIABLE" | "PERMANENT"
 
 type BlastBoundaryLogicalGroup = {
   label: "top" | "bridge" | "upper" | "close"
@@ -13,6 +13,13 @@ export function buildBlastBoundaryLogicalGroups(
   nTop: number,
   nUpper: number
 ): BlastBoundaryLogicalGroup[] {
+  if (nUpper <= 0) {
+    return Array.from({ length: Math.max(0, nTop) }, (_, i) => ({
+      label: "top",
+      microIndices: [i],
+    }))
+  }
+
   const numTopEdges = Math.max(0, nTop - 1)
   const numUpperEdges = Math.max(0, nUpper - 1)
   const bridgeIdx = numTopEdges
@@ -54,12 +61,12 @@ export function expandLogicalSegmentTypesToMicro(
 export function buildDefaultLogicalSegmentTypes(
   groups: BlastBoundaryLogicalGroup[]
 ): BlastBoundarySegType[] {
-  return groups.map((g) => (g.label === "upper" ? "FREE" : "VARIABLE"))
+  return groups.map((g) => (g.label === "upper" ? "FREE_FACE" : "VARIABLE"))
 }
 
 /** UI 线段类型 → FastAPI 枚举 */
 export function toApiBoundaryType(t: BlastBoundarySegType): "FREE_FACE" | "PERMANENT" | "VARIABLE" {
-  if (t === "FREE") return "FREE_FACE"
+  if (t === "FREE" || t === "FREE_FACE") return "FREE_FACE"
   return t
 }
 
@@ -98,6 +105,15 @@ export function buildBlastBoundaryLoopPolygon(
   const sortedTop = [...slopeTopPoints].sort((a, b) => (a.id || 0) - (b.id || 0))
   const sortedUpper = [...upperPoints].sort((a, b) => (a.id || 0) - (b.id || 0))
 
+  if (sortedUpper.length === 0) {
+    if (sortedTop.length < 3) return null
+    return {
+      polygonVertices: sortedTop.map((p) => [p.x, p.y]),
+      nTop: sortedTop.length,
+      nUpper: 0,
+    }
+  }
+
   if (sortedTop.length < 1 || sortedUpper.length < 1) return null
 
   const loopPoints: Array<{ x: number; y: number }> = []
@@ -135,21 +151,20 @@ export function getSortedTopUpperForBoundary(
 
   const sortedTop = [...slopeTopPoints].sort((a, b) => (a.id || 0) - (b.id || 0))
   const sortedUpper = [...upperPoints].sort((a, b) => (a.id || 0) - (b.id || 0))
+  if (sortedUpper.length === 0) {
+    return sortedTop.length >= 3 ? { sortedTop, sortedUpper } : null
+  }
   if (sortedTop.length < 1 || sortedUpper.length < 1) return null
   return { sortedTop, sortedUpper }
 }
 
 export function computeBlastBoundaryConfigSignature(
   sortedTop: Array<{ x: number; y: number }>,
-  sortedUpper: Array<{ x: number; y: number }>
+  sortedUpper?: Array<{ x: number; y: number }>
 ): string {
-  const nTop = sortedTop.length
-  const nUpper = sortedUpper.length
-  if (nTop < 1 || nUpper < 1) return "0"
-  const groups = buildBlastBoundaryLogicalGroups(nTop, nUpper)
-  const microCount = Math.max(0, nTop - 1) + 1 + Math.max(0, nUpper - 1) + 1
-  const t0 = sortedTop[0]
-  const u0 = sortedUpper[0]
-  const uL = sortedUpper[nUpper - 1]
-  return `lg|${groups.length}|${microCount}|${nTop}|${nUpper}|t0:${t0.x},${t0.y}|u0:${u0.x},${u0.y}|uL:${uL.x},${uL.y}`
+  const points = sortedUpper?.length ? [...sortedTop, ...sortedUpper] : sortedTop
+  if (points.length < 3) return "0"
+  const first = points[0]
+  const last = points[points.length - 1]
+  return `loop|${points.length}|first:${first.x},${first.y}|last:${last.x},${last.y}`
 }

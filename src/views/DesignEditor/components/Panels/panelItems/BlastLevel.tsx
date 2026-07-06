@@ -10,6 +10,7 @@ import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen";
 import { nanoid } from "nanoid";
 import { Modal, ModalHeader, ModalBody, ModalFooter, SIZE, ROLE } from "baseui/modal";
 import { useImageStore, useRockStore } from "~/store/imageStore";
+import { useRockSpeciesStore } from "~/store/rockSpeciesStore";
 import { ChevronLeft, ChevronRight } from "baseui/icon";
 import { useRockStructureStore } from '~/store/rockStructureStore';
 import { useRockStructureFaceStore } from '~/store/rockStructureFaceStore';
@@ -68,8 +69,7 @@ export default function () {
 
   // Global state variables
   // const setSelectedStrength = useRockStore((state) => state.setSelectedStrength);
-  const selectedRockTypeId = useRockStore((state) => state.selectedRockTypeId) || null;
-  const setSelectedRockTypeId = useRockStore((state) => state.setSelectedRockTypeId);
+  const selectedRockTypeId = useRockSpeciesStore((state) => state.selectedRockTypeId) || null;
   const rockStructureStore = useRockStructureStore((state) => state.selectedScore) || 0;
   const cementing = useRockStructureFaceStore((state) => state.selectedValues.cementing) || 0;
   const roughness = useRockStructureFaceStore((state) => state.selectedValues.roughness) || 0;
@@ -102,8 +102,6 @@ export default function () {
   const ucs = Number(Number(rockStrength) * 1000000);
   const structureScore = String(rockStructureStore);
   const structuralPlaneScore = Number(totalScore);
-  const rockLEvel = "";
-
   useEffect(() => {
     const sendDataToApi = async () => {
       try {
@@ -150,7 +148,7 @@ export default function () {
     };
 
     sendDataToApi();
-  }, [rockId, ucs, structureScore, structuralPlaneScore, rockLEvel]);
+  }, [rockId, ucs, structureScore, structuralPlaneScore]);
 
   useEffect(() => {
     if (imageList.length > 0) {

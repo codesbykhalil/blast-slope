@@ -165,6 +165,8 @@ export default function AutoHole() {
     blastBoundaryLoopUpperBoundaryPoints?.length > 0
       ? blastBoundaryLoopUpperBoundaryPoints.length
       : upperBoundaryData.length
+  const isSavedManualBoundaryLoop =
+    blastBoundaryLoopSlopeTopPoints?.length >= 3 && nUpperBoundary === 0
 
   const loopPreview = buildBlastBoundaryLoopPolygon({
     blastBoundaryLoopSlopeTopPoints,
@@ -172,6 +174,7 @@ export default function AutoHole() {
     coordTableData,
     upperBoundaryData,
   })
+  const hasUpperBoundaryOrManualLoop = nUpperBoundary >= 1 || isSavedManualBoundaryLoop
   /** 几何上只需闭环顶点数 ≥3（见 slopeLayoutBoundary 拼环逻辑），不要求「上坡面标记 ≥3」 */
   const hasValidData =
     loopPreview !== null && (loopPreview.polygonVertices?.length ?? 0) >= 3
@@ -477,7 +480,9 @@ export default function AutoHole() {
   }, [hasUnsavedChanges, holeTableData])
 
   // 一键布孔处理函数
-  const handleAutoHole = useCallback(async () => {
+  const handleAutoHole = useCallback(async (adaptiveTypeOverride?: 'rectangular' | 'plum') => {
+    const selectedAdaptiveType = adaptiveTypeOverride ?? adaptiveType
+
     if (!hasValidData) {
       setResult(DATA_INSUFFICIENT_MSG)
       return
@@ -488,7 +493,7 @@ export default function AutoHole() {
       return
     }
 
-    if (holeMethod === 'adaptive' && !adaptiveType) {
+    if (holeMethod === 'adaptive' && !selectedAdaptiveType) {
       setResult("请先选择自适应布孔方式（矩形或梅花形）")
       return
     }
@@ -520,7 +525,7 @@ export default function AutoHole() {
       const maxRows =
         holeMethod === "row" && rowCount > 0 ? Math.min(500, Math.floor(rowCount)) : 200
 
-      const holePattern = adaptiveType === "plum" ? "TRIANGULAR" : "RECTANGULAR"
+      const holePattern = selectedAdaptiveType === "plum" ? "TRIANGULAR" : "RECTANGULAR"
       const permanentBoundarySpacing =
         holeMethod === "adaptive" ? Math.max(0, adjustmentThreshold) : undefined
 
@@ -577,7 +582,10 @@ export default function AutoHole() {
         )
       )
 
-      const methodLabel = data.algorithm === "permanent" ? "自适应布孔（永久边）" : "按排布孔（可变边）"
+      const methodLabel =
+        holeMethod === "adaptive"
+          ? `自适应布孔（${selectedAdaptiveType === "plum" ? "梅花形" : "矩形"}）`
+          : "按排布孔（可变边）"
       let resultMsg = `布孔成功（${methodLabel}）！共 ${holesFlat.length} 个炮孔`
       setResult(resultMsg)
 
@@ -663,11 +671,16 @@ export default function AutoHole() {
             </Block>
             <Block
               $style={{
-                ...(nUpperBoundary >= 1 ? successTextStyle : errorTextStyle),
+                ...(hasUpperBoundaryOrManualLoop ? successTextStyle : errorTextStyle),
                 marginBottom: "4px",
               }}
             >
-              上边界折线顶点: {nUpperBoundary} 个 {nUpperBoundary >= 1 ? "✓" : "(需≥1)"}
+              上边界折线顶点: {nUpperBoundary} 个{" "}
+              {hasUpperBoundaryOrManualLoop
+                ? isSavedManualBoundaryLoop
+                  ? "（手动闭环不需要）"
+                  : "✓"
+                : "(需≥1)"}
             </Block>
             <Block
               $style={{
@@ -924,7 +937,11 @@ export default function AutoHole() {
                       backgroundColor: adaptiveType !== "plum" ? "transparent" : "rgba(40, 85, 252, 0.08)"
                     }
                   }}
-                  onClick={() => setAdaptiveType('rectangular')}
+                  onClick={() => {
+                    if (isProcessing) return
+                    setAdaptiveType('rectangular')
+                    void handleAutoHole('rectangular')
+                  }}
                 >
                   矩形布孔
                 </Block>
@@ -945,7 +962,11 @@ export default function AutoHole() {
                       backgroundColor: adaptiveType === "plum" ? "transparent" : "rgba(40, 85, 252, 0.08)"
                     }
                   }}
-                  onClick={() => setAdaptiveType('plum')}
+                  onClick={() => {
+                    if (isProcessing) return
+                    setAdaptiveType('plum')
+                    void handleAutoHole('plum')
+                  }}
                 >
                   梅花形布孔
                 </Block>
@@ -983,7 +1004,7 @@ export default function AutoHole() {
                       e.currentTarget.blur()
                     }
                   }}
-                  placeholder="0 表示使用后端默认（孔距一半）"
+                  placeholder="0 表示自动使用孔距一半"
                   style={{
                     width: "100%",
                     padding: "8px",
@@ -998,7 +1019,7 @@ export default function AutoHole() {
           )}
           <div
             className={css((hasValidData && holeMethod && (holeMethod === 'row' || (holeMethod === 'adaptive' && adaptiveType))) ? primaryButtonStyle : primaryDisabledStyle)}
-            onClick={(hasValidData && holeMethod && (holeMethod === 'row' || (holeMethod === 'adaptive' && adaptiveType)) && !isProcessing) ? handleAutoHole : undefined}
+            onClick={(hasValidData && holeMethod && (holeMethod === 'row' || (holeMethod === 'adaptive' && adaptiveType)) && !isProcessing) ? () => { void handleAutoHole() } : undefined}
             style={isProcessing ? { cursor: "wait" } : undefined}
           >
             <div style={(hasValidData && holeMethod && (holeMethod === 'row' || (holeMethod === 'adaptive' && adaptiveType))) ? primaryButtonTextStyle : disabledTextStyle}>

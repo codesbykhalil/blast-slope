@@ -228,14 +228,14 @@ export interface BuildSlopeLayoutRequestContext {
   holePattern: "RECTANGULAR" | "TRIANGULAR"
   /** 前端布孔方式：按排(variable) / 自适应(permanent) */
   holeMethod: "row" | "adaptive"
-  /** 永久边自适应孔距（<=0 或 undefined 将按后端默认行为处理） */
+  /** 永久边自适应孔距（<=0 或 undefined 时按孔距一半发送） */
   permanentBoundarySpacing?: number
 }
 
 /**
  * 组装请求体并选择端点：
  * - 按排布孔 -> /api/variable/layout
- * - 自适应布孔 -> /api/permanent/layout
+ * - 自适应布孔 -> /api/v1/hole-layout/permanent/rectangular 或 /api/v1/hole-layout/permanent/triangular
  */
 export function buildSlopeLayoutRequestPayload(ctx: BuildSlopeLayoutRequestContext): {
   url: string
@@ -272,7 +272,7 @@ export function buildSlopeLayoutRequestPayload(ctx: BuildSlopeLayoutRequestConte
   const normalizedPBS =
     typeof ctx.permanentBoundarySpacing === "number" && ctx.permanentBoundarySpacing > 0
       ? ctx.permanentBoundarySpacing
-      : null
+      : ctx.holeSpacing / 2
 
   const base = {
     polygon_vertices: polygonVertices,
@@ -286,11 +286,16 @@ export function buildSlopeLayoutRequestPayload(ctx: BuildSlopeLayoutRequestConte
   }
 
   if (ctx.holeMethod === "adaptive") {
+    const endpoint =
+      ctx.holePattern === "TRIANGULAR"
+        ? "/api/v1/hole-layout/permanent/triangular"
+        : "/api/v1/hole-layout/permanent/rectangular"
+
     return {
-      url: getSlopeLayoutApiUrl("/api/permanent/layout"),
+      url: getSlopeLayoutApiUrl(endpoint),
       body: {
+        algorithm: "ADAPTIVE",
         ...base,
-        hole_pattern: ctx.holePattern,
       },
     }
   }

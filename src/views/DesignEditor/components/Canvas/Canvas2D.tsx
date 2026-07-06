@@ -772,6 +772,16 @@ export default function Canvas2D({ canvasRef = useRef<HTMLDivElement>(null) }: C
           borderRadius: "8px" 
       }} />
 
+      <div
+        id="blast-area-plane-canvas-host"
+        style={{
+          position: 'absolute',
+          inset: 0,
+          zIndex: 1,
+          pointerEvents: 'none'
+        }}
+      />
+
       {/* 立方体视图控制器 */}
       <div style={{
         position: 'absolute',
