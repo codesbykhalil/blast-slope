@@ -1,16 +1,22 @@
 import PanelItem from "./PanelItem"
 import PanelsList from "./PanelsList"
-import BlastArea from "./panelItems/BlastArea"
 
 function Panels() {
   return (
-    <>
+    <div
+      style={{
+        position: "relative",
+        width: "80px",
+        flex: "0 0 80px",
+        height: "100%",
+        display: "flex",
+        zIndex: 30,
+        overflow: "visible",
+      }}
+    >
       <PanelsList />
       <PanelItem />
-      <div style={{ position: "absolute", left: "-10000px", top: 0, width: 0, height: 0 }}>
-        <BlastArea mode="tailOnly" embedded portalHost />
-      </div>
-    </>
+    </div>
   )
 }
 

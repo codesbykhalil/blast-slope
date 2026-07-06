@@ -33,19 +33,42 @@ function PanelsList() {
 
   return (
     <Block
-      id="EditorPanelItem"
+      id="EditorPanelItemViewport"
       $style={{
-        background: "#FFFFFF",
-        width: isSidebarOpen ? `${SIDEBAR_WIDTH}px` : 0,
-        flex: "none",
-        borderRight: "1px solid #d7d8e3",
-        borderLeft: "1px solid #d7d8e3",
-        display: "flex",
-        transition: "ease width 0.3s",
+        position: "absolute",
+        left: "80px",
+        top: 0,
+        bottom: 0,
+        width: `${SIDEBAR_WIDTH}px`,
+        flex: "0 0 auto",
         overflow: "hidden",
+        pointerEvents: isSidebarOpen ? "auto" : "none",
+        zIndex: 1,
       }}
     >
-      {Component && <Component />}
+      <Block
+        id="EditorPanelItem"
+        $style={{
+          position: "absolute",
+          left: 0,
+          top: 0,
+          bottom: 0,
+          background: "#FFFFFF",
+          width: `${SIDEBAR_WIDTH}px`,
+          minWidth: `${SIDEBAR_WIDTH}px`,
+          borderRight: "1px solid #d7d8e3",
+          borderLeft: "1px solid #d7d8e3",
+          display: "flex",
+          transform: isSidebarOpen ? "translateX(0)" : "translateX(-100%)",
+          opacity: isSidebarOpen ? 1 : 0,
+          transition: "transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.18s ease",
+          overflow: "hidden",
+          boxShadow: isSidebarOpen ? "8px 0 24px rgba(15, 23, 42, 0.08)" : "none",
+          willChange: "transform, opacity",
+        }}
+      >
+        {Component && <Component />}
+      </Block>
     </Block>
   )
 }
