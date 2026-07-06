@@ -236,7 +236,7 @@ export default function Toolbar() {
       >
         工具栏
       </div>
-      
+
       <button
         onClick={handleManualPointSelection}
         className={css({
@@ -374,7 +374,7 @@ export default function Toolbar() {
       >
         一键清除
       </button>
-      
+
       <div 
         onClick={() => setIsOpacityExpanded(!isOpacityExpanded)}
         className={css({

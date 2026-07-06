@@ -26,6 +26,7 @@ import {
   buttonSizes,
   buttonTypography,
   primaryButtonStyle,
+  primaryDisabledStyle,
   primaryButtonStyleWithPosition,
   primaryButtonTextStyle,
   secondaryButtonStyle,
@@ -60,6 +61,7 @@ import {
   sectionTitleContainerStyle,
   sectionTitleBarStyle,
 } from "~/styles/typographyStyles"
+
 type BlastBoundaryLogicalGroup = {
   label: "top" | "bridge" | "upper" | "close"
   microIndices: number[]
@@ -77,32 +79,6 @@ type ManualBoundaryRow = {
   boundaryLine: string
   boundaryType: ManualBoundaryTypeValue
 }
-
-type BlastBoundaryHoleMarker = {
-  seq: number
-  x: number
-  y: number
-  z?: number
-}
-
-type BlastBoundaryObjectTooltip =
-  | {
-      kind: "hole"
-      seq: number
-      x: number
-      y: number
-      z?: number
-      clientX: number
-      clientY: number
-    }
-  | {
-      kind: "segment"
-      index: number
-      type: BoundaryType
-      length: number
-      clientX: number
-      clientY: number
-    }
 
 function normalizeManualBoundaryRows(rows: ManualBoundaryRow[]): ManualBoundaryRow[] {
   return rows.map((row, index) => ({
@@ -122,7 +98,9 @@ function normalizeBoundaryType(value: string | undefined): BoundaryType {
 }
 
 function hasManualBoundaryCoordinates(row: Pick<ManualBoundaryRow, "x" | "y">): boolean {
-  return Number.isFinite(Number(row.x)) && Number.isFinite(Number(row.y))
+  const xText = String(row.x ?? "").trim()
+  const yText = String(row.y ?? "").trim()
+  return xText !== "" && yText !== "" && Number.isFinite(Number(xText)) && Number.isFinite(Number(yText))
 }
 
 function resolveManualBoundaryType(
@@ -206,19 +184,6 @@ function computeManualBoundaryRowsSignature(rows: ManualBoundaryRow[]): string {
   return computeBlastBoundaryConfigSignature(points)
 }
 
-function getBlastSegmentTooltipAnchor(
-  cache: Array<{ x1: number; y1: number; x2: number; y2: number }>,
-  segmentIndex: number,
-  rect: DOMRect
-): { clientX: number; clientY: number } | null {
-  if (segmentIndex < 0 || segmentIndex >= cache.length) return null
-  const segment = cache[segmentIndex]
-  return {
-    clientX: rect.left + (segment.x1 + segment.x2) / 2,
-    clientY: rect.top + (segment.y1 + segment.y2) / 2,
-  }
-}
-
 type BlastAreaMode = "full" | "manualOnly" | "tailOnly"
 
 type BlastAreaProps = {
@@ -235,7 +200,6 @@ export default function BlastArea({
   const showHeader = !embedded
   const showManualBoundary = mode !== "tailOnly"
   const showTailSections = mode !== "manualOnly"
-  const canRenderBlastAreaPlane = showManualBoundary
   const ContentWrapper = embedded ? React.Fragment : Scrollable
   const contentWrapperProps = embedded ? {} : {}
   const selectionPoints = useSelectionStore((state) => state.points)
@@ -270,6 +234,8 @@ export default function BlastArea({
     setManualBoundaryRows,
     setBlastAreaPlaneOpen: setShowBlastAreaPlane,
     setBlastAreaPlaneAvailable,
+    setBlastAreaPlaneData,
+    setBlastAreaPlaneSegmentType,
     resetState
   } = useBlastAreaStore()
   const [showConfirmDialog, setShowConfirmDialog] = useState(false)
@@ -581,43 +547,8 @@ export default function BlastArea({
   type BoundarySegmentType = BoundaryType
   const [segmentTypes, setSegmentTypes] = useState<BoundarySegmentType[]>([])
   const [selectedSegmentIndex, setSelectedSegmentIndex] = useState<number | null>(null)
-  const [blastBoundaryHoleMarkers, setBlastBoundaryHoleMarkers] = useState<BlastBoundaryHoleMarker[]>([])
-  const [highlightedBlastBoundaryHole, setHighlightedBlastBoundaryHole] = useState<number | null>(null)
-  const showBlastBoundaryHoleLabels = true
-  const [blastBoundaryObjectTooltip, setBlastBoundaryObjectTooltip] =
-    useState<BlastBoundaryObjectTooltip | null>(null)
   const initialSegmentTypesRef = useRef<BoundarySegmentType[]>([])
 
-  const blastBoundaryCanvasWrapRef = useRef<HTMLDivElement | null>(null)
-  const blastBoundaryCanvasRef = useRef<HTMLCanvasElement | null>(null)
-  const segmentScreenCacheRef = useRef<Array<{ x1: number; y1: number; x2: number; y2: number }>>([])
-  const holeScreenCacheRef = useRef<Array<BlastBoundaryHoleMarker & { sx: number; sy: number }>>([])
-  const blastBoundaryObjectTooltipRef = useRef<HTMLDivElement | null>(null)
-
-  const closeBlastSegmentPopover = useCallback(() => {
-    setSelectedSegmentIndex(null)
-    setBlastBoundaryObjectTooltip(null)
-    blastBoundaryCanvasRef.current?.focus({ preventScroll: true })
-  }, [])
-  const closeBlastAreaPlane = useCallback(() => {
-    setShowBlastAreaPlane(false)
-    closeBlastSegmentPopover()
-  }, [closeBlastSegmentPopover])
-
-  useEffect(() => {
-    if (!canRenderBlastAreaPlane) return
-    return () => {
-      setShowBlastAreaPlane(false)
-    }
-  }, [canRenderBlastAreaPlane, setShowBlastAreaPlane])
-
-  const handleDownloadBlastBoundaryCanvas = useCallback(() => {
-    const canvas = blastBoundaryCanvasRef.current
-    if (!canvas) return
-
-    const frame = window.requestAnimationFrame(syncBlastAreaPlaneHost)
-    return () => window.cancelAnimationFrame(frame)
-  }, [showBlastAreaPlane])
   const manualBoundaryLoopPoints = useMemo(() => {
     const points = manualBoundaryRows
       .filter((row) => hasManualBoundaryCoordinates(row))
@@ -632,6 +563,11 @@ export default function BlastArea({
     if (points.length < 3) return []
     return [...points, { ...points[0] }]
   }, [manualBoundaryRows])
+  const validManualBoundaryPointCount = useMemo(
+    () => manualBoundaryRows.filter((row) => hasManualBoundaryCoordinates(row)).length,
+    [manualBoundaryRows]
+  )
+  const canDrawManualBoundaryPlane = validManualBoundaryPointCount >= 3 && !isSavingManualBoundary
 
   const blastBoundarySegments = useMemo(() => {
     if (manualBoundaryLoopPoints.length < 4) return []
@@ -674,55 +610,10 @@ export default function BlastArea({
     VARIABLE: "可变边界",
     PERMANENT: "永久边界"
   }
-  const segmentTypeColorMap: Record<BoundarySegmentType, string> = {
-    FREE_FACE: "#16a34a",
-    VARIABLE: "#2563eb",
-    PERMANENT: "#dc2626"
-  }
-  const formatScaleLabel = (value: number) => {
-    if (value >= 1000) return `${Number((value / 1000).toFixed(value >= 10000 ? 0 : 1))} km`
-    if (value >= 1) return `${Number(value.toFixed(value >= 10 ? 0 : 1))} m`
-    return `${Number((value * 100).toFixed(0))} cm`
-  }
-  const formatTooltipNumber = (value: number, digits = 1) =>
-    Number.isFinite(value) ? Number(value.toFixed(digits)).toString() : "-"
-  const getBoundarySegmentLength = useCallback((index: number) => {
-    const seg = blastBoundarySegments[index]
-    if (!seg) return 0
-    return Math.hypot(seg.end.x - seg.start.x, seg.end.y - seg.start.y)
-  }, [blastBoundarySegments])
-  const showBoundarySegmentTooltip = useCallback((
-    index: number,
-    anchor: { clientX: number; clientY: number }
-  ) => {
-    setBlastBoundaryObjectTooltip({
-      kind: "segment",
-      index,
-      type: segmentTypes[index] || "FREE_FACE",
-      length: getBoundarySegmentLength(index),
-      clientX: anchor.clientX,
-      clientY: anchor.clientY,
-    })
-  }, [getBoundarySegmentLength, segmentTypes])
   const selectBlastBoundarySegment = useCallback((index: number) => {
-    const canvas = blastBoundaryCanvasRef.current
-    const cache = segmentScreenCacheRef.current
-    if (!canvas || !cache?.length || index < 0 || index >= cache.length) return
-
-    const rect = canvas.getBoundingClientRect()
-    const anchor = getBlastSegmentTooltipAnchor(cache, index, rect)
-    if (!anchor) return
-
+    if (index < 0 || index >= blastBoundarySegments.length) return
     setSelectedSegmentIndex(index)
-    showBoundarySegmentTooltip(index, anchor)
-  }, [showBoundarySegmentTooltip])
-  const holeLabelStep = useMemo(() => {
-    const count = blastBoundaryHoleMarkers.length
-    if (count <= 80) return 1
-    if (count <= 180) return 5
-    if (count <= 420) return 10
-    return 20
-  }, [blastBoundaryHoleMarkers.length])
+  }, [blastBoundarySegments.length])
   const [activeTooltip, setActiveTooltip] = useState<string | null>(null)
   const [tooltipPosition, setTooltipPosition] = useState<{x: number, y: number}>({x: 0, y: 0})
   const createInputHandler = (prefix: string, updateFunction: (id: number, field: 'x' | 'y', value: number) => void) => {
@@ -795,17 +686,6 @@ export default function BlastArea({
     setManualBoundaryRedoStack([])
   }
 
-  const syncManualBoundaryRowsFromSegmentType = (logicalIndex: number, type: BoundarySegmentType) => {
-    setManualBoundaryRows((prev) => {
-      let segmentIndex = -1
-      return prev.map((row) => {
-        if (!hasManualBoundaryCoordinates(row)) return row
-        segmentIndex += 1
-        return segmentIndex === logicalIndex ? { ...row, boundaryType: type } : row
-      })
-    })
-  }
-
   const getManualBoundarySegmentTypes = (rows: ManualBoundaryRow[]) =>
     rows
       .filter((row) => hasManualBoundaryCoordinates(row))
@@ -826,29 +706,6 @@ export default function BlastArea({
     initialSegmentTypesRef.current = [...nextTypes]
     setHasBoundaryLineModified(false)
     writeBoundarySegmentTypes(nextSignature, nextTypes)
-  }
-
-  const updateBoundarySegmentType = (index: number, nextType: BoundarySegmentType) => {
-    const sourceTypes =
-      segmentTypes.length === blastBoundaryMicroCount
-        ? segmentTypes
-        : getManualBoundarySegmentTypes(manualBoundaryRows)
-    if (index < 0 || index >= sourceTypes.length) return
-
-    const curType = sourceTypes[index] || "FREE_FACE"
-    if (nextType === curType) return
-
-    const nextTypes = sourceTypes.map((type, typeIndex) =>
-      typeIndex === index ? nextType : type
-    )
-    setSegmentTypes(nextTypes)
-    writeBoundarySegmentTypes(boundarySignature, nextTypes)
-    setBlastBoundaryObjectTooltip((prev) =>
-      prev?.kind === "segment" && prev.index === index
-        ? { ...prev, type: nextType }
-        : prev
-    )
-    syncManualBoundaryRowsFromSegmentType(index, nextType)
   }
 
   const handleManualBoundaryChange = (id: number, field: ManualBoundaryField, value: string) => {
@@ -873,18 +730,27 @@ export default function BlastArea({
 
     setManualBoundaryRows(nextRows)
     syncManualBoundarySegmentTypes(nextRows)
-    if (field === "boundaryType" && hasManualBoundaryCoordinates(target)) {
-      const validRowIndex = nextRows
+
+    if (field === "boundaryType") {
+      const segmentIndex = nextRows
         .filter((row) => hasManualBoundaryCoordinates(row))
         .findIndex((row) => row.id === id)
-      const nextType = normalizeBoundaryType(value)
-      setBlastBoundaryObjectTooltip((prev) =>
-        prev?.kind === "segment" && prev.index === validRowIndex
-          ? { ...prev, type: nextType }
-          : prev
-      )
+
+      if (segmentIndex >= 0) {
+        const nextType = normalizeBoundaryType(value)
+        const nextTypes = getManualBoundarySegmentTypes(nextRows)
+        setBlastAreaPlaneSegmentType(segmentIndex, nextType)
+        eventBus.emit("updateBlastAreaClosedLoopSegmentTypes", {
+          signature: computeManualBoundaryRowsSignature(nextRows),
+          segmentTypes: nextTypes,
+        })
+      }
+      return
     }
 
+    setBlastAreaPlaneAvailable(false)
+    setShowBlastAreaPlane(false)
+    setBlastAreaPlaneData(null)
   }
 
   const handleManualBoundaryUndo = () => {
@@ -926,6 +792,9 @@ export default function BlastArea({
       }))
     setManualBoundaryRows(nextRows)
     syncManualBoundarySegmentTypes(nextRows)
+    setBlastAreaPlaneAvailable(false)
+    setShowBlastAreaPlane(false)
+    setBlastAreaPlaneData(null)
     showGlobalMessage("success", "清空成功")
   }
 
@@ -958,6 +827,9 @@ export default function BlastArea({
       )
       setManualBoundaryRows(nextRows)
       syncManualBoundarySegmentTypes(nextRows)
+      setBlastAreaPlaneAvailable(false)
+      setShowBlastAreaPlane(false)
+      setBlastAreaPlaneData(null)
     }
 
     const parseTask =
@@ -997,11 +869,11 @@ export default function BlastArea({
   }
 
   const handleManualBoundaryDrawPlaneImplemented = async () => {
-    if (showBlastAreaPlane) {
-      closeBlastAreaPlane()
+    if (isSavingManualBoundary) return
+    if (!canDrawManualBoundaryPlane) {
+      showGlobalMessage("error", "\u8bf7\u81f3\u5c11\u8f93\u5165 3 \u4e2a\u6709\u6548\u8fb9\u754c\u70b9")
       return
     }
-    if (isSavingManualBoundary) return
 
     const points = manualBoundaryRows
       .map((row) => {
@@ -1091,6 +963,18 @@ export default function BlastArea({
     setBoundaryConfig({
       signature,
       segmentTypes: segmentTypesForLoop,
+    })
+    setBlastAreaPlaneData({
+      points: points.map((point) => ({
+        id: point.id,
+        x: point.x,
+        y: point.y,
+        z: point.z,
+        boundaryType: normalizeBoundaryType(point.boundaryType),
+      })),
+      segmentTypes: segmentTypesForLoop,
+      holes: [],
+      highlightedHoleSeq: null,
     })
     lastBoundarySignatureRef.current = signature
     setSegmentTypes(segmentTypesForLoop)
@@ -1195,6 +1079,7 @@ export default function BlastArea({
     setHasBoundaryLineModified(false)
     setBlastAreaPlaneAvailable(false)
     setShowBlastAreaPlane(false)
+    setBlastAreaPlaneData(null)
     setSegmentTypes([])
     setSelectedSegmentIndex(null)
     eventBus.emit('drawSlopeLines', { topPoints: [], bottomPoints: [] })
@@ -1513,13 +1398,15 @@ export default function BlastArea({
     setBlastAreaDrawEnabled(hasData)
   }, [coordTableData, selectionPoints, setBlastAreaDrawEnabled])
   React.useEffect(() => {
-    const canOpenBoundaryPlane =
-      blastBoundarySegments.length > 0
-    setBlastAreaPlaneAvailable(canOpenBoundaryPlane)
-    if (!canOpenBoundaryPlane && showBlastAreaPlane) {
+    const hasBoundaryPlaneSource = blastBoundarySegments.length > 0
+    if (hasBoundaryPlaneSource) return
+
+    setBlastAreaPlaneAvailable(false)
+    setBlastAreaPlaneData(null)
+    if (showBlastAreaPlane) {
       setShowBlastAreaPlane(false)
     }
-  }, [blastBoundarySegments.length])
+  }, [blastBoundarySegments.length, setBlastAreaPlaneAvailable, setBlastAreaPlaneData, setShowBlastAreaPlane, showBlastAreaPlane])
   React.useEffect(() => {
     if (!showBlastAreaPlane) return
     if (blastAreaPlaneAvailable !== true) return
@@ -1600,458 +1487,6 @@ export default function BlastArea({
     setHasBoundaryLineModified(modified)
   }, [segmentTypes, showBlastAreaPlane])
 
-  React.useEffect(() => {
-    if (!canRenderBlastAreaPlane) return
-
-    const unsubscribe = eventBus.on("displayBlastBoundaryHoles", (data?: {
-      holes?: Array<{ seq?: number; x: number; y: number; z?: number }>
-      highlightIndex?: number | null
-    }) => {
-      const nextHoles = (data?.holes || [])
-        .map((hole, index) => ({
-          seq: Number(hole.seq ?? index + 1),
-          x: Number(hole.x),
-          y: Number(hole.y),
-          z: hole.z === undefined ? undefined : Number(hole.z),
-        }))
-        .filter((hole) => Number.isFinite(hole.x) && Number.isFinite(hole.y))
-
-      setBlastBoundaryHoleMarkers(nextHoles)
-      setHighlightedBlastBoundaryHole(data?.highlightIndex ?? null)
-      if (nextHoles.length > 0) {
-        setShowBlastAreaPlane(true)
-      }
-    })
-
-    return () => unsubscribe()
-  }, [canRenderBlastAreaPlane, setShowBlastAreaPlane])
-  React.useEffect(() => {
-    if (!showBlastAreaPlane) return
-    if (!boundarySignature || boundarySignature === "0") return
-    if (boundaryConfigSignature !== boundarySignature) return
-    if (!Array.isArray(boundarySegmentTypes)) return
-    if (boundarySegmentTypes.length !== blastBoundaryMicroCount) return
-
-    const nextTypes = boundarySegmentTypes.map((type) => normalizeBoundaryType(type))
-    eventBus.emit("updateBlastAreaClosedLoopSegmentTypes", {
-      signature: boundarySignature,
-      segmentTypes: nextTypes,
-    })
-  }, [
-    showBlastAreaPlane,
-    boundarySignature,
-    boundaryConfigSignature,
-    boundarySegmentTypes,
-    blastBoundaryMicroCount,
-  ])
-  React.useEffect(() => {
-    if (!showBlastAreaPlane) return
-    if (!blastAreaPlaneAvailable) return
-    if (!blastBoundarySegments.length) return
-
-    const canvas = blastBoundaryCanvasRef.current
-    const wrap = blastBoundaryCanvasWrapRef.current
-    if (!canvas || !wrap) return
-
-    const ctx = canvas.getContext("2d")
-    if (!ctx) return
-
-    const dpr = window.devicePixelRatio || 1
-    const width = Math.max(1, wrap.clientWidth)
-    const height = Math.max(1, wrap.clientHeight)
-
-    canvas.width = Math.floor(width * dpr)
-    canvas.height = Math.floor(height * dpr)
-    canvas.style.width = `${width}px`
-    canvas.style.height = `${height}px`
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-
-    const xs: number[] = []
-    const ys: number[] = []
-    blastBoundarySegments.forEach((seg) => {
-      xs.push(seg.start.x, seg.end.x)
-      ys.push(seg.start.y, seg.end.y)
-    })
-
-    const minX = Math.min(...xs)
-    const maxX = Math.max(...xs)
-    const minY = Math.min(...ys)
-    const maxY = Math.max(...ys)
-
-    const rangeX = maxX - minX || 1
-    const rangeY = maxY - minY || 1
-
-    const padX = Math.min(36, Math.max(24, Math.round(width * 0.04)))
-    const padTop = 56
-    const padBottom = 64
-    const drawableWidth = Math.max(1, width - padX * 2)
-    const drawableHeight = Math.max(1, height - padTop - padBottom)
-    const scale = Math.min(drawableWidth / rangeX, drawableHeight / rangeY)
-    const drawWidth = rangeX * scale
-    const drawHeight = rangeY * scale
-    const offsetX = padX + (drawableWidth - drawWidth) / 2
-    const offsetY = padTop + (drawableHeight - drawHeight) / 2
-    const drawingLeftX = offsetX
-    const drawingBottomY = offsetY + drawHeight
-
-    const toScreen = (p: { x: number; y: number }) => ({
-      x: (p.x - minX) * scale + offsetX,
-      y: (maxY - p.y) * scale + offsetY
-    })
-
-    const screenSegments = blastBoundarySegments.map((seg) => {
-      const s = toScreen(seg.start)
-      const e = toScreen(seg.end)
-      return { x1: s.x, y1: s.y, x2: e.x, y2: e.y }
-    })
-    segmentScreenCacheRef.current = screenSegments
-    holeScreenCacheRef.current = blastBoundaryHoleMarkers.map((hole) => {
-      const point = toScreen(hole)
-      return { ...hole, sx: point.x, sy: point.y }
-    })
-    ctx.clearRect(0, 0, width, height)
-    ctx.fillStyle = "#f8fafc"
-    ctx.fillRect(0, 0, width, height)
-
-    ctx.save()
-    ctx.strokeStyle = "rgba(148, 163, 184, 0.16)"
-    ctx.lineWidth = 1
-    const gridStep = 48
-    for (let x = offsetX % gridStep; x < width; x += gridStep) {
-      ctx.beginPath()
-      ctx.moveTo(x, 0)
-      ctx.lineTo(x, height)
-      ctx.stroke()
-    }
-    for (let y = offsetY % gridStep; y < height; y += gridStep) {
-      ctx.beginPath()
-      ctx.moveTo(0, y)
-      ctx.lineTo(width, y)
-      ctx.stroke()
-    }
-    ctx.restore()
-
-    if (blastBoundaryHoleMarkers.length > 0) {
-      const statText = showBlastBoundaryHoleLabels
-        ? `炮孔 ${blastBoundaryHoleMarkers.length} 个 · 编号每 ${holeLabelStep} 个显示`
-        : `炮孔 ${blastBoundaryHoleMarkers.length} 个 · 序号已隐藏`
-      ctx.save()
-      ctx.font = "600 12px system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial"
-      const statWidth = Math.max(208, ctx.measureText(statText).width + 28)
-      const statHeight = 30
-      const statX = drawingLeftX-48
-      const statY = Math.max(10, offsetY - statHeight - 10)
-      const statRadius = 15
-
-      ctx.beginPath()
-      ctx.moveTo(statX + statRadius, statY)
-      ctx.lineTo(statX + statWidth - statRadius, statY)
-      ctx.quadraticCurveTo(statX + statWidth, statY, statX + statWidth, statY + statRadius)
-      ctx.lineTo(statX + statWidth, statY + statHeight - statRadius)
-      ctx.quadraticCurveTo(statX + statWidth, statY + statHeight, statX + statWidth - statRadius, statY + statHeight)
-      ctx.lineTo(statX + statRadius, statY + statHeight)
-      ctx.quadraticCurveTo(statX, statY + statHeight, statX, statY + statHeight - statRadius)
-      ctx.lineTo(statX, statY + statRadius)
-      ctx.quadraticCurveTo(statX, statY, statX + statRadius, statY)
-      ctx.closePath()
-      ctx.fillStyle = "rgba(255, 255, 255, 0.86)"
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.28)"
-      ctx.lineWidth = 1
-      ctx.fill()
-      ctx.stroke()
-
-      ctx.fillStyle = "#334155"
-      ctx.textAlign = "left"
-      ctx.textBaseline = "middle"
-      ctx.fillText(statText, statX + 14, statY + statHeight / 2)
-      ctx.restore()
-    }
-
-    for (let i = 0; i < screenSegments.length; i++) {
-      const s = screenSegments[i]
-      const isSelected = selectedSegmentIndex !== null && selectedSegmentIndex === i
-      const type = segmentTypes[i] || "FREE_FACE"
-
-      ctx.beginPath()
-      ctx.moveTo(s.x1, s.y1)
-      ctx.lineTo(s.x2, s.y2)
-
-      if (selectedSegmentIndex === null) {
-
-        ctx.strokeStyle = segmentTypeColorMap[type] || "#3b82f6"
-        ctx.globalAlpha = 1
-        ctx.lineWidth = 2
-      } else if (isSelected) {
-        ctx.strokeStyle = segmentTypeColorMap[type] || "#3b82f6"
-        ctx.globalAlpha = 1
-        ctx.lineWidth = 4
-      } else {
-
-        ctx.strokeStyle = segmentTypeColorMap[type] || "#3b82f6"
-        ctx.globalAlpha = 0.28
-        ctx.lineWidth = 2
-      }
-
-      ctx.stroke()
-      ctx.globalAlpha = 1
-    }
-    if (blastBoundaryHoleMarkers.length > 0) {
-      const markerRadius = blastBoundaryHoleMarkers.length > 220 ? 4.5 : 5.5
-      holeScreenCacheRef.current.forEach((hole) => {
-        const point = { x: hole.sx, y: hole.sy }
-        const isHighlighted = highlightedBlastBoundaryHole !== null && highlightedBlastBoundaryHole === hole.seq
-        const shouldShowLabel =
-          showBlastBoundaryHoleLabels &&
-          !isHighlighted &&
-          (
-            hole.seq === 1 ||
-            hole.seq === blastBoundaryHoleMarkers.length ||
-            hole.seq % holeLabelStep === 0
-          )
-
-        ctx.save()
-        ctx.beginPath()
-        ctx.arc(point.x, point.y, isHighlighted ? markerRadius + 7 : markerRadius + 3, 0, Math.PI * 2)
-        ctx.fillStyle = isHighlighted ? "rgba(220, 38, 38, 0.16)" : "rgba(37, 99, 235, 0.12)"
-        ctx.fill()
-
-        ctx.beginPath()
-        ctx.arc(point.x, point.y, isHighlighted ? markerRadius + 2 : markerRadius, 0, Math.PI * 2)
-        ctx.fillStyle = isHighlighted ? "#dc2626" : "#2563eb"
-        ctx.fill()
-        ctx.lineWidth = 1.75
-        ctx.strokeStyle = "#ffffff"
-        ctx.stroke()
-
-        if (!shouldShowLabel) {
-          ctx.restore()
-          return
-        }
-
-        const label = String(hole.seq)
-        ctx.font = `${isHighlighted ? "700" : "650"} 11px system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial`
-        const textWidth = Math.max(22, ctx.measureText(label).width + 12)
-        const labelHeight = 18
-        const labelX = Math.min(width - textWidth - 10, Math.max(10, point.x + 8))
-        const labelY = Math.min(height - labelHeight - 10, Math.max(10, point.y - 20))
-        const radius = 9
-
-        ctx.beginPath()
-        ctx.moveTo(labelX + radius, labelY)
-        ctx.lineTo(labelX + textWidth - radius, labelY)
-        ctx.quadraticCurveTo(labelX + textWidth, labelY, labelX + textWidth, labelY + radius)
-        ctx.lineTo(labelX + textWidth, labelY + labelHeight - radius)
-        ctx.quadraticCurveTo(labelX + textWidth, labelY + labelHeight, labelX + textWidth - radius, labelY + labelHeight)
-        ctx.lineTo(labelX + radius, labelY + labelHeight)
-        ctx.quadraticCurveTo(labelX, labelY + labelHeight, labelX, labelY + labelHeight - radius)
-        ctx.lineTo(labelX, labelY + radius)
-        ctx.quadraticCurveTo(labelX, labelY, labelX + radius, labelY)
-        ctx.closePath()
-        ctx.fillStyle = isHighlighted ? "#dc2626" : "rgba(30, 64, 175, 0.88)"
-        ctx.fill()
-
-        ctx.fillStyle = "#ffffff"
-        ctx.textAlign = "center"
-        ctx.textBaseline = "middle"
-        ctx.fillText(label, labelX + textWidth / 2, labelY + labelHeight / 2 + 0.5)
-        ctx.restore()
-      })
-    }
-
-    const targetScaleWidth = Math.min(180, Math.max(84, width * 0.14))
-    const rawWorldLength = targetScaleWidth / scale
-    const exponent = Math.floor(Math.log10(rawWorldLength || 1))
-    const base = Math.pow(10, exponent)
-    const normalized = rawWorldLength / base
-    const niceMultiplier = normalized >= 5 ? 5 : normalized >= 2 ? 2 : 1
-    const worldScaleLength = niceMultiplier * base
-    const scaleBarWidth = Math.max(42, worldScaleLength * scale)
-    const scaleBarX = drawingLeftX
-    const scaleBarY = Math.min(height - 28, drawingBottomY + 28)
-    const scaleLabel = formatScaleLabel(worldScaleLength)
-
-    ctx.save()
-    ctx.lineCap = "round"
-    ctx.strokeStyle = "rgba(15, 23, 42, 0.78)"
-    ctx.lineWidth = 2
-    ctx.beginPath()
-    ctx.moveTo(scaleBarX, scaleBarY)
-    ctx.lineTo(scaleBarX + scaleBarWidth, scaleBarY)
-    ctx.stroke()
-    ctx.lineWidth = 1.5
-    ctx.beginPath()
-    ctx.moveTo(scaleBarX, scaleBarY - 5)
-    ctx.lineTo(scaleBarX, scaleBarY + 5)
-    ctx.moveTo(scaleBarX + scaleBarWidth, scaleBarY - 5)
-    ctx.lineTo(scaleBarX + scaleBarWidth, scaleBarY + 5)
-    ctx.stroke()
-    ctx.font = "600 12px system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial"
-    ctx.fillStyle = "rgba(15, 23, 42, 0.82)"
-    ctx.textAlign = "center"
-    ctx.textBaseline = "bottom"
-    ctx.fillText(scaleLabel, scaleBarX + scaleBarWidth / 2, scaleBarY - 7)
-    ctx.restore()
-
-    if (selectedSegmentIndex === null) {
-      ctx.fillStyle = "rgba(100, 116, 139, 0.9)"
-      ctx.font = "12px system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial"
-      ctx.textAlign = "center"
-      ctx.fillText("点击边界链选择类型", width / 2, 18)
-    }
-  }, [
-    showBlastAreaPlane,
-    blastAreaPlaneAvailable,
-    blastBoundarySegments,
-    boundarySignature,
-    selectedSegmentIndex,
-    segmentTypes,
-    blastBoundaryMicroCount,
-    blastBoundaryHoleMarkers,
-    highlightedBlastBoundaryHole,
-    holeLabelStep,
-    showBlastBoundaryHoleLabels
-  ])
-  React.useEffect(() => {
-    if (!showBlastAreaPlane) return
-
-    const canvas = blastBoundaryCanvasRef.current
-    if (!canvas) return
-
-    const handlePointerDown = (e: PointerEvent) => {
-      const rect = canvas.getBoundingClientRect()
-      const px = e.clientX - rect.left
-      const py = e.clientY - rect.top
-
-      const cache = segmentScreenCacheRef.current
-      if (!cache || cache.length === 0) return
-
-      const holeCache = holeScreenCacheRef.current
-      if (holeCache.length > 0) {
-        const markerRadius = holeCache.length > 220 ? 4.5 : 5.5
-        const holeThreshold = Math.max(12, markerRadius + 7)
-        let minHoleDist = Infinity
-        let holeCandidate: (BlastBoundaryHoleMarker & { sx: number; sy: number }) | null = null
-        for (const hole of holeCache) {
-          const dist = Math.hypot(px - hole.sx, py - hole.sy)
-          if (dist < minHoleDist) {
-            minHoleDist = dist
-            holeCandidate = hole
-          }
-        }
-
-        if (holeCandidate && minHoleDist <= holeThreshold) {
-          setHighlightedBlastBoundaryHole(holeCandidate.seq)
-          setSelectedSegmentIndex(null)
-          setBlastBoundaryObjectTooltip({
-            kind: "hole",
-            seq: holeCandidate.seq,
-            x: holeCandidate.x,
-            y: holeCandidate.y,
-            z: holeCandidate.z,
-            clientX: rect.left + holeCandidate.sx + 16,
-            clientY: rect.top + holeCandidate.sy,
-          })
-          eventBus.emit("selectBlastBoundaryHole", { index: holeCandidate.seq })
-          return
-        }
-      }
-
-      const pointToSegmentDistance = (
-        x: number,
-        y: number,
-        x1: number,
-        y1: number,
-        x2: number,
-        y2: number
-      ) => {
-        const dx = x2 - x1
-        const dy = y2 - y1
-        if (dx === 0 && dy === 0) return Math.hypot(x - x1, y - y1)
-        const t = ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy)
-        const tClamped = Math.max(0, Math.min(1, t))
-        const closestX = x1 + tClamped * dx
-        const closestY = y1 + tClamped * dy
-        return Math.hypot(x - closestX, y - closestY)
-      }
-
-      let minDist = Infinity
-      let candidate = -1
-      for (let i = 0; i < cache.length; i++) {
-        const seg = cache[i]
-        const dist = pointToSegmentDistance(px, py, seg.x1, seg.y1, seg.x2, seg.y2)
-        if (dist < minDist) {
-          minDist = dist
-          candidate = i
-        }
-      }
-
-      const threshold = 8
-      if (candidate >= 0 && minDist <= threshold) {
-        selectBlastBoundarySegment(candidate)
-      } else {
-        setSelectedSegmentIndex(null)
-        setBlastBoundaryObjectTooltip(null)
-      }
-    }
-
-    canvas.addEventListener("pointerdown", handlePointerDown)
-    return () => {
-      canvas.removeEventListener("pointerdown", handlePointerDown)
-    }
-  }, [showBlastAreaPlane, showBoundarySegmentTooltip])
-  React.useEffect(() => {
-    if (!showBlastAreaPlane || selectedSegmentIndex === null) return
-    const canvas = blastBoundaryCanvasRef.current
-    const wrap = blastBoundaryCanvasWrapRef.current
-    if (!canvas) return
-
-    const refreshAnchor = () => {
-      const cache = segmentScreenCacheRef.current
-      const idx = selectedSegmentIndex
-      if (!cache?.length || idx === null) return
-      const rect = canvas.getBoundingClientRect()
-      const next = getBlastSegmentTooltipAnchor(cache, idx, rect)
-      if (next) {
-        showBoundarySegmentTooltip(idx, next)
-      }
-    }
-
-    let timeoutId: ReturnType<typeof setTimeout>
-    const debounced = () => {
-      clearTimeout(timeoutId)
-      timeoutId = setTimeout(refreshAnchor, 80)
-    }
-
-    window.addEventListener("resize", debounced)
-    const ro =
-      wrap && typeof ResizeObserver !== "undefined" ? new ResizeObserver(debounced) : null
-    if (wrap && ro) ro.observe(wrap)
-
-    return () => {
-      clearTimeout(timeoutId)
-      window.removeEventListener("resize", debounced)
-      ro?.disconnect()
-    }
-  }, [showBlastAreaPlane, selectedSegmentIndex, showBoundarySegmentTooltip])
-  React.useEffect(() => {
-    if (!showBlastAreaPlane) return
-
-    const handleDocPointerDown = (e: PointerEvent) => {
-      const canvas = blastBoundaryCanvasRef.current
-      if (!canvas) return
-
-      const objectTooltip = blastBoundaryObjectTooltipRef.current
-      const target = e.target as Node
-      if (objectTooltip && objectTooltip.contains(target)) return
-
-      if (canvas.contains(target)) return
-
-      closeBlastSegmentPopover()
-    }
-
-    document.addEventListener("pointerdown", handleDocPointerDown)
-    return () => document.removeEventListener("pointerdown", handleDocPointerDown)
-  }, [showBlastAreaPlane, closeBlastSegmentPopover])
   const handleFileImport = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -2278,7 +1713,7 @@ export default function BlastArea({
                       .slice(0, rowIndex)
                       .filter((item) => hasManualBoundaryCoordinates(item)).length
                     const canSelectSegment =
-                      hasCoordinates && segmentIndex < segmentScreenCacheRef.current.length
+                      hasCoordinates && segmentIndex < blastBoundarySegments.length
                     const isRowSelected =
                       canSelectSegment && selectedSegmentIndex === segmentIndex
                     const rowCellStyle = isRowSelected
@@ -2388,12 +1823,12 @@ export default function BlastArea({
                 <button
                   type="button"
                   onClick={handleManualBoundaryDrawPlaneImplemented}
-                  disabled={isSavingManualBoundary}
-                  className={css(primaryButtonStyle)}
-                  style={{ cursor: isSavingManualBoundary ? "not-allowed" : "pointer" }}
+                  disabled={!canDrawManualBoundaryPlane}
+                  className={css(canDrawManualBoundaryPlane ? primaryButtonStyle : primaryDisabledStyle)}
+                  style={{ cursor: canDrawManualBoundaryPlane ? "pointer" : "not-allowed" }}
                 >
-                  <div style={primaryButtonTextStyle}>
-                    {isSavingManualBoundary ? "保存中..." : showBlastAreaPlane ? "关闭爆区平面图" : "确认并绘制爆区平面图"}
+                  <div style={canDrawManualBoundaryPlane ? primaryButtonTextStyle : disabledTextStyle}>
+                    {isSavingManualBoundary ? "保存中..." : "确认并绘制爆区平面图"}
                   </div>
                 </button>
               </div>
@@ -2833,169 +2268,6 @@ export default function BlastArea({
 
         </Block>
       </ContentWrapper>
-
-      {}
-      {canRenderBlastAreaPlane && createPortal(
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          width: "100%",
-          height: "100%",
-          background: "#f5f7fa",
-          zIndex: Z_INDEX.blastAreaPlane,
-          display: "block",
-          visibility: showBlastAreaPlane ? "visible" : "hidden",
-          opacity: showBlastAreaPlane ? 1 : 0,
-          pointerEvents: showBlastAreaPlane ? "auto" : "none",
-        }}
-      >
-          {}
-          <div
-            style={{
-              position: "absolute",
-              top: "92px",
-              right: "48px",
-              zIndex: Z_INDEX.blastAreaPlaneChild,
-              background: "rgba(255,255,255,0.86)",
-              border: "1px solid rgba(148, 163, 184, 0.26)",
-              borderRadius: "10px",
-              padding: "10px 12px",
-              display: "flex",
-              flexDirection: "column",
-              gap: "7px",
-              minWidth: "142px",
-              boxShadow: "0 14px 36px rgba(15, 23, 42, 0.10)",
-            }}
-          >
-            <div style={{ fontSize: 12, fontWeight: 600, color: "#374151", marginBottom: 2 }}>图例</div>
-            {SEGMENT_TYPE_OPTIONS.map((t) => (
-              <div key={t} style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: 12, color: "#374151" }}>
-                <span
-                  style={{
-                    width: "18px",
-                    height: "3px",
-                    borderRadius: "2px",
-                    background: segmentTypeColorMap[t],
-                    display: "inline-block",
-                  }}
-                />
-                <span>{segmentTypeLabelMap[t]}</span>
-              </div>
-            ))}
-          </div>
-
-          <div style={{ position: "absolute", inset: 0 }}>
-            <div
-              ref={blastBoundaryCanvasWrapRef}
-              style={{
-                position: "absolute",
-                inset: 0,
-                background: "#f5f7fa",
-                overflow: "hidden",
-              }}
-            >
-              <canvas
-                ref={blastBoundaryCanvasRef}
-                tabIndex={-1}
-                aria-label="爆区边界平面图"
-                style={{ width: "100%", height: "100%", display: "block" }}
-              />
-            </div>
-          </div>
-
-          {showBlastAreaPlane && blastBoundaryObjectTooltip && createPortal(
-            <div
-              ref={blastBoundaryObjectTooltipRef}
-              style={{
-                position: "fixed",
-                left: blastBoundaryObjectTooltip.clientX,
-                top: blastBoundaryObjectTooltip.clientY,
-                transform:
-                  blastBoundaryObjectTooltip.kind === "hole"
-                    ? "translate(0, -50%)"
-                    : "translate(-50%, -112%)",
-                minWidth: blastBoundaryObjectTooltip.kind === "segment" ? "160px" : "90px",
-                padding: "12px 14px",
-                borderRadius: "10px",
-                background: "rgba(239, 246, 255, 0.94)",
-                border: "1px solid rgba(191, 219, 254, 0.92)",
-                boxShadow: "0 12px 30px rgba(37, 99, 235, 0.18)",
-                color: "#1e40af",
-                zIndex: Z_INDEX.floatingPopover + 1,
-                pointerEvents: blastBoundaryObjectTooltip.kind === "segment" ? "auto" : "none",
-                backdropFilter: "blur(8px)",
-                WebkitBackdropFilter: "blur(8px)",
-                fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial",
-              }}
-            >
-              {blastBoundaryObjectTooltip.kind === "hole" ? (
-                <>
-                  <div style={{ fontSize: 14, fontWeight: 800, lineHeight: 1.18 }}>
-                    炮孔 #{blastBoundaryObjectTooltip.seq}
-                  </div>
-                  <div style={{ marginTop: 7, fontSize: 12, fontWeight: 700, color: "#64748b", lineHeight: 1.4 }}>
-                    x {formatTooltipNumber(blastBoundaryObjectTooltip.x)}
-                  </div>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: "#64748b", lineHeight: 1.4 }}>
-                    y {formatTooltipNumber(blastBoundaryObjectTooltip.y)}
-                  </div>
-                  {Number.isFinite(blastBoundaryObjectTooltip.z) && (
-                    <div style={{ fontSize: 12, fontWeight: 700, color: "#64748b", lineHeight: 1.4 }}>
-                      z {formatTooltipNumber(Number(blastBoundaryObjectTooltip.z))}
-                    </div>
-                  )}
-                </>
-              ) : (
-                <>
-                  <div style={{ fontSize: 14, fontWeight: 800, lineHeight: 1.18 }}>
-                    边界线 {manualBoundaryRows[blastBoundaryObjectTooltip.index]?.boundaryLine || `${blastBoundaryObjectTooltip.index + 1}`}
-                  </div>
-                  <div style={{ marginTop: 8, display: "flex", alignItems: "center", gap: 6 }}>
-                    <span style={{ fontSize: 12, fontWeight: 700, color: "#475569", flex: "0 0 auto" }}>类型：</span>
-                    <select
-                      aria-label={`边界线${manualBoundaryRows[blastBoundaryObjectTooltip.index]?.boundaryLine || blastBoundaryObjectTooltip.index + 1}类型`}
-                      value={blastBoundaryObjectTooltip.type}
-                      onChange={(e) => {
-                        const nextType = normalizeBoundaryType(e.target.value)
-                        const index = blastBoundaryObjectTooltip.index
-                        updateBoundarySegmentType(index, nextType)
-                      }}
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onClick={(e) => e.stopPropagation()}
-                      style={{
-                        flex: "1 1 auto",
-                        minWidth: 0,
-                        height: "24px",
-                        border: "1px solid rgba(148, 163, 184, 0.38)",
-                        borderRadius: "6px",
-                        background: "rgba(255, 255, 255, 0.78)",
-                        color: "#1e40af",
-                        fontSize: 12,
-                        fontWeight: 700,
-                        outline: "none",
-                        padding: "0 6px",
-                        cursor: "pointer",
-                      }}
-                    >
-                      {SEGMENT_TYPE_OPTIONS.map((type) => (
-                        <option key={type} value={type}>
-                          {segmentTypeLabelMap[type]}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: "#475569", lineHeight: 1.55 }}>
-                    长度：约 {formatTooltipNumber(blastBoundaryObjectTooltip.length)} m
-                  </div>
-                </>
-              )}
-            </div>,
-            document.body
-          )}
-        </div>,
-        document.body
-      )}
 
       {}
       {activeTooltip && createPortal(

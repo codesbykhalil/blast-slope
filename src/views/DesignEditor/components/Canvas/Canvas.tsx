@@ -16,20 +16,18 @@ export default function () {
   const [is2D, setIs2D] = useState(false)
   const blastAreaPlaneOpen = useBlastAreaStore((state) => state.blastAreaPlaneOpen)
   const blastAreaPlaneAvailable = useBlastAreaStore((state) => state.blastAreaPlaneAvailable)
+  const blastAreaPlaneData = useBlastAreaStore((state) => state.blastAreaPlaneData)
   const setBlastAreaPlaneOpen = useBlastAreaStore((state) => state.setBlastAreaPlaneOpen)
 
   // 处理视图切换
   const handleViewChange = (viewType: '3D' | '2D') => {
     if (viewType === '3D') {
-      if (blastAreaPlaneOpen) {
-        setBlastAreaPlaneOpen(false)
-      }
       setIs3D(true)
       setIs2D(false)
     } else if (viewType === '2D') {
       setIs3D(false)
       setIs2D(true)
-      if (blastAreaPlaneAvailable && !blastAreaPlaneOpen) {
+      if (blastAreaPlaneAvailable && blastAreaPlaneData && !blastAreaPlaneOpen) {
         setBlastAreaPlaneOpen(true)
       }
     }
@@ -42,7 +40,7 @@ export default function () {
   }, [blastAreaPlaneOpen])
 
   return (
-    <div style={{ flex: 1, display: "flex", position: "relative" }}>
+    <div style={{ flex: "1 1 auto", minWidth: 0, minHeight: 0, display: "flex", position: "relative", overflow: "hidden" }}>
       {/* 3D/2D 切换按钮组 */}
       <div style={{
         position: "absolute",
@@ -107,13 +105,19 @@ export default function () {
                     position: 'relative',
                     flex: 1,
                     width: '100%',
-                    height: '100%'
+                    height: '100%',
+                    minWidth: 0,
+                    minHeight: 0,
+                    overflow: 'hidden'
                   }}>
                     {/* 画布区域 - 同时渲染两个组件，但只显示一个 */}
                     <div style={{ 
                       width: '100%',
                       height: '100%',
-                      position: 'relative'
+                      minWidth: 0,
+                      minHeight: 0,
+                      position: 'relative',
+                      overflow: 'hidden'
                     }}>
                       {/* 3D画布 - 始终渲染但控制显示 */}
                       <div style={{

@@ -2,8 +2,6 @@ import { useEffect, useState } from "react"
 import Navbar from "./components/Navbar"
 import Panels from "./components/Panels"
 import Canvas from "./components/Canvas"
-import Footer from "./components/Footer"
-import Toolbox from "./components/Toolbox"
 import EditorContainer from "./components/EditorContainer"
 import useDesignEditorContext from "~/hooks/useDesignEditorContext"
 import ChatAssistant from "~/components/ChatAssistant"
@@ -12,7 +10,6 @@ import { PanelType } from "~/constants/app-options"
 import { SITE_LOGO_URL } from "~/constants/siteLogo"
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
 import useIsSidebarOpen from "~/hooks/useIsSidebarOpen"
-import { useBlastAreaStore } from "~/store/blastAreaStore"
 
 const SIDEBAR_PANEL_WIDTH = 364
 const SIDEBAR_ANIMATION_MS = 280
@@ -24,8 +21,7 @@ function GraphicEditor() {
   const { setEditorType, setEditorConfig } = useDesignEditorContext()
   const setIsSidebarOpen = useSetIsSidebarOpen()
   const isSidebarOpen = useIsSidebarOpen()
-  const { activePanel, setActivePanel } = useAppContext()
-  const setBlastAreaPlaneOpen = useBlastAreaStore((state) => state.setBlastAreaPlaneOpen)
+  const { setActivePanel } = useAppContext()
   const [canvasSidebarOffset, setCanvasSidebarOffset] = useState(() =>
     isSidebarOpen ? SIDEBAR_PANEL_WIDTH : 0
   )
@@ -41,20 +37,11 @@ function GraphicEditor() {
   }, [setEditorType, setEditorConfig, setIsSidebarOpen, setActivePanel])
 
   useEffect(() => {
-    if (activePanel !== PanelType.BLASTAREA) {
-      setBlastAreaPlaneOpen(false)
-    }
-  }, [activePanel, setBlastAreaPlaneOpen])
-
-  useEffect(() => {
-    if (!isSidebarOpen) {
-      setBlastAreaPlaneOpen(false)
-    }
     const timeoutId = window.setTimeout(() => {
       setCanvasSidebarOffset(isSidebarOpen ? SIDEBAR_PANEL_WIDTH : 0)
     }, SIDEBAR_ANIMATION_MS)
     return () => window.clearTimeout(timeoutId)
-  }, [isSidebarOpen, setBlastAreaPlaneOpen])
+  }, [isSidebarOpen])
 
   useEffect(() => {
     const frameId = window.requestAnimationFrame(() => {
@@ -66,20 +53,20 @@ function GraphicEditor() {
   return (
     <EditorContainer>
       <Navbar />
-      <div style={{ display: "flex", flex: 1 }}>
+      <div style={{ display: "flex", flex: 1, minHeight: 0, overflow: "hidden" }}>
         <Panels />
         <div
           style={{
             flex: 1,
             minWidth: 0,
+            minHeight: 0,
             display: "flex",
             flexDirection: "column",
             marginLeft: canvasSidebarOffset,
+            overflow: "hidden",
           }}
         >
-          <Toolbox />
           <Canvas />
-          <Footer />
           <ChatAssistant />
         </div>
       </div>

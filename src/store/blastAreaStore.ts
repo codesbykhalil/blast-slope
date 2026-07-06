@@ -28,6 +28,7 @@ interface BlastParams {
 }
 
 type ManualBoundaryTypeValue = 'FREE_FACE' | 'VARIABLE' | 'PERMANENT' | '-';
+export type BlastAreaPlaneSegmentType = 'FREE_FACE' | 'VARIABLE' | 'PERMANENT';
 
 interface ManualBoundaryRow {
   id: number;
@@ -42,6 +43,28 @@ interface ManualBoundaryRow {
 type ManualBoundaryRowsAction =
   | ManualBoundaryRow[]
   | ((prev: ManualBoundaryRow[]) => ManualBoundaryRow[]);
+
+export interface BlastAreaPlanePoint {
+  id: number;
+  x: number;
+  y: number;
+  z?: number;
+  boundaryType?: BlastAreaPlaneSegmentType;
+}
+
+export interface BlastAreaPlaneHole {
+  seq: number;
+  x: number;
+  y: number;
+  z?: number;
+}
+
+export interface BlastAreaPlaneData {
+  points: BlastAreaPlanePoint[];
+  segmentTypes: BlastAreaPlaneSegmentType[];
+  holes: BlastAreaPlaneHole[];
+  highlightedHoleSeq: number | null;
+}
 
 interface BlastAreaState {
   // 框选爆区坐标数据
@@ -65,6 +88,7 @@ interface BlastAreaState {
   manualBoundaryRows: ManualBoundaryRow[];
   blastAreaPlaneOpen: boolean;
   blastAreaPlaneAvailable: boolean;
+  blastAreaPlaneData: BlastAreaPlaneData | null;
 
   // 爆区边界图（弹窗）用于绘制/拾取的“闭环数据”，与 createBlastAreaClosedLoop 事件保持同源
   blastBoundaryLoopSignature: string;
@@ -87,6 +111,10 @@ interface BlastAreaState {
   setManualBoundaryRows: (action: ManualBoundaryRowsAction) => void;
   setBlastAreaPlaneOpen: (open: boolean) => void;
   setBlastAreaPlaneAvailable: (available: boolean) => void;
+  setBlastAreaPlaneData: (data: BlastAreaPlaneData | null) => void;
+  setBlastAreaPlaneHoles: (holes: BlastAreaPlaneHole[], highlightedHoleSeq?: number | null) => void;
+  setBlastAreaPlaneHighlightedHole: (seq: number | null) => void;
+  setBlastAreaPlaneSegmentType: (index: number, segmentType: BlastAreaPlaneSegmentType) => void;
   setBlastBoundaryLoop: (payload: {
     signature: string;
     slopeTopPoints: CoordPoint3D[];
@@ -179,6 +207,7 @@ export const useBlastAreaStore = create<BlastAreaState>()(
       manualBoundaryRows: defaultManualBoundaryRows,
       blastAreaPlaneOpen: false,
       blastAreaPlaneAvailable: false,
+      blastAreaPlaneData: null,
       blastBoundaryLoopSignature: '',
       blastBoundaryLoopSlopeTopPoints: [],
       blastBoundaryLoopUpperBoundaryPoints: [],
@@ -205,6 +234,63 @@ export const useBlastAreaStore = create<BlastAreaState>()(
         })),
       setBlastAreaPlaneOpen: (open) => set({ blastAreaPlaneOpen: open }),
       setBlastAreaPlaneAvailable: (available) => set({ blastAreaPlaneAvailable: available }),
+      setBlastAreaPlaneData: (data) => set({ blastAreaPlaneData: data }),
+      setBlastAreaPlaneHoles: (holes, highlightedHoleSeq = null) =>
+        set((state) => ({
+          blastAreaPlaneData: state.blastAreaPlaneData
+            ? {
+                ...state.blastAreaPlaneData,
+                holes: [...holes],
+                highlightedHoleSeq,
+              }
+            : null,
+        })),
+      setBlastAreaPlaneHighlightedHole: (seq) =>
+        set((state) => ({
+          blastAreaPlaneData: state.blastAreaPlaneData
+            ? {
+                ...state.blastAreaPlaneData,
+                highlightedHoleSeq: seq,
+              }
+            : null,
+        })),
+      setBlastAreaPlaneSegmentType: (index, segmentType) =>
+        set((state) => {
+          const planeData = state.blastAreaPlaneData;
+          if (!planeData || index < 0 || index >= planeData.points.length) return {};
+
+          const nextSegmentTypes: BlastAreaPlaneSegmentType[] = Array.from(
+            { length: planeData.points.length },
+            (_, typeIndex) =>
+              planeData.segmentTypes[typeIndex] ||
+              planeData.points[typeIndex]?.boundaryType ||
+              'VARIABLE'
+          );
+          nextSegmentTypes[index] = segmentType;
+
+          let validSegmentIndex = -1;
+          const nextManualBoundaryRows = state.manualBoundaryRows.map((row) => {
+            const xText = String(row.x ?? '').trim();
+            const yText = String(row.y ?? '').trim();
+            const hasCoordinates =
+              xText !== '' && yText !== '' && Number.isFinite(Number(xText)) && Number.isFinite(Number(yText));
+            if (!hasCoordinates) return row;
+            validSegmentIndex += 1;
+            return validSegmentIndex === index ? { ...row, boundaryType: segmentType } : row;
+          });
+
+          return {
+            blastAreaPlaneData: {
+              ...planeData,
+              points: planeData.points.map((point, pointIndex) =>
+                pointIndex === index ? { ...point, boundaryType: segmentType } : point
+              ),
+              segmentTypes: nextSegmentTypes,
+            },
+            boundarySegmentTypes: nextSegmentTypes,
+            manualBoundaryRows: nextManualBoundaryRows,
+          };
+        }),
       setBlastBoundaryLoop: ({ signature, slopeTopPoints, upperBoundaryPoints }) =>
         set({
           blastBoundaryLoopSignature: signature,
@@ -226,6 +312,7 @@ export const useBlastAreaStore = create<BlastAreaState>()(
         manualBoundaryRows: defaultManualBoundaryRows,
         blastAreaPlaneOpen: false,
         blastAreaPlaneAvailable: false,
+        blastAreaPlaneData: null,
         blastBoundaryLoopSignature: '',
         blastBoundaryLoopSlopeTopPoints: [],
         blastBoundaryLoopUpperBoundaryPoints: []
@@ -239,10 +326,15 @@ export const useBlastAreaStore = create<BlastAreaState>()(
         if (isLegacyEmptyDefaultManualBoundaryRows(persisted.manualBoundaryRows)) {
           return currentState;
         }
-        return {
+        const merged = {
           ...currentState,
           ...persisted,
         };
+        if (!merged.blastAreaPlaneData) {
+          merged.blastAreaPlaneOpen = false;
+          merged.blastAreaPlaneAvailable = false;
+        }
+        return merged;
       },
     }
   )
