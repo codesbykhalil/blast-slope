@@ -1,11 +1,30 @@
 import React, { useState, useRef } from "react"
+import { createPortal } from "react-dom"
 import { useStyletron } from "baseui"
+import { Download, Eye, EyeOff, Trash2 } from "lucide-react"
 import eventBus from "~/utils/eventBus"
-import { useSelectionStore } from "~/store/selectionStore"
-import { useToolbarStore } from "~/store/toolbarStore"
+import { useBlastAreaStore } from "~/store/blastAreaStore"
+import {
+  buttonColors,
+  buttonEffects,
+  buttonSizes,
+  buttonTypography,
+} from "~/styles/buttonStyles"
+import {
+  FloatingSnapOverlay,
+  emptyFloatingSnapEdges,
+  getFloatingSnapPositionState,
+  getFloatingSnapTransition,
+  hasFloatingSnapEdge,
+  type FloatingSnapBehaviorOptions,
+  type FloatingSnapBounds,
+  type FloatingSnapDragState,
+  type FloatingSnapEdges,
+} from "./floatingSnap"
 
-// 当前选点类型：坡顶或坡脚
-type PointSelectionType = 'top' | 'bottom'
+interface ToolbarProps {
+  is3D: boolean
+}
 
 const PinIcon = ({ active }: { active: boolean }) => (
   <svg
@@ -34,14 +53,15 @@ const PinIcon = ({ active }: { active: boolean }) => (
   </svg>
 )
 
-export default function Toolbar() {
+export default function Toolbar({ is3D }: ToolbarProps) {
   const [css] = useStyletron()
   const [modelOpacity, setModelOpacity] = useState([1.0])
-  const { isSelectingPoints, setIsSelectingPoints } = useToolbarStore()
-  const [pointSelectionType, setPointSelectionType] = useState<PointSelectionType>('top')
   const [isOpacityExpanded, setIsOpacityExpanded] = useState(false)
+  const [showHoleLabels, setShowHoleLabels] = useState(true)
+  const [showClearConfirm, setShowClearConfirm] = useState(false)
   const toolbarRef = useRef<HTMLDivElement | null>(null)
-  const dragOffsetRef = useRef({ x: 0, y: 0 })
+  const clearCancelButtonRef = useRef<HTMLButtonElement | null>(null)
+  const toolbarDragRef = useRef<FloatingSnapDragState | null>(null)
   const [position, setPosition] = useState(() => ({
     x: typeof window === 'undefined' ? 16 : window.innerWidth - 150,
     y: typeof window === 'undefined' ? 180 : window.innerHeight / 2 - 120
@@ -49,19 +69,67 @@ export default function Toolbar() {
   const [isDragging, setIsDragging] = useState(false)
   const [isPinned, setIsPinned] = useState(false)
   const [isHovering, setIsHovering] = useState(false)
+  const [toolbarSnapEdges, setToolbarSnapEdges] = useState<FloatingSnapEdges>(emptyFloatingSnapEdges)
+  const [toolbarSnapBounds, setToolbarSnapBounds] = useState<FloatingSnapBounds | null>(null)
+  const blastAreaPlaneOpen = useBlastAreaStore((state) => state.blastAreaPlaneOpen)
+  const blastAreaPlaneAvailable = useBlastAreaStore((state) => state.blastAreaPlaneAvailable)
+  const blastAreaPlaneData = useBlastAreaStore((state) => state.blastAreaPlaneData)
+  const canUseBlastAreaPlaneTools =
+    !is3D && blastAreaPlaneOpen && blastAreaPlaneAvailable && Boolean(blastAreaPlaneData)
 
-  const clampPosition = React.useCallback((x: number, y: number) => {
-    if (typeof window === 'undefined') return { x, y }
-    const minMargin = 16
-    const toolbarWidth = toolbarRef.current?.offsetWidth || 0
-    const toolbarHeight = toolbarRef.current?.offsetHeight || 0
-    const maxX = window.innerWidth - toolbarWidth - minMargin
-    const maxY = window.innerHeight - toolbarHeight - minMargin
+  const getToolbarBounds = React.useCallback((): FloatingSnapBounds | null => {
+    if (typeof window === 'undefined') return null
+
+    const rect = toolbarRef.current?.parentElement?.getBoundingClientRect()
+    if (rect && rect.width > 0 && rect.height > 0) {
+      return {
+        left: rect.left,
+        top: rect.top,
+        right: rect.right,
+        bottom: rect.bottom,
+        width: rect.width,
+        height: rect.height,
+      }
+    }
+
     return {
-      x: Math.min(Math.max(minMargin, x), Math.max(minMargin, maxX)),
-      y: Math.min(Math.max(minMargin, y), Math.max(minMargin, maxY))
+      left: 0,
+      top: 0,
+      right: window.innerWidth,
+      bottom: window.innerHeight,
+      width: window.innerWidth,
+      height: window.innerHeight,
     }
   }, [])
+
+  const getToolbarPositionState = React.useCallback((x: number, y: number, options?: FloatingSnapBehaviorOptions) => {
+    const bounds = getToolbarBounds()
+    if (!bounds) {
+      return { position: { x, y }, snapEdges: emptyFloatingSnapEdges }
+    }
+
+    const nextState = getFloatingSnapPositionState(x - bounds.left, y - bounds.top, {
+      containerWidth: bounds.width,
+      containerHeight: bounds.height,
+      itemWidth: toolbarRef.current?.offsetWidth || 0,
+      itemHeight: toolbarRef.current?.offsetHeight || 0,
+      ...options,
+    })
+
+    return {
+      position: {
+        x: nextState.position.x + bounds.left,
+        y: nextState.position.y + bounds.top,
+      },
+      snapEdges: nextState.snapEdges,
+    }
+  }, [getToolbarBounds])
+
+  const clampPosition = React.useCallback((x: number, y: number) => {
+    return getToolbarPositionState(x, y).position
+  }, [getToolbarPositionState])
+
+  const hasToolbarSnapEdge = hasFloatingSnapEdge(toolbarSnapEdges)
 
   React.useEffect(() => {
     setPosition((prev) => clampPosition(prev.x, prev.y))
@@ -71,55 +139,77 @@ export default function Toolbar() {
     if (typeof window === 'undefined') return
     const handleResize = () => {
       setPosition((prev) => clampPosition(prev.x, prev.y))
+      setToolbarSnapBounds(getToolbarBounds())
     }
+    const toolbarParent = toolbarRef.current?.parentElement
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' && toolbarParent ? new ResizeObserver(handleResize) : null
+    resizeObserver?.observe(toolbarParent)
     window.addEventListener('resize', handleResize)
-    return () => window.removeEventListener('resize', handleResize)
-  }, [clampPosition])
+    return () => {
+      resizeObserver?.disconnect()
+      window.removeEventListener('resize', handleResize)
+    }
+  }, [clampPosition, getToolbarBounds])
 
   React.useEffect(() => {
-    if (!isDragging) return
-    const handleMouseMove = (event: MouseEvent) => {
-      setPosition(clampPosition(event.clientX - dragOffsetRef.current.x, event.clientY - dragOffsetRef.current.y))
+    if (!is3D) {
+      setIsOpacityExpanded(false)
     }
-    const handleTouchMove = (event: TouchEvent) => {
-      const touch = event.touches[0]
-      if (!touch) return
-      setPosition(clampPosition(touch.clientX - dragOffsetRef.current.x, touch.clientY - dragOffsetRef.current.y))
-    }
-    const stopDragging = () => setIsDragging(false)
-    window.addEventListener('mousemove', handleMouseMove)
-    window.addEventListener('mouseup', stopDragging)
-    window.addEventListener('touchmove', handleTouchMove)
-    window.addEventListener('touchend', stopDragging)
-    return () => {
-      window.removeEventListener('mousemove', handleMouseMove)
-      window.removeEventListener('mouseup', stopDragging)
-      window.removeEventListener('touchmove', handleTouchMove)
-      window.removeEventListener('touchend', stopDragging)
-    }
-  }, [clampPosition, isDragging])
+  }, [is3D])
 
-  const startDragging = (clientX: number, clientY: number) => {
-    if (isPinned) return
+  React.useEffect(() => {
+    setPosition((prev) => clampPosition(prev.x, prev.y))
+  }, [clampPosition, is3D, isOpacityExpanded])
+
+  const handleDragHandlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (isPinned || (event.pointerType === "mouse" && event.button !== 0)) return
+
+    event.preventDefault()
+    event.stopPropagation()
+    toolbarDragRef.current = {
+      pointerId: event.pointerId,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      startX: position.x,
+      startY: position.y,
+    }
     setIsDragging(true)
-    dragOffsetRef.current = {
-      x: clientX - position.x,
-      y: clientY - position.y
+    setToolbarSnapEdges(emptyFloatingSnapEdges)
+    setToolbarSnapBounds(getToolbarBounds())
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+
+  const handleDragHandlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const dragState = toolbarDragRef.current
+    if (!dragState || dragState.pointerId !== event.pointerId) return
+
+    event.preventDefault()
+    event.stopPropagation()
+    const nextState = getToolbarPositionState(
+      dragState.startX + event.clientX - dragState.startClientX,
+      dragState.startY + event.clientY - dragState.startClientY,
+      { magnetize: true }
+    )
+    setPosition(nextState.position)
+    setToolbarSnapEdges(nextState.snapEdges)
+    setToolbarSnapBounds(getToolbarBounds())
+  }
+
+  const handleDragHandlePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    const dragState = toolbarDragRef.current
+    if (!dragState || dragState.pointerId !== event.pointerId) return
+
+    event.preventDefault()
+    event.stopPropagation()
+    toolbarDragRef.current = null
+    setIsDragging(false)
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
     }
-  }
-
-  const handleDragHandleMouseDown = (event: React.MouseEvent<HTMLDivElement>) => {
-    if (isPinned) return
-    event.preventDefault()
-    startDragging(event.clientX, event.clientY)
-  }
-
-  const handleDragHandleTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
-    if (isPinned) return
-    const touch = event.touches[0]
-    if (!touch) return
-    event.preventDefault()
-    startDragging(touch.clientX, touch.clientY)
+    setPosition((prev) => getToolbarPositionState(prev.x, prev.y, { snapToEdge: true }).position)
+    setToolbarSnapEdges(emptyFloatingSnapEdges)
+    setToolbarSnapBounds(null)
   }
 
   const shouldShowPinButton = isPinned || isHovering || isDragging
@@ -130,11 +220,25 @@ export default function Toolbar() {
   }
 
   const handleClearAll = () => {
+    setShowClearConfirm(true)
+  }
+
+  const handleCancelClear = () => {
+    setShowClearConfirm(false)
+  }
+
+  const handleConfirmClear = () => {
+    setShowClearConfirm(false)
     eventBus.emit('clearAllSceneArtifacts')
   }
-  const basePointCount = useSelectionStore((state) => state.points.length)
-  const vertexCount = useSelectionStore((state) => state.vertexIndices.length)
-  const selectionReady = basePointCount >= 4 && vertexCount >= 4
+
+  React.useEffect(() => {
+    if (!showClearConfirm) return
+    const frame = requestAnimationFrame(() => {
+      clearCancelButtonRef.current?.focus()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [showClearConfirm])
 
   React.useEffect(() => {
     const initialOpacityPercent = Math.round(modelOpacity[0] * 100)
@@ -148,29 +252,86 @@ export default function Toolbar() {
     eventBus.emit('modelOpacityChanged', opacityPercent)
   }
 
-  const handleManualPointSelection = () => {
-    if (isSelectingPoints) {
-      setIsSelectingPoints(false)
-      eventBus.emit('disableSlopePointSelection')
-    } else {
-      setIsSelectingPoints(true)
-      // 传递当前选点类型给Canvas3D
-      eventBus.emit('enableSlopePointSelection', pointSelectionType, () => {
-        setIsSelectingPoints(false)
-      })
-    }
+  const handleToggleHoleLabels = () => {
+    if (!canUseBlastAreaPlaneTools) return
+
+    const nextVisible = !showHoleLabels
+    setShowHoleLabels(nextVisible)
+    eventBus.emit('setBlastAreaPlaneHoleLabelsVisible', nextVisible)
   }
 
-  // 切换选点类型
-  const handlePointTypeChange = (type: PointSelectionType) => {
-    setPointSelectionType(type)
-    // 如果正在选点中，通知Canvas3D更新选点类型
-    if (isSelectingPoints) {
-      eventBus.emit('updateSlopePointSelectionType', type)
-    }
+  const handleDownloadPlane = () => {
+    if (!canUseBlastAreaPlaneTools) return
+
+    eventBus.emit('downloadBlastAreaPlaneImage')
   }
 
-  const selectionActionsDisabled = !selectionReady || isSelectingPoints
+  const toolbarButtonStyle = (disabled = false) =>
+    css({
+      padding: '6px 4px',
+      fontSize: '10px',
+      fontWeight: '500',
+      color: disabled ? '#9ca3af' : '#4b5563',
+      backgroundColor: 'transparent',
+      border: `1px solid ${disabled ? '#d1d5db' : '#d1d5db'}`,
+      borderRadius: '6px',
+      cursor: disabled ? 'not-allowed' : 'pointer',
+      transition: 'all 0.2s ease',
+      textAlign: 'center',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: '4px',
+      whiteSpace: 'nowrap',
+      ':hover': disabled
+        ? {}
+        : {
+            backgroundColor: 'rgba(75, 85, 99, 0.06)',
+            borderColor: '#9ca3af',
+            color: '#374151',
+          },
+      ':active': disabled
+        ? {}
+        : {
+            backgroundColor: 'rgba(75, 85, 99, 0.10)',
+            borderColor: '#6b7280',
+            color: '#374151',
+          },
+    })
+
+  const confirmDialogButtonStyle = (variant: 'cancel' | 'danger') =>
+    css({
+      minWidth: '96px',
+      padding: buttonSizes.padding,
+      border: variant === 'danger' ? `1px solid ${buttonColors.danger}` : '1px solid #111827',
+      backgroundColor: variant === 'danger' ? buttonColors.danger : '#ffffff',
+      borderRadius: buttonSizes.borderRadius,
+      color: variant === 'danger' ? '#ffffff' : '#111827',
+      cursor: 'pointer',
+      fontSize: buttonTypography.fontSize,
+      fontWeight: buttonTypography.fontWeight,
+      transition: buttonEffects.transition,
+      position: 'relative',
+      zIndex: buttonEffects.zIndexNormal,
+      ':hover': {
+        backgroundColor: variant === 'danger' ? '#d9363e' : '#f9fafb',
+        borderColor: variant === 'danger' ? '#d9363e' : '#111827',
+        transform: buttonEffects.hoverTransform,
+        boxShadow: buttonEffects.hoverShadowNeutral,
+        zIndex: buttonEffects.zIndexHover,
+      },
+      ':active': {
+        transform: buttonEffects.activeTransform,
+        backgroundColor: variant === 'danger' ? '#b91c1c' : '#f3f4f6',
+        borderColor: variant === 'danger' ? '#b91c1c' : '#111827',
+        zIndex: buttonEffects.zIndexHover,
+      },
+      ':focus-visible': {
+        outline: '2px solid rgba(40, 85, 252, 0.36)',
+        outlineOffset: '2px',
+      },
+    })
+
 
   return (
     <div
@@ -181,19 +342,20 @@ export default function Toolbar() {
         position: 'fixed',
         top: `${position.y}px`,
         left: `${position.x}px`,
-        width: '92px',
+        width: '100px',
         backgroundColor: 'rgba(255, 255, 255, 0.9)',
         backdropFilter: 'blur(20px) saturate(150%)',
         WebkitBackdropFilter: 'blur(20px) saturate(150%)',
         borderRadius: '12px',
         border: '1px solid rgba(255, 255, 255, 0.3)',
         boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)',
-        padding: '14px 10px 12px',
+        padding: '14px 8px 12px',
         zIndex: 1000,
         display: 'flex',
         flexDirection: 'column',
         gap: '10px',
-        userSelect: 'none'
+        userSelect: 'none',
+        transition: getFloatingSnapTransition(isDragging, hasToolbarSnapEdge)
       })}
     >
       <button
@@ -207,7 +369,7 @@ export default function Toolbar() {
           height: '26px',
           borderRadius: '50%',
           border: 'none',
-          backgroundColor: isPinned ? 'rgba(40, 85, 252, 0.95)' : 'rgba(243, 244, 246, 0.95)',
+          backgroundColor: isPinned ? 'rgba(75, 85, 99, 0.95)' : 'rgba(243, 244, 246, 0.95)',
           display: shouldShowPinButton ? 'flex' : 'none',
           alignItems: 'center',
           justifyContent: 'center',
@@ -220,9 +382,11 @@ export default function Toolbar() {
         <PinIcon active={isPinned} />
       </button>
       {/* 标题 / 拖拽手柄 */}
-      <div
-        onMouseDown={handleDragHandleMouseDown}
-        onTouchStart={handleDragHandleTouchStart}
+      <div 
+        onPointerDown={handleDragHandlePointerDown}
+        onPointerMove={handleDragHandlePointerMove}
+        onPointerUp={handleDragHandlePointerUp}
+        onPointerCancel={handleDragHandlePointerUp}
         className={css({
           fontSize: '11px',
           fontWeight: '600',
@@ -231,150 +395,49 @@ export default function Toolbar() {
           marginBottom: '2px',
           cursor: isPinned ? 'default' : isDragging ? 'grabbing' : 'grab',
           paddingBottom: '4px',
-          borderBottom: '1px solid rgba(0,0,0,0.05)'
+          borderBottom: '1px solid rgba(0,0,0,0.05)',
+          touchAction: 'none'
         })}
       >
         工具栏
       </div>
 
-      <button
-        onClick={handleManualPointSelection}
-        className={css({
-          cursor: 'pointer',
-          padding: '8px',
-          border: '1px solid #2855fc',
-          backgroundColor: isSelectingPoints ? '#2855fc' : 'transparent',
-          borderRadius: '8px',
-          transition: 'all 0.2s ease',
-          textAlign: 'center',
-          fontSize: '10px',
-          fontWeight: 600,
-          color: isSelectingPoints ? '#ffffff' : '#2855fc',
-          ':hover': {
-            backgroundColor: isSelectingPoints ? '#1e3fd1' : 'rgba(40, 85, 252, 0.05)',
-            borderColor: '#1e3fd1'
-          },
-          ':active': {
-            backgroundColor: '#2855fc',
-            color: '#ffffff'
-          }
-        })}
-      >
-        {isSelectingPoints ? '正在选点' : '手动选点'}
-      </button>
+      {!is3D && (
+        <>
+          <button
+            type="button"
+            disabled={!canUseBlastAreaPlaneTools}
+            onClick={handleToggleHoleLabels}
+            className={toolbarButtonStyle(!canUseBlastAreaPlaneTools)}
+            title={showHoleLabels ? '隐藏序号' : '显示序号'}
+          >
+            {showHoleLabels ? <EyeOff size={13} /> : <Eye size={13} />}
+            <span>{showHoleLabels ? '隐藏序号' : '显示序号'}</span>
+          </button>
 
-      {/* 坡顶/坡脚切换区 - 仅在选点模式下显示 */}
-      {isSelectingPoints && (
-        <div className={css({
-          display: 'flex',
-          gap: '4px',
-          padding: '4px',
-          backgroundColor: 'rgba(0, 0, 0, 0.03)',
-          borderRadius: '6px'
-        })}>
           <button
-            onClick={() => handlePointTypeChange('top')}
-            className={css({
-              flex: 1,
-              padding: '6px 4px',
-              fontSize: '9px',
-              fontWeight: 600,
-              border: 'none',
-              borderRadius: '4px',
-              cursor: 'pointer',
-              transition: 'all 0.2s ease',
-              backgroundColor: pointSelectionType === 'top' ? '#2855fc' : 'transparent',
-              color: pointSelectionType === 'top' ? '#ffffff' : '#666',
-              ':hover': {
-                backgroundColor: pointSelectionType === 'top' ? '#1e3fd1' : 'rgba(40, 85, 252, 0.1)'
-              }
-            })}
+            type="button"
+            disabled={!canUseBlastAreaPlaneTools}
+            onClick={handleDownloadPlane}
+            className={toolbarButtonStyle(!canUseBlastAreaPlaneTools)}
+            title="下载"
           >
-            坡顶
+            <Download size={13} />
+            <span>下载</span>
           </button>
-          <button
-            onClick={() => handlePointTypeChange('bottom')}
-            className={css({
-              flex: 1,
-              padding: '6px 4px',
-              fontSize: '9px',
-              fontWeight: 600,
-              border: 'none',
-              borderRadius: '4px',
-              cursor: 'pointer',
-              transition: 'all 0.2s ease',
-              backgroundColor: pointSelectionType === 'bottom' ? '#2855fc' : 'transparent',
-              color: pointSelectionType === 'bottom' ? '#ffffff' : '#666',
-              ':hover': {
-                backgroundColor: pointSelectionType === 'bottom' ? '#1e3fd1' : 'rgba(40, 85, 252, 0.1)'
-              }
-            })}
-          >
-            坡脚
-          </button>
-        </div>
+        </>
       )}
 
       <button
-        disabled={selectionActionsDisabled}
-        onClick={() => {
-          // 优先使用后端返回的网格边界线数据
-          const storedMeshData = eventBus.getState('meshBoundaryLinesData');
-          if (storedMeshData && storedMeshData.length > 0) {
-            console.log('[Toolbar] 使用存储的网格边界线数据显示:', storedMeshData.length, '条');
-            eventBus.emit('displayMeshBoundaryLines', storedMeshData);
-          } else {
-            // 如果没有存储的数据，则调用原有的生成逻辑
-            console.log('[Toolbar] 没有存储的网格边界线数据，调用生成逻辑');
-            eventBus.emit('generateMeshBoundaryLines');
-          }
-        }}
-        className={css({
-          padding: '6px',
-          fontSize: '10px',
-          fontWeight: '500',
-          color: selectionActionsDisabled ? '#9ca3af' : '#6d28d9',
-          backgroundColor: 'transparent',
-          border: `1px solid ${selectionActionsDisabled ? '#d1d5db' : '#6d28d9'}`,
-          borderRadius: '6px',
-          cursor: selectionActionsDisabled ? 'not-allowed' : 'pointer',
-          transition: 'all 0.2s ease',
-          textAlign: 'center',
-          ':hover': selectionActionsDisabled ? {} : { backgroundColor: 'rgba(109, 40, 217, 0.08)' },
-          ':active': selectionActionsDisabled ? {} : {
-            backgroundColor: '#6d28d9',
-            color: '#ffffff'
-          }
-        })}
-      >
-        网格边界
-      </button>
-
-      <button
         onClick={handleClearAll}
-        className={css({
-          padding: '6px',
-          fontSize: '10px',
-          fontWeight: '500',
-          color: '#b91c1c',
-          backgroundColor: 'transparent',
-          border: '1px solid #b91c1c',
-          borderRadius: '6px',
-          cursor: 'pointer',
-          transition: 'all 0.2s ease',
-          textAlign: 'center',
-          ':hover': {
-            backgroundColor: 'rgba(185, 28, 28, 0.08)'
-          },
-          ':active': {
-            backgroundColor: '#b91c1c',
-            color: '#ffffff'
-          }
-        })}
+        className={toolbarButtonStyle()}
       >
-        一键清除
+        <Trash2 size={13} />
+        <span>一键清除</span>
       </button>
 
+      {is3D && (
+        <>
       <div 
         onClick={() => setIsOpacityExpanded(!isOpacityExpanded)}
         className={css({
@@ -521,6 +584,105 @@ export default function Toolbar() {
           </div>
         </>
       )}
+        </>
+      )}
+
+      {isDragging && hasToolbarSnapEdge &&
+        createPortal(
+          <FloatingSnapOverlay
+            edges={toolbarSnapEdges}
+            mode="fixed"
+            inset={12}
+            edgeZIndex={999}
+            promptZIndex={1001}
+            bounds={toolbarSnapBounds}
+          />,
+          document.body
+        )}
+
+      {showClearConfirm &&
+        createPortal(
+          <div
+            style={{
+              position: "fixed",
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              backgroundColor: "rgba(0, 0, 0, 0.6)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              zIndex: 10000,
+              backdropFilter: "blur(4px)",
+            }}
+            onClick={(event) => {
+              if (event.target === event.currentTarget) {
+                handleCancelClear()
+              }
+            }}
+          >
+            <div
+              style={{
+                backgroundColor: "white",
+                borderRadius: "16px",
+                padding: "28px 36px",
+                minWidth: "320px",
+                maxWidth: "400px",
+                boxShadow: "0 8px 32px rgba(0, 0, 0, 0.3)",
+                textAlign: "center",
+              }}
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div
+                style={{
+                  fontSize: "18px",
+                  fontWeight: 700,
+                  color: "#1a1a1a",
+                  marginBottom: "10px",
+                  lineHeight: 1.5,
+                }}
+              >
+                确认清除所有数据？
+              </div>
+              <div
+                style={{
+                  fontSize: "14px",
+                  fontWeight: 500,
+                  color: "#4b5563",
+                  marginBottom: "24px",
+                  lineHeight: 1.6,
+                }}
+              >
+                点击确定会清除所有数据，此操作不可撤销。
+              </div>
+              <div
+                style={{
+                  display: "flex",
+                  gap: "12px",
+                  justifyContent: "center",
+                }}
+              >
+                <button
+                  ref={clearCancelButtonRef}
+                  type="button"
+                  onClick={handleCancelClear}
+                  className={confirmDialogButtonStyle('cancel')}
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmClear}
+                  className={confirmDialogButtonStyle('danger')}
+                >
+                  确定清除
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   )
 }

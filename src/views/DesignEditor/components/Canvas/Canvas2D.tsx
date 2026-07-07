@@ -6,6 +6,17 @@ import {
   type BlastAreaPlaneSegmentType,
 } from "~/store/blastAreaStore"
 import { Z_INDEX } from "~/constants/zIndex"
+import {
+  FloatingSnapOverlay,
+  emptyFloatingSnapEdges,
+  getFloatingSnapPositionState,
+  getFloatingSnapTransitionWithShadow,
+  hasFloatingSnapEdge,
+  type FloatingSnapBehaviorOptions,
+  type FloatingSnapDragState,
+  type FloatingSnapEdges,
+  type FloatingSnapPosition,
+} from "./floatingSnap"
 
 type SegmentType = BlastAreaPlaneSegmentType
 
@@ -92,10 +103,17 @@ export default function Canvas2D() {
   const wrapRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const popoverRef = useRef<HTMLDivElement | null>(null)
+  const legendRef = useRef<HTMLDivElement | null>(null)
+  const legendDragRef = useRef<FloatingSnapDragState | null>(null)
   const screenSegmentsRef = useRef<ScreenSegment[]>([])
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 })
   const [selectedSegmentIndex, setSelectedSegmentIndex] = useState<number | null>(null)
   const [segmentPopover, setSegmentPopover] = useState<SegmentPopover | null>(null)
+  const [showHoleLabels, setShowHoleLabels] = useState(true)
+  const [legendPosition, setLegendPosition] = useState<FloatingSnapPosition>({ x: 0, y: 92 })
+  const [legendPositionReady, setLegendPositionReady] = useState(false)
+  const [legendSnapEdges, setLegendSnapEdges] = useState<FloatingSnapEdges>(emptyFloatingSnapEdges)
+  const [isLegendDragging, setIsLegendDragging] = useState(false)
 
   const blastAreaPlaneOpen = useBlastAreaStore((state) => state.blastAreaPlaneOpen)
   const blastAreaPlaneAvailable = useBlastAreaStore((state) => state.blastAreaPlaneAvailable)
@@ -169,6 +187,60 @@ export default function Canvas2D() {
 
     return () => unsubscribe()
   }, [setBlastAreaPlaneHoles])
+
+  useEffect(() => {
+    const unsubscribe = eventBus.on("setBlastAreaPlaneHoleLabelsVisible", (visible: boolean) => {
+      setShowHoleLabels(visible)
+    })
+
+    return () => unsubscribe()
+  }, [])
+
+  const getLegendPositionState = useCallback((x: number, y: number, options?: FloatingSnapBehaviorOptions) => {
+    const wrap = wrapRef.current
+    const legend = legendRef.current
+    const width = viewportSize.width || wrap?.clientWidth || 1
+    const height = viewportSize.height || wrap?.clientHeight || 1
+    const legendWidth = legend?.offsetWidth || 132
+    const legendHeight = legend?.offsetHeight || 112
+
+    return getFloatingSnapPositionState(x, y, {
+      containerWidth: width,
+      containerHeight: height,
+      itemWidth: legendWidth,
+      itemHeight: legendHeight,
+      ...options,
+    })
+  }, [viewportSize.height, viewportSize.width])
+
+  const getConstrainedLegendPosition = useCallback(
+    (x: number, y: number, snapToEdge = false) =>
+      getLegendPositionState(x, y, { snapToEdge }).position,
+    [getLegendPositionState]
+  )
+
+  useEffect(() => {
+    const unsubscribe = eventBus.on("downloadBlastAreaPlaneImage", () => {
+      const canvas = canvasRef.current
+      if (!canvas || !blastAreaPlaneOpen || !blastAreaPlaneAvailable || !blastAreaPlaneData) return
+
+      canvas.toBlob((blob) => {
+        if (!blob) return
+
+        const url = URL.createObjectURL(blob)
+        const link = document.createElement("a")
+        const timestamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")
+        link.href = url
+        link.download = `blast-area-plane-${timestamp}.png`
+        document.body.appendChild(link)
+        link.click()
+        link.remove()
+        URL.revokeObjectURL(url)
+      }, "image/png")
+    })
+
+    return () => unsubscribe()
+  }, [blastAreaPlaneAvailable, blastAreaPlaneData, blastAreaPlaneOpen])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -335,6 +407,7 @@ export default function Canvas2D() {
       const point = toScreen(hole)
       const isHighlighted = blastAreaPlaneData.highlightedHoleSeq === hole.seq
       const shouldShowLabel =
+        showHoleLabels &&
         !isHighlighted &&
         (hole.seq === 1 || hole.seq === holes.length || hole.seq % holeLabelStep === 0)
 
@@ -423,6 +496,7 @@ export default function Canvas2D() {
     blastAreaPlaneData,
     holeLabelStep,
     selectedSegmentIndex,
+    showHoleLabels,
   ])
 
   useEffect(() => {
@@ -436,6 +510,34 @@ export default function Canvas2D() {
       setSegmentPopover(null)
     }
   }, [blastAreaPlaneOpen, blastAreaPlaneAvailable])
+
+  useEffect(() => {
+    if (!blastAreaPlaneOpen || !blastAreaPlaneAvailable || !blastAreaPlaneData) {
+      setLegendPositionReady(false)
+      setLegendSnapEdges(emptyFloatingSnapEdges)
+      return
+    }
+
+    const wrap = wrapRef.current
+    const legend = legendRef.current
+    if (!wrap || !legend) return
+
+    if (!legendPositionReady) {
+      const width = viewportSize.width || wrap.clientWidth || 1
+      setLegendPosition(getConstrainedLegendPosition(width - legend.offsetWidth - 48, 92))
+      setLegendPositionReady(true)
+      return
+    }
+
+    setLegendPosition((prev) => getConstrainedLegendPosition(prev.x, prev.y))
+  }, [
+    blastAreaPlaneAvailable,
+    blastAreaPlaneData,
+    blastAreaPlaneOpen,
+    getConstrainedLegendPosition,
+    legendPositionReady,
+    viewportSize.width,
+  ])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -512,6 +614,60 @@ export default function Canvas2D() {
     setSegmentPopover((prev) => (prev ? { ...prev, type: nextType } : prev))
   }
 
+  const handleLegendPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return
+
+    event.preventDefault()
+    event.stopPropagation()
+    const currentPosition = legendPositionReady
+      ? legendPosition
+      : getConstrainedLegendPosition(legendPosition.x, legendPosition.y)
+
+    legendDragRef.current = {
+      pointerId: event.pointerId,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      startX: currentPosition.x,
+      startY: currentPosition.y,
+    }
+    setLegendPositionReady(true)
+    setIsLegendDragging(true)
+    setLegendSnapEdges(emptyFloatingSnapEdges)
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+
+  const handleLegendPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const dragState = legendDragRef.current
+    if (!dragState || dragState.pointerId !== event.pointerId) return
+
+    event.preventDefault()
+    event.stopPropagation()
+    const nextState = getLegendPositionState(
+        dragState.startX + event.clientX - dragState.startClientX,
+        dragState.startY + event.clientY - dragState.startClientY,
+        { magnetize: true }
+    )
+    setLegendPosition(nextState.position)
+    setLegendSnapEdges(nextState.snapEdges)
+  }
+
+  const handleLegendPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    const dragState = legendDragRef.current
+    if (!dragState || dragState.pointerId !== event.pointerId) return
+
+    event.preventDefault()
+    event.stopPropagation()
+    legendDragRef.current = null
+    setIsLegendDragging(false)
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
+    setLegendPosition((prev) => getConstrainedLegendPosition(prev.x, prev.y, true))
+    setLegendSnapEdges(emptyFloatingSnapEdges)
+  }
+
+  const hasLegendSnapEdge = hasFloatingSnapEdge(legendSnapEdges)
+
   return (
     <div
       ref={wrapRef}
@@ -535,23 +691,46 @@ export default function Canvas2D() {
         }}
       />
 
+      {isLegendDragging && hasLegendSnapEdge && (
+        <FloatingSnapOverlay
+          edges={legendSnapEdges}
+          mode="absolute"
+          inset={12}
+          edgeZIndex={1}
+          promptZIndex={3}
+        />
+      )}
+
       {blastAreaPlaneOpen && blastAreaPlaneAvailable && blastAreaPlaneData && (
         <div
+          ref={legendRef}
+          onPointerDown={handleLegendPointerDown}
+          onPointerMove={handleLegendPointerMove}
+          onPointerUp={handleLegendPointerUp}
+          onPointerCancel={handleLegendPointerUp}
           style={{
             position: "absolute",
-            top: "92px",
-            right: "48px",
-            zIndex: 1,
+            top: `${legendPosition.y}px`,
+            left: `${legendPosition.x}px`,
+            zIndex: 2,
+            visibility: legendPositionReady ? "visible" : "hidden",
             background: "rgba(255,255,255,0.86)",
             border: "1px solid rgba(148, 163, 184, 0.26)",
             borderRadius: "10px",
-            padding: "10px 12px",
+            padding: "10px",
             display: "flex",
             flexDirection: "column",
             gap: "7px",
-            minWidth: "142px",
-            boxShadow: "0 14px 36px rgba(15, 23, 42, 0.10)",
-            pointerEvents: "none",
+            width: "max-content",
+            boxShadow:
+              isLegendDragging && hasLegendSnapEdge
+                ? "0 16px 38px rgba(37, 99, 235, 0.20)"
+                : "0 14px 36px rgba(15, 23, 42, 0.10)",
+            pointerEvents: "auto",
+            cursor: isLegendDragging ? "grabbing" : "grab",
+            touchAction: "none",
+            userSelect: "none",
+            transition: getFloatingSnapTransitionWithShadow(isLegendDragging, hasLegendSnapEdge),
           }}
         >
           <div style={{ fontSize: 12, fontWeight: 600, color: "#374151", marginBottom: 2 }}>{UI_TEXT.legend}</div>

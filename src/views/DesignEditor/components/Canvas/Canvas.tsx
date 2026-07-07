@@ -145,7 +145,7 @@ export default function () {
                     </div>
                     
                     {/* 工具栏 */}
-                    <Toolbar />
+                    <Toolbar is3D={is3D} />
                   </div>
     </div>
   )
