@@ -76,6 +76,64 @@ export interface ProjectData {
 }
 
 const STORAGE_KEY = 'ProjectData';
+const BLAST_LEVEL_STORAGE_KEY = 'blast-level';
+
+export interface BlastLevelStorage {
+  value: string;
+  source?: string;
+  updatedAt?: string;
+  inputs?: Record<string, unknown>;
+}
+
+export function parseBlastLevelValue(rawValue: string | null | undefined): string {
+  if (!rawValue) return '';
+
+  try {
+    const parsed = JSON.parse(rawValue);
+    if (typeof parsed !== 'object' || parsed === null) {
+      return String(parsed);
+    }
+
+    const value =
+      parsed?.value
+      ?? parsed?.blastLevel
+      ?? parsed?.selectedLevel
+      ?? parsed?.explosibilityClassification
+      ?? parsed?.state?.blastLevel
+      ?? parsed?.state?.selectedLevel
+      ?? parsed?.state?.explosibilityClassification;
+
+    return value === undefined || value === null ? '' : String(value);
+  } catch {
+    return rawValue;
+  }
+}
+
+export function readStoredBlastLevel(): string {
+  try {
+    return parseBlastLevelValue(sessionStorage.getItem(BLAST_LEVEL_STORAGE_KEY));
+  } catch (error) {
+    console.error('读取 blast-level 失败:', error);
+    return '';
+  }
+}
+
+export function saveBlastLevel(value: string, extras: Omit<BlastLevelStorage, 'value' | 'updatedAt'> = {}): void {
+  const level = value.trim();
+  if (!level) return;
+
+  try {
+    const storageValue: BlastLevelStorage = {
+      ...extras,
+      value: level,
+      updatedAt: new Date().toISOString(),
+    };
+    sessionStorage.setItem(BLAST_LEVEL_STORAGE_KEY, JSON.stringify(storageValue));
+    updateProjectData({ explosibility_lassification: level });
+  } catch (error) {
+    console.error('保存 blast-level 失败:', error);
+  }
+}
 
 /**
  * 获取 ProjectData
@@ -275,6 +333,15 @@ export function syncProjectDataFromStores(): void {
     }
 
     // 6. 隧道地应力（从 groundStressStore）
+    try {
+      const blastLevel = readStoredBlastLevel();
+      if (blastLevel) {
+        updateProjectData({ explosibility_lassification: blastLevel });
+      }
+    } catch (e) {
+      console.warn('读取 blast-level 数据失败:', e);
+    }
+
     try {
       const groundStressData = sessionStorage.getItem('ground-stress');
       if (groundStressData) {

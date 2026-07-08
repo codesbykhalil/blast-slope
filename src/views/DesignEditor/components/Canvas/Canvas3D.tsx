@@ -10,6 +10,7 @@ import eventBus from "../../../../utils/eventBus"
 import * as XLSX from "xlsx"
 import { createAxesHelperWithLabels } from "~/utils/axesHelper"
 import { useSelectionStore } from "~/store/selectionStore"
+import { useBlastAreaStore } from "~/store/blastAreaStore"
 
 interface Canvas3DProps {
   canvasRef?: React.RefObject<HTMLDivElement>
@@ -79,6 +80,8 @@ interface BackendResponse {
   };
   slope_boundary_lines?: BoundaryLineData[];
   mesh_boundary_lines?: BoundaryLineData[];
+  default_params?: Record<string, unknown>;
+  data?: Record<string, unknown>;
 }
 
 export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: Canvas3DProps) {
@@ -86,6 +89,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
   const { plyFileUrl, fileType } = useModelStore();
   const setSelectionData = useSelectionStore((state) => state.setSelectionData)
   const clearSelectionData = useSelectionStore((state) => state.clearSelection)
+  const setParamValues = useBlastAreaStore((state) => state.setParamValues)
 
   // 渲染状态控制
   const [shouldRender, setShouldRender] = useState(() => {
@@ -570,7 +574,13 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       // 触发一次渲染
       needsUpdateRef.current = true;
       modelReadyRef.current = true;
-    }, undefined, err => console.error('加载失败', err));
+      eventBus.setState('modelLoadStatus', 'complete');
+      eventBus.emit('modelLoadComplete');
+    }, undefined, err => {
+      console.error('加载失败', err);
+      eventBus.setState('modelLoadStatus', 'error');
+      eventBus.emit('modelLoadError', err);
+    });
   }, [plyFileUrl]);
   
   //模型方法
@@ -743,7 +753,13 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       
       // 设置模型加载标记
       sessionStorage.setItem('currentModelFileName', modelFilePath)
-    }, undefined, err => console.error('加载失败', err));
+      eventBus.setState('modelLoadStatus', 'complete');
+      eventBus.emit('modelLoadComplete');
+    }, undefined, err => {
+      console.error('加载失败', err);
+      eventBus.setState('modelLoadStatus', 'error');
+      eventBus.emit('modelLoadError', err);
+    });
   }, [plyFileUrl]);
 
   // 加载图像
@@ -803,8 +819,12 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
 
       // 触发一次渲染
       needsUpdateRef.current = true;
+      eventBus.setState('modelLoadStatus', 'complete');
+      eventBus.emit('modelLoadComplete');
     }, undefined, (err) => {
       console.error('图像加载失败', err);
+      eventBus.setState('modelLoadStatus', 'error');
+      eventBus.emit('modelLoadError', err);
     });
   }, [plyFileUrl]);
 
@@ -1631,6 +1651,28 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       const data: BackendResponse = await response.json();
       // 参考three3.html的逻辑：检查success和slope_boundary_lines数组长度
       if (data.success) {
+        const backendParamValues =
+          data.default_params ??
+          (data.data && typeof data.data === 'object' && !Array.isArray(data.data) ? data.data : null)
+
+        if (backendParamValues) {
+          setParamValues(backendParamValues)
+          if (
+            backendParamValues.holeSpacing === undefined &&
+            backendParamValues.hole_spacing === undefined
+          ) {
+            console.warn('[Canvas3D] 后端 default_params 未返回孔距字段 holeSpacing/hole_spacing')
+          }
+          if (
+            backendParamValues.rowSpacing === undefined &&
+            backendParamValues.row_spacing === undefined
+          ) {
+            console.warn('[Canvas3D] 后端 default_params 未返回排距字段 rowSpacing/row_spacing')
+          }
+        } else {
+          console.warn('[Canvas3D] 后端未返回 default_params，孔距/排距无法写入前端展示')
+        }
+
         if (data.slope_boundary_lines && data.slope_boundary_lines.length > 0) {
           displaySlopeBoundaryLines(data.slope_boundary_lines);
           // 同时通知Canvas2D显示边界线
@@ -1651,7 +1693,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     } catch (error) {
       console.error('生成边界线时出错:', error);
     }
-  }, [clearSlopeBoundaryLines, displaySlopeBoundaryLines, generatePLYContent]);
+  }, [clearSlopeBoundaryLines, displaySlopeBoundaryLines, generatePLYContent, setParamValues]);
 
 const clearClosedLoop = useCallback(() => {
   if (!sceneRef.current) return

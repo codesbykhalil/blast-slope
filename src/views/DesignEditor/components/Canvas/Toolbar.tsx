@@ -11,14 +11,19 @@ import {
   buttonTypography,
 } from "~/styles/buttonStyles"
 import {
+  FloatingSnapDockLine,
   FloatingSnapOverlay,
   emptyFloatingSnapEdges,
+  getFloatingSnapCollapseOrigin,
+  getFloatingSnapCollapseTransform,
   getFloatingSnapPositionState,
   getFloatingSnapTransition,
   hasFloatingSnapEdge,
+  getPrimaryFloatingSnapEdge,
   type FloatingSnapBehaviorOptions,
   type FloatingSnapBounds,
   type FloatingSnapDragState,
+  type FloatingSnapEdge,
   type FloatingSnapEdges,
 } from "./floatingSnap"
 
@@ -71,6 +76,10 @@ export default function Toolbar({ is3D }: ToolbarProps) {
   const [isHovering, setIsHovering] = useState(false)
   const [toolbarSnapEdges, setToolbarSnapEdges] = useState<FloatingSnapEdges>(emptyFloatingSnapEdges)
   const [toolbarSnapBounds, setToolbarSnapBounds] = useState<FloatingSnapBounds | null>(null)
+  const [toolbarDockedEdge, setToolbarDockedEdge] = useState<FloatingSnapEdge | null>(null)
+  const [toolbarDockAnchor, setToolbarDockAnchor] = useState<number | null>(null)
+  const [toolbarCollapsingEdge, setToolbarCollapsingEdge] = useState<FloatingSnapEdge | null>(null)
+  const toolbarDockTimerRef = useRef<number | null>(null)
   const blastAreaPlaneOpen = useBlastAreaStore((state) => state.blastAreaPlaneOpen)
   const blastAreaPlaneAvailable = useBlastAreaStore((state) => state.blastAreaPlaneAvailable)
   const blastAreaPlaneData = useBlastAreaStore((state) => state.blastAreaPlaneData)
@@ -130,6 +139,7 @@ export default function Toolbar({ is3D }: ToolbarProps) {
   }, [getToolbarPositionState])
 
   const hasToolbarSnapEdge = hasFloatingSnapEdge(toolbarSnapEdges)
+  const shouldHideToolbarContent = Boolean(toolbarCollapsingEdge || toolbarDockedEdge)
 
   React.useEffect(() => {
     setPosition((prev) => clampPosition(prev.x, prev.y))
@@ -159,6 +169,14 @@ export default function Toolbar({ is3D }: ToolbarProps) {
   }, [is3D])
 
   React.useEffect(() => {
+    return () => {
+      if (toolbarDockTimerRef.current !== null) {
+        window.clearTimeout(toolbarDockTimerRef.current)
+      }
+    }
+  }, [])
+
+  React.useEffect(() => {
     setPosition((prev) => clampPosition(prev.x, prev.y))
   }, [clampPosition, is3D, isOpacityExpanded])
 
@@ -176,6 +194,13 @@ export default function Toolbar({ is3D }: ToolbarProps) {
     }
     setIsDragging(true)
     setToolbarSnapEdges(emptyFloatingSnapEdges)
+    setToolbarDockedEdge(null)
+    setToolbarDockAnchor(null)
+    setToolbarCollapsingEdge(null)
+    if (toolbarDockTimerRef.current !== null) {
+      window.clearTimeout(toolbarDockTimerRef.current)
+      toolbarDockTimerRef.current = null
+    }
     setToolbarSnapBounds(getToolbarBounds())
     event.currentTarget.setPointerCapture(event.pointerId)
   }
@@ -207,9 +232,32 @@ export default function Toolbar({ is3D }: ToolbarProps) {
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId)
     }
-    setPosition((prev) => getToolbarPositionState(prev.x, prev.y, { snapToEdge: true }).position)
+    const nextState = getToolbarPositionState(
+      dragState.startX + event.clientX - dragState.startClientX,
+      dragState.startY + event.clientY - dragState.startClientY,
+      { snapToEdge: true }
+    )
+    const nextDockedEdge = getPrimaryFloatingSnapEdge(nextState.snapEdges)
+    const toolbarWidth = toolbarRef.current?.offsetWidth || 0
+    const toolbarHeight = toolbarRef.current?.offsetHeight || 0
+    const nextDockAnchor =
+      nextDockedEdge === "left" || nextDockedEdge === "right"
+        ? nextState.position.y + toolbarHeight / 2
+        : nextState.position.x + toolbarWidth / 2
+
+    setPosition(nextState.position)
+    setToolbarDockAnchor(nextDockedEdge ? nextDockAnchor : null)
+    setToolbarCollapsingEdge(nextDockedEdge)
     setToolbarSnapEdges(emptyFloatingSnapEdges)
-    setToolbarSnapBounds(null)
+    setToolbarSnapBounds(nextDockedEdge ? getToolbarBounds() : null)
+    if (toolbarDockTimerRef.current !== null) {
+      window.clearTimeout(toolbarDockTimerRef.current)
+    }
+    toolbarDockTimerRef.current = window.setTimeout(() => {
+      setToolbarDockedEdge(nextDockedEdge)
+      setToolbarCollapsingEdge(null)
+      toolbarDockTimerRef.current = null
+    }, 260)
   }
 
   const shouldShowPinButton = isPinned || isHovering || isDragging
@@ -334,11 +382,12 @@ export default function Toolbar({ is3D }: ToolbarProps) {
 
 
   return (
-    <div
-      ref={toolbarRef}
-      onMouseEnter={() => setIsHovering(true)}
-      onMouseLeave={() => setIsHovering(false)}
-      className={css({
+    <>
+      <div
+        ref={toolbarRef}
+        onMouseEnter={() => setIsHovering(true)}
+        onMouseLeave={() => setIsHovering(false)}
+        className={css({
         position: 'fixed',
         top: `${position.y}px`,
         left: `${position.x}px`,
@@ -355,9 +404,16 @@ export default function Toolbar({ is3D }: ToolbarProps) {
         flexDirection: 'column',
         gap: '10px',
         userSelect: 'none',
-        transition: getFloatingSnapTransition(isDragging, hasToolbarSnapEdge)
+        overflow: shouldHideToolbarContent ? 'hidden' : 'visible',
+        visibility: toolbarDockedEdge ? 'hidden' : 'visible',
+        pointerEvents: toolbarDockedEdge ? 'none' : 'auto',
+        opacity: toolbarCollapsingEdge ? 0 : 1,
+        transform: getFloatingSnapCollapseTransform(toolbarCollapsingEdge),
+        transformOrigin: getFloatingSnapCollapseOrigin(toolbarCollapsingEdge),
+        transition: `${getFloatingSnapTransition(isDragging, hasToolbarSnapEdge)}, transform 260ms cubic-bezier(0.22, 1.12, 0.34, 1), opacity 220ms ease`
       })}
-    >
+      >
+      <div style={{ display: 'contents', visibility: shouldHideToolbarContent ? 'hidden' : 'visible' }}>
       <button
         onClick={handleTogglePin}
         onMouseDown={(e) => e.stopPropagation()}
@@ -586,6 +642,7 @@ export default function Toolbar({ is3D }: ToolbarProps) {
       )}
         </>
       )}
+      </div>
 
       {isDragging && hasToolbarSnapEdge &&
         createPortal(
@@ -683,7 +740,28 @@ export default function Toolbar({ is3D }: ToolbarProps) {
           </div>,
           document.body
         )}
-    </div>
+      </div>
+
+      {toolbarDockedEdge &&
+        createPortal(
+          <FloatingSnapDockLine
+            edge={toolbarDockedEdge}
+            mode="fixed"
+            anchor={toolbarDockAnchor}
+            inset={12}
+            zIndex={1000}
+            bounds={toolbarSnapBounds}
+            label={"\u5de5\u5177\u680f"}
+            onClick={() => {
+              setToolbarDockedEdge(null)
+              setToolbarDockAnchor(null)
+              setToolbarCollapsingEdge(null)
+              setToolbarSnapBounds(null)
+            }}
+          />,
+          document.body
+        )}
+    </>
   )
 }
 

@@ -101,7 +101,7 @@ interface BlastAreaState {
   setSlopeBottomData: (data: CoordPoint[]) => void;
   setUpperBoundaryData: (data: CoordPoint3D[]) => void;
   setLowerBoundaryData: (data: CoordPoint3D[]) => void;
-  setParamValues: (params: Partial<BlastParams>) => void;
+  setParamValues: (params: Partial<BlastParams> | Record<string, unknown>) => void;
   setBlastAreaDrawEnabled: (enabled: boolean) => void;
   setSlopeDrawEnabled: (enabled: boolean) => void;
   setBoundaryConfig: (payload: {
@@ -180,10 +180,25 @@ const defaultParamValues: BlastParams = {
   unitConsumption: ''
 };
 
-const normalizeParamValues = (params: Partial<BlastParams>): BlastParams => ({
-  ...defaultParamValues,
-  ...params
-});
+const normalizeParamValues = (params: Partial<BlastParams> | Record<string, unknown>): BlastParams => {
+  const rawParams = params as Record<string, unknown>
+  const getParamValue = (camelKey: keyof BlastParams, snakeKey: string) => {
+    const value = rawParams[camelKey] ?? rawParams[snakeKey]
+    return value === undefined || value === null ? undefined : String(value)
+  }
+
+  return {
+    ...defaultParamValues,
+    ...params,
+    superDepth: getParamValue('superDepth', 'super_depth') ?? defaultParamValues.superDepth,
+    slopeAngle: getParamValue('slopeAngle', 'slope_angle') ?? defaultParamValues.slopeAngle,
+    benchHeight: getParamValue('benchHeight', 'bench_height') ?? defaultParamValues.benchHeight,
+    holeSpacing: getParamValue('holeSpacing', 'hole_spacing') ?? defaultParamValues.holeSpacing,
+    rowSpacing: getParamValue('rowSpacing', 'row_spacing') ?? defaultParamValues.rowSpacing,
+    minResistanceLine: getParamValue('minResistanceLine', 'min_resistance_line') ?? defaultParamValues.minResistanceLine,
+    unitConsumption: getParamValue('unitConsumption', 'unit_consumption') ?? defaultParamValues.unitConsumption,
+  }
+};
 
 // 创建持久化的store
 function isLegacyEmptyDefaultManualBoundaryRows(rows: unknown): boolean {
@@ -217,7 +232,22 @@ export const useBlastAreaStore = create<BlastAreaState>()(
       setSlopeBottomData: (data) => set({ slopeBottomData: data }),
       setUpperBoundaryData: (data) => set({ upperBoundaryData: data }),
       setLowerBoundaryData: (data) => set({ lowerBoundaryData: data }),
-      setParamValues: (params) => set({ paramValues: normalizeParamValues(params) }),
+      setParamValues: (params) => {
+        set((state) => {
+          const normalized = normalizeParamValues({
+            ...state.paramValues,
+            ...params,
+          })
+          console.info('[blastAreaStore] setParamValues', {
+            raw: params,
+            previous: state.paramValues,
+            normalized,
+            hasHoleSpacing: normalized.holeSpacing !== '',
+            hasRowSpacing: normalized.rowSpacing !== '',
+          })
+          return { paramValues: normalized }
+        })
+      },
       setBlastAreaDrawEnabled: (enabled) => set({ blastAreaDrawEnabled: enabled }),
       setSlopeDrawEnabled: (enabled) => set({ slopeDrawEnabled: enabled }),
       setBoundaryConfig: ({ signature, segmentTypes }) =>

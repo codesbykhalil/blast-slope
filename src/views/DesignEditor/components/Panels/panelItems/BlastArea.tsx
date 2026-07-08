@@ -1130,10 +1130,28 @@ export default function BlastArea({
 
       if (data.success) {
 
-        if (data.default_params) {
-          console.log('[BlastArea] 收到默认参数:', data.default_params);
-          setParamValues(data.default_params);
+        const backendParamValues =
+          data.default_params ??
+          (data.data && typeof data.data === 'object' && !Array.isArray(data.data) ? data.data : null);
+
+        if (backendParamValues) {
+          console.log('[BlastArea] 收到默认参数:', backendParamValues);
+          setParamValues(backendParamValues);
+          if (
+            backendParamValues.holeSpacing === undefined &&
+            backendParamValues.hole_spacing === undefined
+          ) {
+            console.warn('[BlastArea] 后端 default_params 未返回孔距字段 holeSpacing/hole_spacing');
+          }
+          if (
+            backendParamValues.rowSpacing === undefined &&
+            backendParamValues.row_spacing === undefined
+          ) {
+            console.warn('[BlastArea] 后端 default_params 未返回排距字段 rowSpacing/row_spacing');
+          }
           console.log('[BlastArea] 已设置默认参数到store');
+        } else {
+          console.warn('[BlastArea] 后端未返回 default_params，孔距/排距无法写入前端展示');
         }
         if (data.slope_boundary_lines && data.slope_boundary_lines.length > 0) {
           console.log('[BlastArea] 收到边界线数据:', data.slope_boundary_lines.length, '条');

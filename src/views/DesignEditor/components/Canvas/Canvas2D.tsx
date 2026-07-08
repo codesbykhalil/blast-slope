@@ -7,13 +7,19 @@ import {
 } from "~/store/blastAreaStore"
 import { Z_INDEX } from "~/constants/zIndex"
 import {
+  FloatingSnapDockLine,
   FloatingSnapOverlay,
   emptyFloatingSnapEdges,
+  getFloatingSnapCollapseOrigin,
+  getFloatingSnapCollapseTransform,
   getFloatingSnapPositionState,
   getFloatingSnapTransitionWithShadow,
   hasFloatingSnapEdge,
+  getPrimaryFloatingSnapEdge,
   type FloatingSnapBehaviorOptions,
+  type FloatingSnapBounds,
   type FloatingSnapDragState,
+  type FloatingSnapEdge,
   type FloatingSnapEdges,
   type FloatingSnapPosition,
 } from "./floatingSnap"
@@ -114,6 +120,10 @@ export default function Canvas2D() {
   const [legendPositionReady, setLegendPositionReady] = useState(false)
   const [legendSnapEdges, setLegendSnapEdges] = useState<FloatingSnapEdges>(emptyFloatingSnapEdges)
   const [isLegendDragging, setIsLegendDragging] = useState(false)
+  const [legendDockedEdge, setLegendDockedEdge] = useState<FloatingSnapEdge | null>(null)
+  const [legendDockAnchor, setLegendDockAnchor] = useState<number | null>(null)
+  const [legendCollapsingEdge, setLegendCollapsingEdge] = useState<FloatingSnapEdge | null>(null)
+  const legendDockTimerRef = useRef<number | null>(null)
 
   const blastAreaPlaneOpen = useBlastAreaStore((state) => state.blastAreaPlaneOpen)
   const blastAreaPlaneAvailable = useBlastAreaStore((state) => state.blastAreaPlaneAvailable)
@@ -218,6 +228,27 @@ export default function Canvas2D() {
       getLegendPositionState(x, y, { snapToEdge }).position,
     [getLegendPositionState]
   )
+
+  const getLegendDockBounds = useCallback((): FloatingSnapBounds => {
+    const width = viewportSize.width || wrapRef.current?.clientWidth || 1
+    const height = viewportSize.height || wrapRef.current?.clientHeight || 1
+    return {
+      left: 0,
+      top: 0,
+      right: width,
+      bottom: height,
+      width,
+      height,
+    }
+  }, [viewportSize.height, viewportSize.width])
+
+  useEffect(() => {
+    return () => {
+      if (legendDockTimerRef.current !== null) {
+        window.clearTimeout(legendDockTimerRef.current)
+      }
+    }
+  }, [])
 
   useEffect(() => {
     const unsubscribe = eventBus.on("downloadBlastAreaPlaneImage", () => {
@@ -515,6 +546,9 @@ export default function Canvas2D() {
     if (!blastAreaPlaneOpen || !blastAreaPlaneAvailable || !blastAreaPlaneData) {
       setLegendPositionReady(false)
       setLegendSnapEdges(emptyFloatingSnapEdges)
+      setLegendDockedEdge(null)
+      setLegendDockAnchor(null)
+      setLegendCollapsingEdge(null)
       return
     }
 
@@ -633,6 +667,13 @@ export default function Canvas2D() {
     setLegendPositionReady(true)
     setIsLegendDragging(true)
     setLegendSnapEdges(emptyFloatingSnapEdges)
+    setLegendDockedEdge(null)
+    setLegendDockAnchor(null)
+    setLegendCollapsingEdge(null)
+    if (legendDockTimerRef.current !== null) {
+      window.clearTimeout(legendDockTimerRef.current)
+      legendDockTimerRef.current = null
+    }
     event.currentTarget.setPointerCapture(event.pointerId)
   }
 
@@ -662,8 +703,31 @@ export default function Canvas2D() {
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId)
     }
-    setLegendPosition((prev) => getConstrainedLegendPosition(prev.x, prev.y, true))
+    const nextState = getLegendPositionState(
+      dragState.startX + event.clientX - dragState.startClientX,
+      dragState.startY + event.clientY - dragState.startClientY,
+      { snapToEdge: true }
+    )
+    const nextDockedEdge = getPrimaryFloatingSnapEdge(nextState.snapEdges)
+    const legendWidth = legendRef.current?.offsetWidth || 132
+    const legendHeight = legendRef.current?.offsetHeight || 112
+    const nextDockAnchor =
+      nextDockedEdge === "left" || nextDockedEdge === "right"
+        ? nextState.position.y + legendHeight / 2
+        : nextState.position.x + legendWidth / 2
+
+    setLegendPosition(nextState.position)
+    setLegendDockAnchor(nextDockedEdge ? nextDockAnchor : null)
+    setLegendCollapsingEdge(nextDockedEdge)
     setLegendSnapEdges(emptyFloatingSnapEdges)
+    if (legendDockTimerRef.current !== null) {
+      window.clearTimeout(legendDockTimerRef.current)
+    }
+    legendDockTimerRef.current = window.setTimeout(() => {
+      setLegendDockedEdge(nextDockedEdge)
+      setLegendCollapsingEdge(null)
+      legendDockTimerRef.current = null
+    }, 260)
   }
 
   const hasLegendSnapEdge = hasFloatingSnapEdge(legendSnapEdges)
@@ -701,7 +765,25 @@ export default function Canvas2D() {
         />
       )}
 
-      {blastAreaPlaneOpen && blastAreaPlaneAvailable && blastAreaPlaneData && (
+      {legendDockedEdge && blastAreaPlaneOpen && blastAreaPlaneAvailable && blastAreaPlaneData && (
+        <FloatingSnapDockLine
+          edge={legendDockedEdge}
+          mode="absolute"
+          anchor={legendDockAnchor}
+          inset={12}
+          zIndex={2}
+          bounds={getLegendDockBounds()}
+          label={UI_TEXT.legend}
+          onClick={() => {
+            setLegendPosition((prev) => getConstrainedLegendPosition(prev.x, prev.y, true))
+            setLegendDockedEdge(null)
+            setLegendDockAnchor(null)
+            setLegendCollapsingEdge(null)
+          }}
+        />
+      )}
+
+      {blastAreaPlaneOpen && blastAreaPlaneAvailable && blastAreaPlaneData && !legendDockedEdge && (
         <div
           ref={legendRef}
           onPointerDown={handleLegendPointerDown}
@@ -730,7 +812,10 @@ export default function Canvas2D() {
             cursor: isLegendDragging ? "grabbing" : "grab",
             touchAction: "none",
             userSelect: "none",
-            transition: getFloatingSnapTransitionWithShadow(isLegendDragging, hasLegendSnapEdge),
+            opacity: legendCollapsingEdge ? 0 : 1,
+            transform: getFloatingSnapCollapseTransform(legendCollapsingEdge),
+            transformOrigin: getFloatingSnapCollapseOrigin(legendCollapsingEdge),
+            transition: `${getFloatingSnapTransitionWithShadow(isLegendDragging, hasLegendSnapEdge)}, transform 260ms cubic-bezier(0.22, 1.12, 0.34, 1), opacity 220ms ease`,
           }}
         >
           <div style={{ fontSize: 12, fontWeight: 600, color: "#374151", marginBottom: 2 }}>{UI_TEXT.legend}</div>

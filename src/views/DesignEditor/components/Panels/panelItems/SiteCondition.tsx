@@ -9,7 +9,7 @@ import eventBus from "~/utils/eventBus"
 import siteConditionApi, { SaveSiteConditionRequest } from "~/api/siteCondition"
 import { useUserStore } from "~/store/userStore"
 import ProjectManager from "~/utils/projectManager"
-import { getProjectData, syncProjectDataFromStores, updateProjectData } from "~/utils/projectDataManager"
+import { getProjectData, readStoredBlastLevel, syncProjectDataFromStores, updateProjectData } from "~/utils/projectDataManager"
 import {
   dataInputStyle,
   labelStyle,
@@ -296,17 +296,9 @@ const getBlastLevel = () => {
     return projectData.explosibility_lassification
   }
 
-  try {
-    const blastLevelStore = sessionStorage.getItem("blast-level")
-    if (blastLevelStore) {
-      const parsed = JSON.parse(blastLevelStore)
-      return parsed.state?.blastLevel
-        ?? parsed.state?.selectedLevel
-        ?? parsed.state?.explosibilityClassification
-        ?? "易爆"
-    }
-  } catch (error) {
-    console.warn("读取爆破等级失败，使用默认值:", error)
+  const storedBlastLevel = readStoredBlastLevel()
+  if (storedBlastLevel) {
+    return storedBlastLevel
   }
 
   return "易爆"
@@ -562,8 +554,7 @@ export default function SiteCondition() {
   const setIsSidebarOpen = useSetIsSidebarOpen()
 
   const [params, setParams] = useState<ParameterDesignState>(() => cloneParameterState(initialParameterState))
-  const [calculationText, setCalculationText] = useState("请填写现场工况参数，点击计算后将在此处展示后端返回的计算结果。")
-  const [hasCalculated, setHasCalculated] = useState(false)
+  const [calculationText, setCalculationText] = useState("")
   const [isCalculating, setIsCalculating] = useState(false)
 
   const setExplosive = (nextExplosive: ParameterDesignState["explosive"]) => {
@@ -571,7 +562,7 @@ export default function SiteCondition() {
       ...current,
       explosive: nextExplosive,
     }))
-    setHasCalculated(false)
+    setCalculationText("")
   }
 
   const setMainHole = (nextMainHole: ParameterDesignState["mainHole"]) => {
@@ -579,7 +570,7 @@ export default function SiteCondition() {
       ...current,
       mainHole: nextMainHole,
     }))
-    setHasCalculated(false)
+    setCalculationText("")
   }
 
   const setPerimeterHole = (nextPerimeterHole: ParameterDesignState["perimeterHole"]) => {
@@ -587,7 +578,7 @@ export default function SiteCondition() {
       ...current,
       perimeterHole: nextPerimeterHole,
     }))
-    setHasCalculated(false)
+    setCalculationText("")
   }
 
   const setBufferHole = (nextBufferHole: ParameterDesignState["bufferHole"]) => {
@@ -595,7 +586,7 @@ export default function SiteCondition() {
       ...current,
       bufferHole: nextBufferHole,
     }))
-    setHasCalculated(false)
+    setCalculationText("")
   }
 
   const { explosive, mainHole, perimeterHole, bufferHole } = params
@@ -633,7 +624,7 @@ export default function SiteCondition() {
       }
 
       if (userId === undefined || userId === null || userId === "") {
-        throw new Error("未获取到用户ID，请重新登录后再计算")
+        throw new Error("未获取到用户ID，请重新登录后再提交")
       }
 
       const adminProjectId = projectData.adminProjectId
@@ -645,7 +636,7 @@ export default function SiteCondition() {
       const stakeNumber = projectData.pileNumber || ""
 
       if (!adminProjectId || !subprojectId || !workAreaId) {
-        throw new Error("项目工程信息不完整，请重新创建项目后再计算")
+        throw new Error("项目工程信息不完整，请重新创建项目后再提交")
       }
 
       //类型注解 请求的工况保存的类型要求
@@ -691,21 +682,10 @@ export default function SiteCondition() {
         d: payload.detonation_velocity,
       })
 
-      setCalculationText(
-        [
-          "计算结果预览",
-          `炸药：类型 ${payload.explosive_type}，密度 ${explosive.density} kg/m³，爆速 ${explosive.velocity} m/s，爆热 ${explosive.heat} kJ/kg`,
-          `主爆孔：炮孔直径 ${mainHole.diameter} mm，装药直径 ${mainHole.chargeDiameter} mm，炸药单耗 ${mainHole.unitConsumption || "未填写"} kg/m³，炮孔密集系数 ${mainHole.densityCoefficient}`,
-          `周边孔：炮孔直径 ${perimeterHole.diameter} mm，炸药直径 ${perimeterHole.chargeDiameter} mm，超深系数 ${perimeterHole.overDepthCoefficient}，类型 ${payload.perimeter_type}`,
-          `缓冲孔：炮孔直径 ${bufferHole.diameter} mm，炸药直径 ${bufferHole.chargeDiameter} mm，超深系数 ${bufferHole.overDepthCoefficient}`,
-          "后续接入后端后，此处将展示真实推荐参数、校核结论或风险提示。",
-        ].join("\n")
-      )
-      setHasCalculated(true)
+      setCalculationText("")
     } catch (error: any) {
       console.error("保存现场工况失败:", error)
       setCalculationText(error?.message || "保存现场工况失败，请稍后重试。")
-      setHasCalculated(false)
     } finally {
       setIsCalculating(false)
     }
@@ -714,8 +694,7 @@ export default function SiteCondition() {
   useEffect(() => {
     const handleClearAll = () => {
       setParams(cloneParameterState(emptyParameterState))
-      setCalculationText("请填写现场工况参数，点击计算后将在此处展示后端返回的计算结果。")
-      setHasCalculated(false)
+      setCalculationText("")
     }
     const unsubscribe = eventBus.on("clearAllSceneArtifacts", handleClearAll)
     return () => unsubscribe()
@@ -825,10 +804,7 @@ export default function SiteCondition() {
 
           <Block
             $style={{
-              position: "sticky",
-              bottom: 0,
               backgroundColor: "#ffffff",
-              zIndex: 2,
               padding: "8px 0 12px",
             }}
           >
@@ -838,26 +814,28 @@ export default function SiteCondition() {
               style={{ cursor: hasValidParamData && !isCalculating ? "pointer" : "not-allowed" }}
             >
               <div style={hasValidParamData && !isCalculating ? primaryButtonTextStyle : disabledTextStyle}>
-                {isCalculating ? "计算中..." : "点击计算"}
+                {isCalculating ? "提交中..." : "提交参数"}
               </div>
             </div>
 
-            <Block
-              marginTop="10px"
-              $style={{
-                border: hasCalculated ? "1px solid #b7ebc6" : "1px dashed #cfd8e3",
-                backgroundColor: hasCalculated ? "#f4fff7" : "#f8fafc",
-                color: "#000000",
-                borderRadius: "10px",
-                padding: "10px 12px",
-                fontSize: "12px",
-                lineHeight: 1.6,
-                whiteSpace: "pre-line",
-                minHeight: "64px",
-              }}
-            >
-              {calculationText}
-            </Block>
+            {calculationText && (
+              <Block
+                marginTop="10px"
+                $style={{
+                  border: "1px solid #fecaca",
+                  backgroundColor: "#fef2f2",
+                  color: "#991b1b",
+                  borderRadius: "10px",
+                  padding: "10px 12px",
+                  fontSize: "12px",
+                  lineHeight: 1.6,
+                  whiteSpace: "pre-line",
+                  minHeight: "40px",
+                }}
+              >
+                {calculationText}
+              </Block>
+            )}
           </Block>
         </Block>
       </Scrollable>

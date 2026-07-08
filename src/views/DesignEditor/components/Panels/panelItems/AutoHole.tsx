@@ -22,8 +22,6 @@ import {
   panelTitleStyle,
   panelTitleContainerStyle,
   panelTitleNumberStyle,
-  successTextStyle,
-  errorTextStyle,
   successBoxStyle,
   errorBoxStyle,
   sectionTitleStyle,
@@ -59,9 +57,28 @@ interface NormalizedHole {
   height: number            // 炮孔高度（长度）
 }
 
+interface LayoutSpacingSnapshot {
+  holeSpacing: number
+  rowSpacing: number
+  source: "response" | "row-default" | "store" | "fallback"
+}
+
 // 安全格式化数字，默认保留1位小数
 const formatNumber = (value: number, digits: number = 1) =>
   Number.isFinite(value) ? Number(value).toFixed(digits) : ""
+
+const formatSpacingForDisplay = (value: number) =>
+  Number.isFinite(value) ? Number(value.toFixed(3)).toString() : ""
+
+const firstFiniteNumber = (...values: unknown[]) => {
+  for (const value of values) {
+    if (value === undefined || value === null) continue
+    if (typeof value === "string" && value.trim() === "") continue
+    const numeric = Number(value)
+    if (Number.isFinite(numeric)) return numeric
+  }
+  return null
+}
 
 // 将后端返回的各种格式统一转换为标准的 NormalizedHole
 const normalizeHoleData = (hole: any, index: number): NormalizedHole => {
@@ -143,6 +160,7 @@ export default function AutoHole() {
   
   // 本地输入状态 - 用于显示用户输入的原始值
   const [localInputs, setLocalInputs] = useState<Record<string, string>>({})
+  const [lastLayoutSpacing, setLastLayoutSpacing] = useState<LayoutSpacingSnapshot | null>(null)
 
   // 从 store 获取数据和重置方法
   const upperBoundaryData = useBlastAreaStore((state) => state.upperBoundaryData)
@@ -154,7 +172,14 @@ export default function AutoHole() {
   const boundaryConfigSignature = useBlastAreaStore((state) => state.boundaryConfigSignature)
   const boundarySegmentTypes = useBlastAreaStore((state) => state.boundarySegmentTypes)
   const paramValues = useBlastAreaStore((state) => state.paramValues)
+  const setParamValues = useBlastAreaStore((state) => state.setParamValues)
   const resetBlastAreaState = useBlastAreaStore((state) => state.resetState)
+  const rawHoleSpacing = String(paramValues.holeSpacing || "").trim()
+  const rawRowSpacing = String(paramValues.rowSpacing || "").trim()
+  const displayHoleSpacing =
+    rawHoleSpacing || (lastLayoutSpacing ? formatSpacingForDisplay(lastLayoutSpacing.holeSpacing) : "-")
+  const displayRowSpacing =
+    rawRowSpacing || (lastLayoutSpacing ? formatSpacingForDisplay(lastLayoutSpacing.rowSpacing) : "-")
 
   // 与 buildBlastBoundaryLoopPolygon / BlastArea 同源：优先持久化闭环点，否则表格坡顶 + 上边界
   const nTopBoundary =
@@ -165,8 +190,6 @@ export default function AutoHole() {
     blastBoundaryLoopUpperBoundaryPoints?.length > 0
       ? blastBoundaryLoopUpperBoundaryPoints.length
       : upperBoundaryData.length
-  const isSavedManualBoundaryLoop =
-    blastBoundaryLoopSlopeTopPoints?.length >= 3 && nUpperBoundary === 0
 
   const loopPreview = buildBlastBoundaryLoopPolygon({
     blastBoundaryLoopSlopeTopPoints,
@@ -174,10 +197,27 @@ export default function AutoHole() {
     coordTableData,
     upperBoundaryData,
   })
-  const hasUpperBoundaryOrManualLoop = nUpperBoundary >= 1 || isSavedManualBoundaryLoop
   /** 几何上只需闭环顶点数 ≥3（见 slopeLayoutBoundary 拼环逻辑），不要求「上坡面标记 ≥3」 */
   const hasValidData =
     loopPreview !== null && (loopPreview.polygonVertices?.length ?? 0) >= 3
+
+  useEffect(() => {
+    console.info("[AutoHole] 当前爆破参数", {
+      paramValues,
+      displayHoleSpacing,
+      displayRowSpacing,
+      lastLayoutSpacing,
+      hasBackendHoleSpacing: rawHoleSpacing !== "",
+      hasBackendRowSpacing: rawRowSpacing !== "",
+    })
+  }, [
+    paramValues,
+    displayHoleSpacing,
+    displayRowSpacing,
+    lastLayoutSpacing,
+    rawHoleSpacing,
+    rawRowSpacing,
+  ])
 
   // 监听一键清除事件，重置布孔结果状态和store数据
   useEffect(() => {
@@ -187,6 +227,7 @@ export default function AutoHole() {
       setHoleTableData([])
       setSelectedHoleIndex(null)
       setHasUnsavedChanges(false)
+      setLastLayoutSpacing(null)
       // 重置 blastAreaStore 中的数据（包括 upperBoundaryData）
       resetBlastAreaState()
       // 清除布孔参数持久化数据
@@ -524,10 +565,53 @@ export default function AutoHole() {
         holeMethod === "row" ? 3.0 : Math.max(1e-6, parseFloat(paramValues.minResistanceLine) || 3)
       const maxRows =
         holeMethod === "row" && rowCount > 0 ? Math.min(500, Math.floor(rowCount)) : 200
+      const spacingSource: LayoutSpacingSnapshot["source"] =
+        holeMethod === "row"
+          ? "row-default"
+          : rawHoleSpacing && rawRowSpacing
+            ? "store"
+            : "fallback"
 
       const holePattern = selectedAdaptiveType === "plum" ? "TRIANGULAR" : "RECTANGULAR"
       const permanentBoundarySpacing =
         holeMethod === "adaptive" ? Math.max(0, adjustmentThreshold) : undefined
+
+      setLastLayoutSpacing({ holeSpacing, rowSpacing, source: spacingSource })
+      console.groupCollapsed("[AutoHole] 一键布孔请求参数")
+      console.info("参数来源", {
+        spacingSource,
+        rawParamValues: paramValues,
+        displayHoleSpacing,
+        displayRowSpacing,
+      })
+      console.info("几何状态", {
+        hasValidData,
+        polygonVertices: loopPreview?.polygonVertices.length ?? 0,
+        nTopBoundary,
+        nUpperBoundary,
+        currentBoundarySignature,
+        boundaryConfigSignature,
+        boundarySegmentTypes,
+      })
+      console.info("最终用于布孔的参数", {
+        holeMethod,
+        adaptiveType: selectedAdaptiveType,
+        holePattern,
+        holeSpacing,
+        rowSpacing,
+        minResistanceLine,
+        toleranceRatio: Math.max(0, toleranceThreshold),
+        maxRows,
+        permanentBoundarySpacing,
+      })
+      if (holeMethod === "adaptive" && spacingSource === "fallback") {
+        console.warn("[AutoHole] paramValues 中缺少孔距/排距，已使用前端兜底值", {
+          fallbackHoleSpacing: holeSpacing,
+          fallbackRowSpacing: rowSpacing,
+          expectedFields: ["holeSpacing", "rowSpacing", "hole_spacing", "row_spacing"],
+        })
+      }
+      console.groupEnd()
 
       const layoutResult = await postSlopeLayout({
         blastBoundaryLoopSlopeTopPoints,
@@ -548,12 +632,46 @@ export default function AutoHole() {
       })
 
       if (!layoutResult.ok) {
+        console.warn("[AutoHole] 布孔服务返回失败", {
+          message: layoutResult.message,
+          holeSpacing,
+          rowSpacing,
+          spacingSource,
+        })
         setResult(`布孔失败: ${layoutResult.message}`)
         return
       }
 
       const data = layoutResult.data
       const holesFlat = data.holes || []
+      const responseHoleSpacing = firstFiniteNumber(data.hole_spacing, data.holeSpacing)
+      const responseRowSpacing = firstFiniteNumber(data.row_spacing, data.rowSpacing)
+      const displaySpacing: LayoutSpacingSnapshot = {
+        holeSpacing: responseHoleSpacing ?? holeSpacing,
+        rowSpacing: responseRowSpacing ?? rowSpacing,
+        source: responseHoleSpacing !== null && responseRowSpacing !== null
+          ? "response"
+          : spacingSource,
+      }
+      setLastLayoutSpacing(displaySpacing)
+      setParamValues({
+        holeSpacing: formatSpacingForDisplay(displaySpacing.holeSpacing),
+        rowSpacing: formatSpacingForDisplay(displaySpacing.rowSpacing),
+      })
+      console.info("[AutoHole] 布孔响应解析完成", {
+        algorithm: data.algorithm,
+        holesCount: holesFlat.length,
+        total: data.total,
+        summary: data.summary,
+        responseSpacing: {
+          hole_spacing: data.hole_spacing,
+          row_spacing: data.row_spacing,
+          holeSpacing: data.holeSpacing,
+          rowSpacing: data.rowSpacing,
+        },
+        displaySpacing,
+        rawData: data,
+      })
       const sortedLoop = getSortedTopUpperForBoundary({
         blastBoundaryLoopSlopeTopPoints,
         blastBoundaryLoopUpperBoundaryPoints,
@@ -628,6 +746,14 @@ export default function AutoHole() {
     boundaryConfigSignature,
     boundarySegmentTypes,
     paramValues,
+    setParamValues,
+    rawHoleSpacing,
+    rawRowSpacing,
+    displayHoleSpacing,
+    displayRowSpacing,
+    loopPreview,
+    nTopBoundary,
+    nUpperBoundary,
     adaptiveType,
     updateCanvasHoles,
   ])
@@ -659,40 +785,51 @@ export default function AutoHole() {
       </Block>
       <Scrollable>
         <Block padding="0 1.5rem">
-          {/* 数据状态提示 - 简化显示 */}
-          <Block marginBottom="1rem">
-            <Block
-              $style={{
-                ...(nTopBoundary >= 1 ? successTextStyle : errorTextStyle),
-                marginBottom: "4px",
-              }}
-            >
-              坡顶折线顶点: {nTopBoundary} 个 {nTopBoundary >= 1 ? "✓" : "(需≥1，来自框选表或已保存闭环)"}
-            </Block>
-            <Block
-              $style={{
-                ...(hasUpperBoundaryOrManualLoop ? successTextStyle : errorTextStyle),
-                marginBottom: "4px",
-              }}
-            >
-              上边界折线顶点: {nUpperBoundary} 个{" "}
-              {hasUpperBoundaryOrManualLoop
-                ? isSavedManualBoundaryLoop
-                  ? "（手动闭环不需要）"
-                  : "✓"
-                : "(需≥1)"}
-            </Block>
-            <Block
-              $style={{
-                ...(hasValidData ? successTextStyle : errorTextStyle),
-                marginBottom: "8px",
-              }}
-            >
-              爆区闭环多边形:{" "}
-              {loopPreview
-                ? `${loopPreview.polygonVertices.length} 顶点${hasValidData ? " ✓" : "（需≥3）"}`
-                : "无法生成"}
-            </Block>
+          <Block
+            marginBottom="1rem"
+            $style={{
+              display: "flex",
+              alignItems: "stretch",
+              border: "1px solid #e5e7eb",
+              borderRadius: "8px",
+              backgroundColor: "#ffffff",
+              boxShadow: "0 1px 3px rgba(15, 23, 42, 0.06)",
+              overflow: "hidden",
+            }}
+          >
+            {[
+              { label: "孔距", value: displayHoleSpacing },
+              { label: "排距", value: displayRowSpacing },
+            ].map((item, index) => (
+              <Block
+                key={item.label}
+                $style={{
+                  flex: 1,
+                  minWidth: 0,
+                  padding: "9px 10px",
+                  borderLeft: index === 0 ? "none" : "1px solid #eef2f7",
+                }}
+              >
+                <Block $style={{ fontSize: "11px", color: "#64748b", marginBottom: "3px", lineHeight: 1.1 }}>
+                  {item.label}
+                </Block>
+                <Block
+                  $style={{
+                    display: "flex",
+                    alignItems: "baseline",
+                    gap: "3px",
+                    color: item.value === "-" ? "#94a3b8" : "#111827",
+                  }}
+                >
+                  <span style={{ fontSize: "18px", fontWeight: 700, lineHeight: 1 }}>
+                    {item.value}
+                  </span>
+                  {item.value !== "-" && (
+                    <span style={{ fontSize: "11px", color: "#64748b", fontWeight: 600 }}>m</span>
+                  )}
+                </Block>
+              </Block>
+            ))}
           </Block>
 
           {/* 布孔方式选择 */}

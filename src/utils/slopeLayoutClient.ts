@@ -25,6 +25,10 @@ export interface SlopeLayoutSuccessBody {
   success?: boolean
   algorithm: "variable" | "permanent" | "ROW_LAYOUT" | "PERMANENT_LAYOUT" | string
   holes: SlopeLayoutHoleItem[]
+  hole_spacing?: number | string
+  row_spacing?: number | string
+  holeSpacing?: number | string
+  rowSpacing?: number | string
   holes_by_row?: Array<{
     row_index?: number
     display_row?: number
@@ -199,12 +203,32 @@ function normalizeSlopeLayoutResponse(json: unknown): SlopeLayoutSuccessBody | n
   const holes = flattenPayloadHoles(payload)
   const success = candidates.some(hasSuccessFlag) || holes.length > 0
   if (!success) return null
+  const nestedData =
+    root.data && typeof root.data === "object" && !Array.isArray(root.data)
+      ? (root.data as Record<string, unknown>)
+      : null
 
   return {
     ...(payload as unknown as SlopeLayoutSuccessBody),
     ok: true,
     success: true,
     algorithm: String(payload.algorithm ?? "variable"),
+    hole_spacing:
+      (payload.hole_spacing as number | string | undefined) ??
+      (nestedData?.hole_spacing as number | string | undefined) ??
+      (root.hole_spacing as number | string | undefined),
+    row_spacing:
+      (payload.row_spacing as number | string | undefined) ??
+      (nestedData?.row_spacing as number | string | undefined) ??
+      (root.row_spacing as number | string | undefined),
+    holeSpacing:
+      (payload.holeSpacing as number | string | undefined) ??
+      (nestedData?.holeSpacing as number | string | undefined) ??
+      (root.holeSpacing as number | string | undefined),
+    rowSpacing:
+      (payload.rowSpacing as number | string | undefined) ??
+      (nestedData?.rowSpacing as number | string | undefined) ??
+      (root.rowSpacing as number | string | undefined),
     holes,
   }
 }
@@ -318,8 +342,17 @@ export async function postSlopeLayout(
 ): Promise<{ ok: true; data: SlopeLayoutSuccessBody } | { ok: false; message: string }> {
   const built = buildSlopeLayoutRequestPayload(ctx)
   if ("error" in built) {
+    console.warn("[slopeLayoutClient] 构造布孔请求失败", {
+      error: built.error,
+      ctx,
+    })
     return { ok: false, message: built.error }
   }
+
+  console.info("[slopeLayoutClient] 发送布孔请求", {
+    url: built.url,
+    body: built.body,
+  })
 
   const res = await fetch(built.url, {
     method: "POST",
@@ -332,8 +365,21 @@ export async function postSlopeLayout(
   try {
     json = JSON.parse(text)
   } catch {
+    console.warn("[slopeLayoutClient] 布孔服务返回非 JSON", {
+      url: built.url,
+      status: res.status,
+      ok: res.ok,
+      text,
+    })
     return { ok: false, message: text || `HTTP ${res.status}` }
   }
+
+  console.info("[slopeLayoutClient] 收到布孔响应", {
+    url: built.url,
+    status: res.status,
+    ok: res.ok,
+    json,
+  })
 
   if (!res.ok) {
     return { ok: false, message: parseFastApiError(json) || `HTTP ${res.status}` }
@@ -341,7 +387,17 @@ export async function postSlopeLayout(
 
   const data = normalizeSlopeLayoutResponse(json)
   if (!data) {
+    console.warn("[slopeLayoutClient] 布孔响应无法解析为有效炮孔数据", {
+      url: built.url,
+      json,
+    })
     return { ok: false, message: "布孔服务返回失败" }
   }
+  console.info("[slopeLayoutClient] 布孔响应标准化完成", {
+    algorithm: data.algorithm,
+    holesCount: data.holes.length,
+    total: data.total,
+    summary: data.summary,
+  })
   return { ok: true, data }
 }

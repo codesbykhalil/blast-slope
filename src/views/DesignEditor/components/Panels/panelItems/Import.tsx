@@ -1,67 +1,81 @@
 import React, { useState, useRef } from "react"
-import { useStyletron } from "baseui"
 import { Block } from "baseui/block"
-import { Button } from "baseui/button"
-import { StatefulPopover, PLACEMENT } from "baseui/popover"
 import { createPortal } from "react-dom"
 import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft"
-import { Cube, Cloud } from "~/components/Icons/common"
 import Scrollable from "~/components/Scrollable"
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
 import { useModelStore, FileType } from "~/store/modelStore"
 import eventBus from "~/utils/eventBus"
 import InteractiveButton from "~/components/Button/InteractiveButton"
 import { showGlobalMessage } from "~/components/GlobalMessage/messageBus"
-import BlastArea from "./BlastArea"
 import {
   panelTitleStyle,
-  panelTitleContainerStyle,
   panelTitleNumberStyle,
-  hintStyle,
-  fileNameStyle
 } from "~/styles/typographyStyles"
 import {
   primaryButtonTextStyle
 } from "~/styles/buttonStyles"
 
-// 文件类型选项（3D / 点云）
-const fileTypeOptions = [
-  { id: FileType.MODEL, name: "3D", description: "PLY 网格模型", icon: Cube, accept: ".ply" },
-  { id: FileType.POINT_CLOUD, name: "点云", description: "PLY 点云", icon: Cloud, accept: ".ply" }
-]
-
 export default function Import() {
-  const [css, theme] = useStyletron()
   const setIsSidebarOpen = useSetIsSidebarOpen()
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const loadingFallbackTimerRef = useRef<number | null>(null)
+  const loadingPollTimerRef = useRef<number | null>(null)
   
   const { 
-    plyFile, 
-    plyFileName, 
-    plyFileUrl, 
     fileType, 
     setPlyFile, 
     setPlyFileName, 
     setPlyFileUrl, 
     setFileType,
-    resetModelState 
   } = useModelStore()
 
-  const [isUploading, setIsUploading] = useState(false)
-  const [isDragOver, setIsDragOver] = useState(false)
-  const [isHovering, setIsHovering] = useState(false)
   const [showLoadingModal, setShowLoadingModal] = useState(false)
 
- 
-React.useEffect(() => {
-  const off = eventBus.on('modelLoadComplete', () => {
-    setTimeout(() => {
-      setShowLoadingModal(false)
-      showGlobalMessage("success", "导入成功")
-    }, 300)
-  })
-  return () => off()
-}, [])
+  const clearLoadingTimers = () => {
+    if (loadingFallbackTimerRef.current !== null) {
+      window.clearTimeout(loadingFallbackTimerRef.current)
+      loadingFallbackTimerRef.current = null
+    }
+    if (loadingPollTimerRef.current !== null) {
+      window.clearInterval(loadingPollTimerRef.current)
+      loadingPollTimerRef.current = null
+    }
+  }
+
+  const finishLoading = () => {
+    clearLoadingTimers()
+    setShowLoadingModal(false)
+  }
+
+  React.useEffect(() => {
+    const off = eventBus.on('modelLoadComplete', () => {
+      setTimeout(() => {
+        finishLoading()
+        showGlobalMessage("success", "导入成功")
+      }, 300)
+    })
+    const offError = eventBus.on('modelLoadError', (error) => {
+      console.error('[Import] 模型加载失败:', error)
+      finishLoading()
+      showGlobalMessage("error", "模型加载失败")
+    })
+    const offStatus = eventBus.on('modelLoadStatusChanged', (status) => {
+      if (status === 'complete') {
+        finishLoading()
+      }
+      if (status === 'error') {
+        finishLoading()
+      }
+    })
+
+    return () => {
+      clearLoadingTimers()
+      off()
+      offError()
+      offStatus()
+    }
+  }, [])
 
 
 
@@ -78,10 +92,27 @@ const processFile = (file: File) => {
     eventBus.emit('clearModel')
   }
 
+  const fileUrl = URL.createObjectURL(file)
+
   // 显示加载模态框
   setShowLoadingModal(true)
+  eventBus.setState('modelLoadStatus', 'loading')
+  clearLoadingTimers()
+  loadingPollTimerRef.current = window.setInterval(() => {
+    const status = eventBus.getState('modelLoadStatus')
+    const currentModelFileName = sessionStorage.getItem('currentModelFileName')
+    if (status === 'complete' || currentModelFileName === fileUrl) {
+      finishLoading()
+    }
+    if (status === 'error') {
+      finishLoading()
+    }
+  }, 300)
+  loadingFallbackTimerRef.current = window.setTimeout(() => {
+    console.warn('[Import] 模型加载完成事件超时，自动关闭导入弹窗')
+    finishLoading()
+  }, 30000)
 
-  const fileUrl = URL.createObjectURL(file)
   setPlyFile(file)
   setPlyFileName(file.name)
   setPlyFileUrl(fileUrl)
@@ -107,60 +138,6 @@ const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
   processFile(file)
 }
 
-  // 处理文件类型切换（互斥操作）
-  const handleFileTypeChange = (type: FileType) => {
-    if (fileType === type) {
-      // 如果点击的是当前选中的类型，则取消选择
-      setFileType(FileType.NONE)
-    } else {
-      // 否则选择新的类型并触发文件选择
-      setFileType(type)
-      // 设置文件输入框的accept属性
-      if (fileInputRef.current) {
-        const option = fileTypeOptions.find(opt => opt.id === type)
-        if (option) {
-          fileInputRef.current.accept = option.accept
-        }
-      }
-      // 触发文件选择
-      fileInputRef.current?.click()
-    }
-  }
-
-  // 清除文件
-  const handleClearFile = () => {
-    if (plyFileUrl) {
-      URL.revokeObjectURL(plyFileUrl)
-    }
-    resetModelState()
-    // 清空画布与状态
-    eventBus.emit('clearModel')
-    eventBus.emit('startCanvasRendering')
-    // 允许选择相同文件再次触发 onChange
-    if (fileInputRef.current) fileInputRef.current.value = ''
-  }
-
-  // 处理拖拽事件
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    setIsDragOver(true)
-  }
-
-  const handleDragLeave = (e: React.DragEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    setIsDragOver(false)
-  }
-
- const handleDrop = (e: React.DragEvent) => {
-  e.preventDefault()
-  e.stopPropagation()
-  setIsDragOver(false)
-
-  const file = e.dataTransfer.files?.[0]
-  if (file) processFile(file)
-}
   return (
     <Block $style={{ flex: 1, display: "flex", flexDirection: "column" }}>
       {/* 顶部标题区域 */}
@@ -230,10 +207,6 @@ const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
           
           </Block>
 
-          <Block marginTop="0.5rem">
-            <BlastArea mode="tailOnly" embedded />
-          </Block>
-         
         </Block>
       </Scrollable>
       

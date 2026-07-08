@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react"
+import { useEffect, useState, type CSSProperties } from "react"
 
 export type FloatingSnapPosition = {
   x: number
@@ -19,6 +19,8 @@ export type FloatingSnapEdges = {
   top: boolean
   bottom: boolean
 }
+
+export type FloatingSnapEdge = keyof FloatingSnapEdges
 
 export type FloatingSnapBehaviorOptions = {
   snapToEdge?: boolean
@@ -53,6 +55,18 @@ type FloatingSnapOverlayProps = {
   bounds?: FloatingSnapBounds | null
 }
 
+type FloatingSnapDockLineProps = {
+  edge: FloatingSnapEdge
+  mode: "absolute" | "fixed"
+  onClick: () => void
+  anchor?: number | null
+  inset?: number
+  zIndex?: number
+  bounds?: FloatingSnapBounds | null
+  title?: string
+  label?: string
+}
+
 export const emptyFloatingSnapEdges: FloatingSnapEdges = {
   left: false,
   right: false,
@@ -62,6 +76,14 @@ export const emptyFloatingSnapEdges: FloatingSnapEdges = {
 
 export const hasFloatingSnapEdge = (edges: FloatingSnapEdges) =>
   edges.left || edges.right || edges.top || edges.bottom
+
+export const getPrimaryFloatingSnapEdge = (edges: FloatingSnapEdges): FloatingSnapEdge | null => {
+  if (edges.left) return "left"
+  if (edges.right) return "right"
+  if (edges.top) return "top"
+  if (edges.bottom) return "bottom"
+  return null
+}
 
 export const getFloatingSnapPositionState = (
   x: number,
@@ -121,6 +143,258 @@ export const getFloatingSnapTransitionWithShadow = (isDragging: boolean, hasSnap
   return positionTransition === "none"
     ? shadowTransition
     : `${positionTransition}, ${shadowTransition}`
+}
+
+export const getFloatingSnapCollapseTransform = (edge: FloatingSnapEdge | null) => {
+  if (edge === "left") return "translateX(-18px) scaleX(0.04)"
+  if (edge === "right") return "translateX(18px) scaleX(0.04)"
+  if (edge === "top") return "translateY(-18px) scaleY(0.04)"
+  if (edge === "bottom") return "translateY(18px) scaleY(0.04)"
+  return "none"
+}
+
+export const getFloatingSnapCollapseOrigin = (edge: FloatingSnapEdge | null) => {
+  if (edge === "left") return "left center"
+  if (edge === "right") return "right center"
+  if (edge === "top") return "center top"
+  if (edge === "bottom") return "center bottom"
+  return "center center"
+}
+
+const getFixedAnchorValue = (value: number) => `${value}px`
+
+const clamp = (value: number, min: number, max: number) =>
+  Math.min(Math.max(value, min), Math.max(min, max))
+
+const getDockLineTransform = (edge: FloatingSnapEdge, entered: boolean) => {
+  if (edge === "left") {
+    return `translate(${entered ? 0 : -12}px, -50%) scaleX(${entered ? 1 : 0.42})`
+  }
+  if (edge === "right") {
+    return `translate(${entered ? 0 : 12}px, -50%) scaleX(${entered ? 1 : 0.42})`
+  }
+  if (edge === "top") {
+    return `translate(-50%, ${entered ? 0 : -12}px) scaleY(${entered ? 1 : 0.42})`
+  }
+  return `translate(-50%, ${entered ? 0 : 12}px) scaleY(${entered ? 1 : 0.42})`
+}
+
+export function FloatingSnapDockLine({
+  edge,
+  mode,
+  onClick,
+  anchor,
+  inset = 12,
+  zIndex = 3,
+  bounds,
+  title = "\u70b9\u51fb\u5c55\u5f00",
+  label,
+}: FloatingSnapDockLineProps) {
+  const [entered, setEntered] = useState(false)
+  const fixedBounds = mode === "fixed" ? bounds : null
+  const dockBounds = bounds
+  const isVertical = edge === "left" || edge === "right"
+  const length = 62
+  const thickness = 8
+  const halfLength = length / 2
+
+  useEffect(() => {
+    setEntered(false)
+    const frame = window.requestAnimationFrame(() => setEntered(true))
+    return () => window.cancelAnimationFrame(frame)
+  }, [edge, mode, anchor])
+
+  const baseStyle: CSSProperties = {
+    position: mode,
+    width: isVertical ? thickness : length,
+    height: isVertical ? length : thickness,
+    padding: 0,
+    border: "1px solid rgba(148, 163, 184, 0.42)",
+    borderRadius: 999,
+    background: "rgba(255, 255, 255, 0.96)",
+    boxShadow: "0 8px 22px rgba(15, 23, 42, 0.18)",
+    cursor: "pointer",
+    appearance: "none",
+    zIndex,
+    opacity: entered ? 1 : 0,
+    overflow: "visible",
+    transition:
+      "transform 240ms cubic-bezier(0.22, 1.32, 0.36, 1), opacity 160ms ease, box-shadow 160ms ease, background-color 160ms ease",
+  }
+
+  const harborStyle: CSSProperties = {
+    position: "absolute",
+    border: "1px solid rgba(148, 163, 184, 0.34)",
+    borderRadius: 999,
+    background: "rgba(255, 255, 255, 0.98)",
+    boxShadow: "0 5px 14px rgba(15, 23, 42, 0.14)",
+    color: "#475569",
+    fontSize: 9,
+    fontWeight: 700,
+    letterSpacing: 0,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    textAlign: "center",
+    pointerEvents: "auto",
+    cursor: "pointer",
+    ...(isVertical
+      ? {
+          width: 16,
+          minHeight: 44,
+          maxHeight: 68,
+          padding: "6px 0",
+          lineHeight: "10px",
+          writingMode: "vertical-rl",
+          textOrientation: "upright",
+          whiteSpace: "normal",
+        }
+      : {
+          minWidth: 34,
+          maxWidth: 56,
+          height: 16,
+          padding: "0 6px",
+          lineHeight: "14px",
+          whiteSpace: "nowrap",
+        }),
+  }
+
+  const harborPosition: CSSProperties =
+    edge === "left"
+      ? {
+          left: thickness + 2,
+          top: "50%",
+          transform: "translateY(-50%)",
+        }
+      : edge === "right"
+        ? {
+            right: thickness + 2,
+            top: "50%",
+            transform: "translateY(-50%)",
+          }
+        : edge === "top"
+          ? {
+              left: "50%",
+              top: thickness + 2,
+              transform: "translateX(-50%)",
+            }
+          : {
+              left: "50%",
+              bottom: thickness + 2,
+              transform: "translateX(-50%)",
+            }
+
+  const absoluteAnchor = anchor ?? 0
+  const absoluteMinY = (dockBounds?.top ?? 0) + inset + halfLength
+  const absoluteMaxY = (dockBounds?.bottom ?? Number.MAX_SAFE_INTEGER) - inset - halfLength
+  const absoluteMinX = (dockBounds?.left ?? 0) + inset + halfLength
+  const absoluteMaxX = (dockBounds?.right ?? Number.MAX_SAFE_INTEGER) - inset - halfLength
+  const absolutePosition: CSSProperties =
+    edge === "left"
+      ? {
+          left: inset,
+          top: anchor == null ? "50%" : clamp(absoluteAnchor, absoluteMinY, absoluteMaxY),
+          transform: "translateY(-50%)",
+        }
+      : edge === "right"
+        ? {
+            right: inset,
+            top: anchor == null ? "50%" : clamp(absoluteAnchor, absoluteMinY, absoluteMaxY),
+            transform: "translateY(-50%)",
+          }
+        : edge === "bottom"
+          ? {
+              left: anchor == null ? "50%" : clamp(absoluteAnchor, absoluteMinX, absoluteMaxX),
+              bottom: inset,
+              transform: "translateX(-50%)",
+            }
+          : {
+              left: anchor == null ? "50%" : clamp(absoluteAnchor, absoluteMinX, absoluteMaxX),
+              top: inset,
+              transform: "translateX(-50%)",
+            }
+
+  const fixedPosition: CSSProperties | null = fixedBounds
+    ? edge === "left"
+      ? {
+          left: getFixedAnchorValue(fixedBounds.left + inset),
+          top: getFixedAnchorValue(clamp(
+            anchor ?? fixedBounds.top + fixedBounds.height / 2,
+            fixedBounds.top + inset + halfLength,
+            fixedBounds.bottom - inset - halfLength
+          )),
+          transform: "translateY(-50%)",
+        }
+      : edge === "right"
+        ? {
+            left: getFixedAnchorValue(fixedBounds.right - inset - thickness),
+            top: getFixedAnchorValue(clamp(
+              anchor ?? fixedBounds.top + fixedBounds.height / 2,
+              fixedBounds.top + inset + halfLength,
+              fixedBounds.bottom - inset - halfLength
+            )),
+            transform: "translateY(-50%)",
+          }
+        : edge === "bottom"
+          ? {
+              left: getFixedAnchorValue(clamp(
+                anchor ?? fixedBounds.left + fixedBounds.width / 2,
+                fixedBounds.left + inset + halfLength,
+                fixedBounds.right - inset - halfLength
+              )),
+              top: getFixedAnchorValue(fixedBounds.bottom - inset - thickness),
+              transform: "translateX(-50%)",
+            }
+          : {
+              left: getFixedAnchorValue(clamp(
+                anchor ?? fixedBounds.left + fixedBounds.width / 2,
+                fixedBounds.left + inset + halfLength,
+                fixedBounds.right - inset - halfLength
+              )),
+              top: getFixedAnchorValue(fixedBounds.top + inset),
+              transform: "translateX(-50%)",
+            }
+    : null
+
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-label={title}
+      onClick={(event) => {
+        event.stopPropagation()
+        onClick()
+      }}
+      style={{
+        ...baseStyle,
+        ...(fixedPosition || absolutePosition),
+        transform: getDockLineTransform(edge, entered),
+      }}
+      onMouseEnter={(event) => {
+        event.currentTarget.style.boxShadow = "0 10px 26px rgba(37, 99, 235, 0.24)"
+        event.currentTarget.style.backgroundColor = "#ffffff"
+      }}
+      onMouseLeave={(event) => {
+        event.currentTarget.style.boxShadow = "0 8px 22px rgba(15, 23, 42, 0.18)"
+        event.currentTarget.style.backgroundColor = "rgba(255, 255, 255, 0.96)"
+      }}
+    >
+      {label && (
+        <span
+          title={title}
+          onClick={(event) => {
+            event.stopPropagation()
+            onClick()
+          }}
+          style={{
+            ...harborStyle,
+            ...harborPosition,
+          }}
+        >
+          {label}
+        </span>
+      )}
+    </button>
+  )
 }
 
 export function FloatingSnapOverlay({
@@ -286,6 +560,8 @@ export function FloatingSnapOverlay({
           fontSize: 12,
           fontWeight: 700,
           letterSpacing: 0,
+          whiteSpace: "nowrap",
+          width: "max-content",
           pointerEvents: "none",
           zIndex: promptZIndex,
           boxShadow: "0 10px 24px rgba(15, 23, 42, 0.18)",

@@ -35,6 +35,7 @@ import {
   primaryButtonStyle,
   primaryButtonTextStyle
 } from "~/styles/buttonStyles";
+import { readStoredBlastLevel, saveBlastLevel } from "~/utils/projectDataManager";
 
 interface ImageState {
   imageList: string[];
@@ -78,8 +79,7 @@ export default function () {
   // 从 sessionStorage 初始化可爆性等级
   const [blastLevel, setBlastLevel] = useState<string>(() => {
     try {
-      const saved = sessionStorage.getItem('blast-level');
-      return saved || "";
+      return readStoredBlastLevel();
     } catch (error) {
       console.error('从 sessionStorage 读取可爆性等级失败:', error);
       return "";
@@ -125,7 +125,15 @@ export default function () {
               setBlastLevel(levelText);
               // API 返回的可爆性等级保存到 sessionStorage
               try {
-                sessionStorage.setItem('blast-level', levelText);
+                saveBlastLevel(levelText, {
+                  source: 'api',
+                  inputs: {
+                    rockId,
+                    ucs,
+                    structureScore,
+                    structuralPlaneScore,
+                  },
+                });
                 console.log('可爆性等级已保存到 sessionStorage:', level);
               } catch (error) {
                 console.error('保存可爆性等级到 sessionStorage 失败:', error);
