@@ -1077,7 +1077,6 @@ export default function AutoHole() {
                   onClick={() => {
                     if (isProcessing) return
                     setAdaptiveType('rectangular')
-                    void handleAutoHole('rectangular')
                   }}
                 >
                   矩形布孔
@@ -1102,7 +1101,6 @@ export default function AutoHole() {
                   onClick={() => {
                     if (isProcessing) return
                     setAdaptiveType('plum')
-                    void handleAutoHole('plum')
                   }}
                 >
                   梅花形布孔
