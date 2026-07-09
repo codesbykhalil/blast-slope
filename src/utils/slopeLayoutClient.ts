@@ -9,6 +9,8 @@ import {
 } from "~/utils/slopeLayoutBoundary"
 
 /** FastAPI 通用响应（成功分支） */
+const SLOPE_LAYOUT_DEBUG = false
+
 export interface SlopeLayoutHoleItem {
   seq: number
   x: number
@@ -349,10 +351,12 @@ export async function postSlopeLayout(
     return { ok: false, message: built.error }
   }
 
-  console.info("[slopeLayoutClient] 发送布孔请求", {
-    url: built.url,
-    body: built.body,
-  })
+  if (SLOPE_LAYOUT_DEBUG) {
+    console.info("[slopeLayoutClient] send layout request", {
+      url: built.url,
+      body: built.body,
+    })
+  }
 
   const res = await fetch(built.url, {
     method: "POST",
@@ -374,12 +378,13 @@ export async function postSlopeLayout(
     return { ok: false, message: text || `HTTP ${res.status}` }
   }
 
-  console.info("[slopeLayoutClient] 收到布孔响应", {
-    url: built.url,
-    status: res.status,
-    ok: res.ok,
-    json,
-  })
+  if (SLOPE_LAYOUT_DEBUG) {
+    console.info("[slopeLayoutClient] receive layout response", {
+      url: built.url,
+      status: res.status,
+      ok: res.ok,
+    })
+  }
 
   if (!res.ok) {
     return { ok: false, message: parseFastApiError(json) || `HTTP ${res.status}` }
@@ -393,11 +398,13 @@ export async function postSlopeLayout(
     })
     return { ok: false, message: "布孔服务返回失败" }
   }
-  console.info("[slopeLayoutClient] 布孔响应标准化完成", {
-    algorithm: data.algorithm,
-    holesCount: data.holes.length,
-    total: data.total,
-    summary: data.summary,
-  })
+  if (SLOPE_LAYOUT_DEBUG) {
+    console.info("[slopeLayoutClient] normalized layout response", {
+      algorithm: data.algorithm,
+      holesCount: data.holes.length,
+      total: data.total,
+      summary: data.summary,
+    })
+  }
   return { ok: true, data }
 }

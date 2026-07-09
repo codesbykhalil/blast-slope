@@ -1,4 +1,4 @@
-import React from "react"
+import React, { Suspense } from "react"
 import useAppContext from "~/hooks/useAppContext"
 import panelItems from "./panelItems"
 import useIsSidebarOpen from "~/hooks/useIsSidebarOpen"
@@ -67,7 +67,27 @@ function PanelsList() {
           willChange: "transform, opacity",
         }}
       >
-        {Component && <Component />}
+        {Component && (
+          <Suspense
+            fallback={
+              <Block
+                $style={{
+                  width: "100%",
+                  height: "100%",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  color: "#64748b",
+                  fontSize: "13px",
+                }}
+              >
+                加载中...
+              </Block>
+            }
+          >
+            <Component />
+          </Suspense>
+        )}
       </Block>
     </Block>
   )

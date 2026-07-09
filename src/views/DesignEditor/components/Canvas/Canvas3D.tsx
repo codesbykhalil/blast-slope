@@ -14,6 +14,33 @@ import { useBlastAreaStore } from "~/store/blastAreaStore"
 
 interface Canvas3DProps {
   canvasRef?: React.RefObject<HTMLDivElement>
+  isActive?: boolean
+}
+
+type DisplayHolesPayload = {
+  holes: Array<any>
+  color?: number[]
+  is3D?: boolean
+  highlightIndex?: number | null
+}
+
+type HoleRenderItem = {
+  seq: number
+  cylinderIndex: number
+  capIndex: number | null
+}
+
+type SurfaceZGridPoint = {
+  x: number
+  y: number
+  z: number
+}
+
+type SurfaceZGridIndex = {
+  sourceUuid: string
+  cellSize: number
+  maxSearchRing: number
+  buckets: Map<string, SurfaceZGridPoint[]>
 }
 
 const isPointInPolygon2D = (point: { x: number; y: number }, polygon: Array<{ x: number; y: number }>) => {
@@ -35,11 +62,7 @@ const isPointInPolygon2D = (point: { x: number; y: number }, polygon: Array<{ x:
 
 const AXES_OVERLAY_SIZE = 128
 const AXES_OVERLAY_MARGIN = 16
-
-// 选择模式类型
 type SelectionMode = 'rectangle' | 'circle';
-
-// 边界线数据类型
 interface BoundaryLineData {
   type: string;
   points: number[][];
@@ -67,8 +90,6 @@ type BlastAreaLoopPoint = {
 }
 
 type BlastAreaSegmentType = "FREE" | "FREE_FACE" | "VARIABLE" | "PERMANENT"
-
-// 后端响应类型
 interface BackendResponse {
   success: boolean;
   error?: string;
@@ -84,46 +105,39 @@ interface BackendResponse {
   data?: Record<string, unknown>;
 }
 
-export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: Canvas3DProps) {
-  // 从 modelStore 获取 PLY 文件 URL 和文件类型
+export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isActive = true }: Canvas3DProps) {
+
   const { plyFileUrl, fileType } = useModelStore();
   const setSelectionData = useSelectionStore((state) => state.setSelectionData)
   const clearSelectionData = useSelectionStore((state) => state.clearSelection)
   const setParamValues = useBlastAreaStore((state) => state.setParamValues)
-
-  // 渲染状态控制
   const [shouldRender, setShouldRender] = useState(() => {
     return eventBus.getState('shouldRender') || false;
   });
-
-  // 顶点选择状态
   const [selectedIndices, setSelectedIndices] = useState<number[]>([]);
   const [selectionMode, setSelectionMode] = useState<SelectionMode>('rectangle');
-
-  // Three.js 对象引用
   const sceneRef = useRef<THREE.Scene | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
-  // 修改为支持 Mesh 和 Points 的联合类型
+
   const plyMeshRef = useRef<THREE.Mesh | THREE.Points | null>(null);
   const needsUpdateRef = useRef<boolean>(false);
-  
-  // 材质引用（用于直接访问材质，避免通过mesh访问）- 移到组件顶层，确保在loadPLYModel中可访问
   const materialRef = useRef<THREE.Material | null>(null);
-  
-  // 边界线和标记点存储
   const boundaryLinesRef = useRef<THREE.Line[]>([]);
   const meshBoundaryLinesRef = useRef<THREE.LineSegments[]>([]);
-  const closedLoopRefs = useRef<Line2[]>([]); // 闭环按线段绘制，支持每段独立颜色
+  const closedLoopRefs = useRef<Line2[]>([]);
   const closedLoopPointsRef = useRef<THREE.Vector3[]>([]);
-  const slopeLinesRef = useRef<Line2[]>([]); // 坡顶线和坡脚线，使用Line2
+  const slopeLinesRef = useRef<Line2[]>([]);
   const coordMarkersRef = useRef<THREE.Mesh[]>([]);
-  const holeMarkersRef = useRef<THREE.Mesh[]>([]); // 炮孔标记点
+  const holeMarkersRef = useRef<THREE.InstancedMesh[]>([]);
+  const holeRenderItemsRef = useRef<HoleRenderItem[]>([]);
+  const holeGeometrySignatureRef = useRef<string>("");
+  const pendingHoleDisplayDataRef = useRef<DisplayHolesPayload | null>(null);
+  const holeSurfaceZCacheRef = useRef<Map<string, number>>(new Map());
+  const holeSurfaceZIndexRef = useRef<SurfaceZGridIndex | null>(null);
   const lastSelectedIndicesRef = useRef<number[]>([]);
   const modelReadyRef = useRef<boolean>(false);
-  
-  // 坐标系辅助器引用（用于左下角显示，原点固定，显示XYZ）
   const axesHelperRef = useRef<THREE.Group | null>(null);
   const axesSceneRef = useRef<THREE.Scene | null>(null);
   const axesCameraRef = useRef<THREE.OrthographicCamera | null>(null);
@@ -197,8 +211,6 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
 
     helper.add(axesGroup, labelX, labelY, labelZ);
   }, [createLabelSprite]);
-  
-  // 坡顶坡底选点模式
   const slopePointSelectionModeRef = useRef<{
     enabled: boolean;
     currentPointType: 'top' | 'bottom';
@@ -209,17 +221,11 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     currentPointType: 'top',
     currentPoints: []
   });
-  
-  // 坡顶坡底选点标记
   const slopePointMarkersRef = useRef<THREE.Mesh[]>([]);
   const slopePointLabelsRef = useRef<THREE.Sprite[]>([]);
-
-  // 选择状态
   const isSelectingRef = useRef<boolean>(false);
   const selectionStartRef = useRef<THREE.Vector2>(new THREE.Vector2());
   const selectionEndRef = useRef<THREE.Vector2>(new THREE.Vector2());
-
-  // 定时器引用
   const mouseDownTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const mouseMoveDebounceRef = useRef<NodeJS.Timeout | null>(null);
   const animationFrameRef = useRef<number | null>(null);
@@ -232,7 +238,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       colors.copy(originalColors)
       colors.needsUpdate = true
     }
-  }, [])
+  }, [isActive])
 
   const clearSlopeBoundaryLines = useCallback(() => {
     if (!sceneRef.current) return
@@ -245,9 +251,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     })
     boundaryLinesRef.current = []
     needsUpdateRef.current = true
-  }, [])
-
-  // 监听渲染事件
+  }, [isActive])
   useEffect(() => {
     const renderSubscription = eventBus.on('startCanvasRendering', () => {
       setShouldRender(true);
@@ -257,10 +261,8 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     const stateSubscription = eventBus.on('shouldRenderChanged', (value) => {
       setShouldRender(value);
     });
-    
-    // 监听侧边栏动画结束事件，更新渲染器尺寸
     const sidebarAnimationEndSub = eventBus.on('sidebarAnimationEnd', () => {
-      // 直接在这里更新尺寸，避免依赖 updateRendererSize
+
       if (canvasRef.current && rendererRef.current && cameraRef.current) {
         const width = Math.max(1, canvasRef.current.clientWidth);
         const height = Math.max(1, canvasRef.current.clientHeight);
@@ -355,13 +357,10 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
   const handleAxesContainerRef = useCallback((node: HTMLDivElement | null) => {
     axesContainerRef.current = node;
     if (!node) return;
-    
-    // 检查是否需要重新初始化坐标系
-    // 如果 renderer 存在但其 DOM 不在当前容器中，说明需要重新初始化
     if (axesRendererRef.current) {
       const existingCanvas = axesRendererRef.current.domElement;
       if (existingCanvas.parentNode !== node) {
-        // DOM 已经变化，需要重新初始化
+
         disposeAxesOverlay();
         initializeAxesOverlay();
       }
@@ -375,39 +374,28 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       initializeAxesOverlay();
     }
   }, [initializeAxesOverlay, shouldRender]);
-
-  // 初始化 Three.js 场景
   const initThreeJS = useCallback(() => {
     if (!canvasRef.current) return;
-
-    // 创建场景
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0xffffff);
     sceneRef.current = scene;
-
-    // 创建相机
     const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 2000);
     camera.position.set(5, 5, 2);
-    camera.up.set(0, 0, 1); // Z轴向上
+    camera.up.set(0, 0, 1);
     camera.lookAt(0, 0, 0);
     cameraRef.current = camera;
-
-    // 创建渲染器
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
-      alpha: true, // 启用alpha通道，支持透明度
+      alpha: true,
       powerPreference: 'high-performance',
       preserveDrawingBuffer: false
     });
     renderer.setPixelRatio(window.devicePixelRatio);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    // 确保渲染器支持透明度渲染
+
     renderer.setClearColor(0xf5f7fa, 1);
     rendererRef.current = renderer;
-
-    // 添加到 DOM
-    // 让渲染画布绝对填充容器，避免出现画布尺寸与容器不一致导致的“模型渲染在可视区之外”现象
     renderer.domElement.style.position = 'absolute';
     renderer.domElement.style.top = '0';
     renderer.domElement.style.left = '0';
@@ -418,8 +406,6 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
 
     updateRendererSize();
     canvasRef.current.appendChild(renderer.domElement);
-
-    // 创建光源
     const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
     scene.add(ambientLight);
 
@@ -430,8 +416,6 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     const fillLight = new THREE.DirectionalLight(0xffffff, 0.6);
     fillLight.position.set(-3, 2, 3);
     scene.add(fillLight);
-
-    // 创建控制器
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.05;
@@ -443,42 +427,28 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     controls.maxAzimuthAngle = Infinity;
     controls.screenSpacePanning = true;
     controlsRef.current = controls;
-
-    // 监听控制器变化
     controls.addEventListener('change', () => {
       needsUpdateRef.current = true;
     });
-
-    // 添加事件监听器
     renderer.domElement.addEventListener('mousedown', onMouseDown);
     renderer.domElement.addEventListener('click', onMouseClick);
     renderer.domElement.addEventListener('mousemove', onMouseMove);
     renderer.domElement.addEventListener('mouseup', onMouseUp);
-    // 移除键盘事件监听器的添加
-    // document.addEventListener('keydown', onKeyDown);
     window.addEventListener('resize', updateRendererSize);
-
-    // 监听容器尺寸变化（首次挂载和布局变化时也能正确更新尺寸）
     const resizeObserver = new ResizeObserver(() => updateRendererSize());
     resizeObserver.observe(canvasRef.current);
-
-    // 开始动画循环
     startAnimationLoop();
-
-    // 清理函数
     return () => {
       resizeObserver.disconnect();
     };
   }, []);
-  //点云方法
+
   const load3DModel = useCallback(() => {
     if (!sceneRef.current || !cameraRef.current || !controlsRef.current) return;
-
-    // 清理之前的模型
+    holeSurfaceZCacheRef.current.clear()
+    holeSurfaceZIndexRef.current = null
     if (plyMeshRef.current) {
       sceneRef.current.remove(plyMeshRef.current);
-
-      // 正确处理 Points 和 Mesh 类型
       if (plyMeshRef.current instanceof THREE.Points || plyMeshRef.current instanceof THREE.Mesh) {
         if (plyMeshRef.current.geometry) {
           plyMeshRef.current.geometry.dispose();
@@ -501,59 +471,45 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     const loader = new PLYLoader();
     const plyFilePath = plyFileUrl;
     loader.load(plyFilePath, geometry => {
-      // 初始化颜色属性
+
       const vertexCount = geometry.attributes.position.count;
       const colors = new Float32Array(vertexCount * 3);
-
-      // 获取几何体的边界框，用于计算相对高度
       const box = new THREE.Box3().setFromBufferAttribute(geometry.attributes.position as THREE.BufferAttribute);
       const minY = box.min.y;
       const maxY = box.max.y;
       const heightRange = maxY - minY;
-
-      // 为每个顶点设置颜色
       for (let i = 0; i < vertexCount; i++) {
         const y = geometry.attributes.position.getY(i);
-        const normalizedHeight = (y - minY) / heightRange; // 0到1之间的值
+        const normalizedHeight = (y - minY) / heightRange;
 
-        colors[i * 3 + 0] = 0.4 - normalizedHeight * 0.2; // R：从 0.4 → 0.2
-        colors[i * 3 + 1] = 0.6 - normalizedHeight * 0.2; // G：从 0.6 → 0.4
-        colors[i * 3 + 2] = 0.9 - normalizedHeight * 0.1; // B：从 0.9 → 0.8
-        
+        colors[i * 3 + 0] = 0.4 - normalizedHeight * 0.2;
+        colors[i * 3 + 1] = 0.6 - normalizedHeight * 0.2;
+        colors[i * 3 + 2] = 0.9 - normalizedHeight * 0.1;
+
       }
 
       geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-
-      // 创建材质和网格 - 使用 PointsMaterial（参考three3.html）
       const material = new THREE.PointsMaterial({
         size: 0.05,
         vertexColors: true,
         transparent: true,
-        opacity: 1.0 // 默认不透明，由透明度控件控制
-        // 注意：three3.html中没有设置depthWrite和alphaTest，保持默认值即可
+        opacity: 1.0
+
       });
-      
-      // 保存材质引用 - 确保在points创建之前保存
       materialRef.current = material;
-      // 创建 Points 对象而不是 Mesh
+
       const points = new THREE.Points(geometry, material);
-      // 确保材质引用正确（points.material可能是数组，需要处理）
+
       if (points.material instanceof Array) {
         materialRef.current = points.material[0];
       } else {
         materialRef.current = points.material as THREE.PointsMaterial;
       }
-      // 3D视图也禁用阴影，保持与2D一致
+
       points.castShadow = false;
       points.receiveShadow = false;
-
-      // 不进行旋转，保持原始方向
-      // points.rotation.x = Math.PI / 2;
-      
       sceneRef.current?.add(points);
       plyMeshRef.current = points;
-      
-      // 自动调整相机位置 - 参考three2.html的逻辑
       const boundingBox = new THREE.Box3().setFromObject(points);
       const center = boundingBox.getCenter(new THREE.Vector3());
       const size = boundingBox.getSize(new THREE.Vector3());
@@ -561,17 +517,13 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       const maxDim = Math.max(size.x, size.y, size.z);
       const fov = cameraRef.current!.fov * (Math.PI / 180);
       const cameraDistance = Math.abs(maxDim / Math.sin(fov / 2) / 2);
-
-      // 相机位置调整 - 更合理的视角
       cameraRef.current!.position.set(
-        center.x + cameraDistance, 
+        center.x + cameraDistance,
         center.y + cameraDistance * 0.5,
         center.z + cameraDistance * 0.3
       );
       cameraRef.current!.lookAt(center);
       controlsRef.current!.target.copy(center);
-
-      // 触发一次渲染
       needsUpdateRef.current = true;
       modelReadyRef.current = true;
       eventBus.setState('modelLoadStatus', 'complete');
@@ -582,18 +534,14 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       eventBus.emit('modelLoadError', err);
     });
   }, [plyFileUrl]);
-  
-  //模型方法
   const loadPLYModel = useCallback(() => {
     if (!sceneRef.current || !cameraRef.current || !controlsRef.current) return;
-
-    // 清除模型标记（加载新模型时）
+    holeSurfaceZCacheRef.current.clear()
+    holeSurfaceZIndexRef.current = null
     sessionStorage.removeItem('currentModelFileName')
-    // 清理之前的模型
+
     if (plyMeshRef.current) {
       sceneRef.current.remove(plyMeshRef.current);
-
-      // 正确处理 Points 和 Mesh 类型
       if (plyMeshRef.current instanceof THREE.Points || plyMeshRef.current instanceof THREE.Mesh) {
         if (plyMeshRef.current.geometry) {
           plyMeshRef.current.geometry.dispose();
@@ -615,52 +563,46 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     const loader = new PLYLoader();
     const modelFilePath = plyFileUrl;
     loader.load(modelFilePath, geometry => {
-      // 检查几何体是否有索引（面片数据）
+
       const hasIndices = geometry.index !== null && geometry.index.count > 0;
-      // 检查顶点数量，如果超过一定阈值可能是点云
+
       const vertexCount = geometry.attributes.position.count;
-      // 如果没有索引数据，作为点云处理
+
       const shouldLoadAsPoints = !hasIndices || vertexCount > 1000000;
-      
+
       if (shouldLoadAsPoints) {
-        // 对于超大型点云进行抽稀（降采样）
+
         let processedGeometry = geometry;
-        const maxVertices = 500000; // 最大渲染顶点数
-        
+        const maxVertices = 500000;
+
         if (vertexCount > maxVertices) {
           const step = Math.ceil(vertexCount / maxVertices);
           const positions = geometry.attributes.position;
           const colors = geometry.attributes.color;
           const hasColor = colors !== undefined;
-          
+
           const newVertexCount = Math.floor(vertexCount / step);
           const newPositions = new Float32Array(newVertexCount * 3);
           const newColors = hasColor ? new Float32Array(newVertexCount * 3) : null;
-          
-          // 抽稀采样
           for (let i = 0, j = 0; i < vertexCount; i += step, j++) {
             newPositions[j * 3] = positions.getX(i);
             newPositions[j * 3 + 1] = positions.getY(i);
             newPositions[j * 3 + 2] = positions.getZ(i);
-            
+
             if (hasColor && newColors) {
               newColors[j * 3] = colors.getX(i);
               newColors[j * 3 + 1] = colors.getY(i);
               newColors[j * 3 + 2] = colors.getZ(i);
             }
           }
-          
-          // 创建新的几何体
           processedGeometry = new THREE.BufferGeometry();
           processedGeometry.setAttribute('position', new THREE.BufferAttribute(newPositions, 3));
           if (newColors) {
             processedGeometry.setAttribute('color', new THREE.BufferAttribute(newColors, 3));
           }
         }
-        
+
         const finalVertexCount = processedGeometry.attributes.position.count;
-        
-        // 初始化颜色属性（如果没有）
         if (!processedGeometry.attributes.color) {
           const colors = new Float32Array(finalVertexCount * 3);
           const box = new THREE.Box3().setFromBufferAttribute(processedGeometry.attributes.position as THREE.BufferAttribute);
@@ -677,34 +619,28 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
           }
           processedGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
         }
-
-        // 创建点云材质 - 根据点云规模调整点大小
         const pointSize = finalVertexCount > 100000 ? 0.02 : 0.05;
         const material = new THREE.PointsMaterial({
           size: pointSize,
           vertexColors: true,
           transparent: true,
           opacity: 1.0,
-          sizeAttenuation: true // 根据距离调整点大小
+          sizeAttenuation: true
         });
-        
+
         materialRef.current = material;
-        
+
         const points = new THREE.Points(processedGeometry, material);
         points.castShadow = false;
         points.receiveShadow = false;
-        
-        // 保存原始几何体引用（用于精确选点）
         (points as any).originalGeometry = geometry;
         (points as any).decimationStep = vertexCount > maxVertices ? Math.ceil(vertexCount / maxVertices) : 1;
-        
+
         sceneRef.current?.add(points);
         plyMeshRef.current = points;
       } else {
-        // 有索引数据，作为Mesh加载
+
         geometry.computeVertexNormals();
-        
-        // 为3D模型创建材质
         const material = new THREE.MeshStandardMaterial({
           vertexColors: geometry.attributes.color ? true : false,
           side: THREE.DoubleSide,
@@ -715,7 +651,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
           flatShading: false,
           color: 0xffffff
         });
-        
+
         materialRef.current = material;
         const mesh = new THREE.Mesh(geometry, material);
         if (mesh.material instanceof Array) {
@@ -726,8 +662,6 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
         sceneRef.current?.add(mesh);
         plyMeshRef.current = mesh;
       }
-      
-      // 自动调整相机位置
       const boundingBox = new THREE.Box3().setFromObject(plyMeshRef.current!);
       const center = boundingBox.getCenter(new THREE.Vector3());
       const size = boundingBox.getSize(new THREE.Vector3());
@@ -735,23 +669,15 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       const maxDim = Math.max(size.x, size.y, size.z);
       const fov = cameraRef.current!.fov * (Math.PI / 180);
       const cameraDistance = Math.abs(maxDim / Math.sin(fov / 2) / 2);
-
-      // 相机位置调整
       cameraRef.current!.position.set(
-        center.x + cameraDistance, 
+        center.x + cameraDistance,
         center.y + cameraDistance * 0.5,
         center.z + cameraDistance * 0.3
       );
       cameraRef.current!.lookAt(center);
-
-      // 控制器中心对准模型中心
       controlsRef.current!.target.copy(center);
-
-      // 触发一次渲染
       needsUpdateRef.current = true;
       modelReadyRef.current = true;
-      
-      // 设置模型加载标记
       sessionStorage.setItem('currentModelFileName', modelFilePath)
       eventBus.setState('modelLoadStatus', 'complete');
       eventBus.emit('modelLoadComplete');
@@ -761,16 +687,12 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       eventBus.emit('modelLoadError', err);
     });
   }, [plyFileUrl]);
-
-  // 加载图像
   const loadImage = useCallback(() => {
     if (!sceneRef.current || !cameraRef.current) return;
-
-    // 清理之前的模型
+    holeSurfaceZCacheRef.current.clear()
+    holeSurfaceZIndexRef.current = null
     if (plyMeshRef.current) {
       sceneRef.current.remove(plyMeshRef.current);
-
-      // 正确处理 Points 和 Mesh 类型
       if (plyMeshRef.current instanceof THREE.Points || plyMeshRef.current instanceof THREE.Mesh) {
         if (plyMeshRef.current.geometry) {
           plyMeshRef.current.geometry.dispose();
@@ -789,14 +711,12 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     }
 
     if (!plyFileUrl) return;
-    // 创建纹理加载器
+
     const textureLoader = new THREE.TextureLoader();
 
     textureLoader.load(plyFileUrl, (texture) => {
-      // 获取图像宽高比
-      const imageAspect = texture.image.width / texture.image.height;
 
-      // 创建平面几何体
+      const imageAspect = texture.image.width / texture.image.height;
       let planeWidth = 10;
       let planeHeight = planeWidth / imageAspect;
 
@@ -809,15 +729,11 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       const mesh = new THREE.Mesh(geometry, material);
       sceneRef.current?.add(mesh);
       plyMeshRef.current = mesh;
-
-      // 调整相机位置
       cameraRef.current!.position.set(0, 0, 15);
       cameraRef.current!.lookAt(0, 0, 0);
       if (controlsRef.current) {
         controlsRef.current.target.set(0, 0, 0);
       }
-
-      // 触发一次渲染
       needsUpdateRef.current = true;
       eventBus.setState('modelLoadStatus', 'complete');
       eventBus.emit('modelLoadComplete');
@@ -827,8 +743,6 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       eventBus.emit('modelLoadError', err);
     });
   }, [plyFileUrl]);
-
-  // 根据文件类型加载不同的内容
   const loadContent = useCallback(() => {
     if (!plyFileUrl) {
       eventBus.emit('clearModel');
@@ -837,23 +751,21 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
 
     switch (fileType) {
       case FileType.MODEL:
-        // 原来是load3DModel()，现在改为loadPLYModel()
+
         loadPLYModel();
         break;
       case FileType.POINT_CLOUD:
-        // 原来是loadPLYModel()，现在改为load3DModel()
+
         load3DModel();
         break;
       case FileType.IMAGE:
         loadImage();
         break;
       default:
-        // 默认加载点云模型（兼容旧代码）
+
         eventBus.emit('clearModel');
     }
   }, [fileType, plyFileUrl, load3DModel, loadPLYModel, loadImage]);
-
-  // 更新渲染器尺寸
   const updateRendererSize = useCallback(() => {
     if (!canvasRef.current || !rendererRef.current || !cameraRef.current) return;
 
@@ -863,8 +775,6 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     rendererRef.current.setSize(width, height);
     cameraRef.current.aspect = width / height;
     cameraRef.current.updateProjectionMatrix();
-
-    // 如果模型已被清除，清空渲染器
     if (!modelReadyRef.current && sceneRef.current) {
       rendererRef.current.clear(true, true, true);
       rendererRef.current.render(sceneRef.current, cameraRef.current);
@@ -872,8 +782,6 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       needsUpdateRef.current = true;
     }
   }, []);
-
-  // 清空模型事件（删除文件/重置）
   useEffect(() => {
     const clear = () => {
       if (plyMeshRef.current && sceneRef.current) {
@@ -890,46 +798,38 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       coordMarkersRef.current.forEach(m => { sceneRef.current?.remove(m); m.geometry.dispose(); (m.material as THREE.Material)?.dispose?.(); });
       coordMarkersRef.current = [];
       lastSelectedIndicesRef.current = [];
+      holeSurfaceZCacheRef.current.clear()
+      holeSurfaceZIndexRef.current = null
       clearSelectionData();
-      
-      // 清除模型标记
       sessionStorage.removeItem('currentModelFileName');
       modelReadyRef.current = false;
       needsUpdateRef.current = true;
       materialRef.current = null;
-      
-      // 完全清空渲染器并重新渲染空场景
       if (rendererRef.current && sceneRef.current && cameraRef.current) {
-        // 清空颜色缓冲和深度缓冲
+
         rendererRef.current.clear(true, true, true);
-        // 渲染空场景
+
         rendererRef.current.render(sceneRef.current, cameraRef.current);
-        // 再次清空确保没有残留
+
         rendererRef.current.clear(true, true, true);
       }
     };
     const off = eventBus.on('clearModel', clear);
     return () => { off(); };
   }, [clearSelectionData]);
-
-  // 开始动画循环
   const startAnimationLoop = useCallback(() => {
     if (!sceneRef.current || !cameraRef.current || !rendererRef.current) return;
 
     const animate = () => {
       animationFrameRef.current = requestAnimationFrame(animate);
-
-      // 更新控制器（阻尼效果需要持续更新）
       let controlsNeedUpdate = false;
       if (controlsRef.current) {
         controlsNeedUpdate = controlsRef.current.update();
       }
-
-      // 只在需要更新时才渲染坐标轴和主场景
       const shouldRender = needsUpdateRef.current || controlsNeedUpdate;
-      
+
       if (shouldRender) {
-        // 更新坐标轴渲染器（只在需要渲染时更新）
+
         if (axesRendererRef.current && axesSceneRef.current && axesCameraRef.current && cameraRef.current) {
           const mainCamera = cameraRef.current;
           const axesCamera = axesCameraRef.current;
@@ -946,35 +846,26 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
           axesCamera.updateProjectionMatrix();
           axesRendererRef.current.render(axesSceneRef.current, axesCamera);
         }
-
-        // 渲染主场景
         if (rendererRef.current && sceneRef.current && cameraRef.current) {
           rendererRef.current.render(sceneRef.current, cameraRef.current);
-          needsUpdateRef.current = false; // 渲染后重置标记
+          needsUpdateRef.current = false;
         }
       }
     };
 
     animate();
   }, []);
-
-  // 监听透明度变化事件
   useEffect(() => {
     const unsub = eventBus.on('modelOpacityChanged', (value: number) => {
-      // 转换为0-1范围
+
       const opacity = Math.max(0, Math.min(1, value / 100));
-      // 完全参考three3.html的实现：直接修改material.opacity
-      // three3.html中：modelMaterial.opacity = this.value / 100;
-      // 注意：three3.html中直接访问全局变量modelMaterial，我们通过materialRef访问
-      
-      // 参考Canvas2D的实现，确保透明度更新
       if (materialRef.current) {
-        // three3.html中只修改opacity，不修改transparent（因为创建时已经设置了）
+
         materialRef.current.opacity = opacity;
-        // 确保材质需要更新
+
         materialRef.current.needsUpdate = true;
       } else if (plyMeshRef.current) {
-        // 备用方案：通过mesh访问材质（与Canvas2D保持一致）
+
         const object = plyMeshRef.current;
         if (object instanceof THREE.Points) {
           const mat = object.material as THREE.PointsMaterial;
@@ -990,35 +881,27 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       } else {
         console.warn('[Canvas3D] materialRef和plyMeshRef都为空，无法设置透明度');
       }
-      
-      // 确保立即渲染（参考Canvas2D的实现，确保透明度变化立即可见）
       if (rendererRef.current && sceneRef.current && cameraRef.current) {
         rendererRef.current.render(sceneRef.current, cameraRef.current);
       }
     });
-    
+
     return () => {
       unsub();
     };
   }, []);
-
-  // 生成PLY内容(参考three3.html的generatePLYContent)
   const generatePLYContent = useCallback((selectedIndices: number[]): string => {
     if (!plyMeshRef.current) return '';
-
-    // 获取原始几何体（如果有抽稀的话）
     const originalGeometry = (plyMeshRef.current as any).originalGeometry;
     const geometry = originalGeometry || plyMeshRef.current.geometry;
-    
+
     const positions = geometry.getAttribute('position');
     const colors = geometry.getAttribute('color');
     const normals = geometry.getAttribute('normal');
     const worldMatrix = plyMeshRef.current.matrixWorld;
-
-    // 验证索引范围
     const maxIndex = positions.count - 1;
     const validIndices = selectedIndices.filter(idx => idx >= 0 && idx <= maxIndex);
-    
+
     if (validIndices.length !== selectedIndices.length) {
       console.warn(`[Canvas3D] 过滤无效索引: ${selectedIndices.length - validIndices.length} 个索引超出范围 [0, ${maxIndex}]`);
     }
@@ -1034,12 +917,12 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     const worldPos = new THREE.Vector3();
 
     validIndices.forEach((index, idx) => {
-      // 安全检查索引
+
       if (index < 0 || index >= positions.count) {
         console.warn(`[Canvas3D] 跳过无效索引: ${index}`);
         return;
       }
-      
+
       worldPos.fromBufferAttribute(positions, index);
       worldPos.applyMatrix4(worldMatrix);
 
@@ -1077,8 +960,6 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       console.warn('[Canvas3D] expandSelectionRegion 输入不足，跳过', { selectedPoints })
       return 0
     }
-
-    // 使用原始几何体进行扩展（如果有的话）
     const originalGeometry = (plyMeshRef.current as any).originalGeometry;
     const geometry = originalGeometry || plyMeshRef.current.geometry;
     const positions = geometry.getAttribute('position') as THREE.BufferAttribute | null
@@ -1136,8 +1017,6 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     }
     return added
   }, [])
-
-  // 鼠标点击事件处理（用于坡顶坡底选点）
   const projectImportedBoundaryToSurface = useCallback((points: BlastAreaLoopPoint[]) => {
     if (!plyMeshRef.current || !points.length) return points
 
@@ -1172,31 +1051,29 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
   }, [])
 
   const onMouseClick = useCallback((event: MouseEvent) => {
-    // 如果启用了坡顶坡底选点模式，处理点击选点
+
     if (slopePointSelectionModeRef.current.enabled && plyMeshRef.current && sceneRef.current && cameraRef.current && rendererRef.current) {
       const rect = rendererRef.current.domElement.getBoundingClientRect();
       const mouse = new THREE.Vector2();
       mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
       mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
       const raycaster = new THREE.Raycaster();
-      // 增加射线检测的阈值，对点云更加宽容
+
       raycaster.params.Points.threshold = 0.5;
       raycaster.setFromCamera(mouse, cameraRef.current);
 
       let intersectionPoint: THREE.Vector3 | null = null;
       let selectedVertexIndex: number = -1;
-
-      // 尝试与模型相交
       if (plyMeshRef.current instanceof THREE.Mesh) {
         const intersects = raycaster.intersectObject(plyMeshRef.current, true);
         if (intersects.length > 0) {
           intersectionPoint = intersects[0].point.clone();
-          // 找到最近的顶点索引
+
           const positions = plyMeshRef.current.geometry.getAttribute('position');
           let minDist = Infinity;
           const localPoint = intersectionPoint.clone();
           localPoint.applyMatrix4(new THREE.Matrix4().copy(plyMeshRef.current.matrixWorld).invert());
-          
+
           for (let i = 0; i < positions.count; i++) {
             const vertex = new THREE.Vector3().fromBufferAttribute(positions, i);
             const dist = vertex.distanceTo(localPoint);
@@ -1211,102 +1088,82 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
           return;
         }
       } else if (plyMeshRef.current instanceof THREE.Points) {
-        // 获取原始几何体（如果有抽稀的话）
+
         const originalGeometry = (plyMeshRef.current as any).originalGeometry;
         const decimationStep = (plyMeshRef.current as any).decimationStep || 1;
-        
-        // 使用原始几何体进行选点（更精确）
         const searchGeometry = originalGeometry || plyMeshRef.current.geometry;
         const positions = searchGeometry.attributes.position;
         const originalVertexCount = positions.count;
-        
-        // 获取渲染用的顶点数
         const renderPositions = plyMeshRef.current.geometry.getAttribute('position');
         const renderVertexCount = renderPositions.count;
-        // 根据点云规模动态调整阈值
+
         const baseThreshold = originalVertexCount > 500000 ? 5.0 : 2.0;
         raycaster.params.Points.threshold = baseThreshold;
-        // 先尝试使用内置的射线检测（在渲染几何体上）
+
         const intersects = raycaster.intersectObject(plyMeshRef.current);
         if (intersects.length > 0) {
-          // 获取在渲染几何体上的索引
+
           const renderIndex = intersects[0].index || -1;
-          
-          // 如果使用了抽稀，将渲染索引映射回原始索引
           if (decimationStep > 1 && renderIndex >= 0) {
-            // 在原始索引附近搜索最近的实际顶点
+
             const approximateOriginalIndex = renderIndex * decimationStep;
             const searchRange = Math.floor(decimationStep / 2);
-            
+
             const rayOrigin = raycaster.ray.origin.clone();
             const rayDirection = raycaster.ray.direction.clone();
-            
+
             let minDistance = Infinity;
             let bestOriginalIndex = approximateOriginalIndex;
-            
-            // 在近似索引附近搜索
             const startIdx = Math.max(0, approximateOriginalIndex - searchRange);
             const endIdx = Math.min(originalVertexCount, approximateOriginalIndex + searchRange);
-            
+
             for (let i = startIdx; i < endIdx; i++) {
               const vertex = new THREE.Vector3();
               vertex.fromBufferAttribute(positions, i);
               vertex.applyMatrix4(plyMeshRef.current.matrixWorld);
-              
-              // 计算点到射线的距离
               const vecToPoint = new THREE.Vector3().subVectors(vertex, rayOrigin);
               const projected = vecToPoint.dot(rayDirection);
               const closestPointOnRay = rayOrigin.clone().add(rayDirection.clone().multiplyScalar(projected));
               const distance = vertex.distanceTo(closestPointOnRay);
-              
+
               if (distance < minDistance) {
                 minDistance = distance;
                 bestOriginalIndex = i;
               }
             }
-            
+
             selectedVertexIndex = bestOriginalIndex;
             intersectionPoint = new THREE.Vector3();
             intersectionPoint.fromBufferAttribute(positions, selectedVertexIndex);
             intersectionPoint.applyMatrix4(plyMeshRef.current.matrixWorld);
           } else {
-            // 没有抽稀，直接使用索引
+
             intersectionPoint = intersects[0].point.clone();
             selectedVertexIndex = renderIndex;
           }
         } else {
-          // 如果内置方法失败，使用手动查找最近顶点的方法（在原始几何体上）
+
           let minDistance = Infinity;
           let closestPoint = new THREE.Vector3();
           let closestIndex = -1;
-          
-          // 将射线转换到模型的局部坐标系
           const localRay = raycaster.ray.clone();
           const inverseMatrix = new THREE.Matrix4().copy(plyMeshRef.current.matrixWorld).invert();
           localRay.applyMatrix4(inverseMatrix);
-          
-          // 根据点云规模动态调整搜索阈值和步长
           const searchThreshold = originalVertexCount > 1000000 ? 15.0 : 10.0;
           const step = originalVertexCount > 2000000 ? 50 : (originalVertexCount > 1000000 ? 20 : 1);
-          // 使用空间分区优化 - 只检查射线附近的点
+
           const rayOriginLocal = localRay.origin.clone();
           const rayDirectionLocal = localRay.direction.clone();
-          
+
           for (let i = 0; i < originalVertexCount; i += step) {
             const vertex = new THREE.Vector3();
             vertex.fromBufferAttribute(positions, i);
-            
-            // 快速包围盒检查 - 只检查射线附近的点
             const vecToPoint = new THREE.Vector3().subVectors(vertex, rayOriginLocal);
             const projected = vecToPoint.dot(rayDirectionLocal);
-            
-            // 如果点在射线后方很远，跳过
             if (projected < -searchThreshold) continue;
-            
-            // 计算点到射线的垂直距离
             const closestPointOnRay = rayOriginLocal.clone().add(rayDirectionLocal.clone().multiplyScalar(projected));
             const distanceToRay = vertex.distanceTo(closestPointOnRay);
-            
+
             if (distanceToRay < minDistance && distanceToRay < searchThreshold) {
               minDistance = distanceToRay;
               closestIndex = i;
@@ -1314,7 +1171,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
               closestPoint.applyMatrix4(plyMeshRef.current.matrixWorld);
             }
           }
-          
+
           if (minDistance < Infinity && closestIndex >= 0) {
             intersectionPoint = closestPoint;
             selectedVertexIndex = closestIndex;
@@ -1328,10 +1185,8 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
 
       if (intersectionPoint && selectedVertexIndex >= 0) {
         const currentCount = slopePointSelectionModeRef.current.currentPoints.length;
-        
-        // 使用当前选择的点类型（由工具栏切换控制）
         const pointType: 'top' | 'bottom' = slopePointSelectionModeRef.current.currentPointType;
-        
+
         const point = {
           x: intersectionPoint.x,
           y: intersectionPoint.y,
@@ -1339,64 +1194,49 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
           type: pointType
         };
         slopePointSelectionModeRef.current.currentPoints.push(point);
-        
-        // 将顶点索引添加到lastSelectedIndicesRef，用于后续生成PLY内容
         if (!lastSelectedIndicesRef.current.includes(selectedVertexIndex)) {
           lastSelectedIndicesRef.current.push(selectedVertexIndex);
         } else {
         }
-        
-        // 在模型上标记选中的顶点（改变颜色）
-        // 注意：如果使用抽稀，selectedVertexIndex是原始索引，需要映射到渲染索引
         if (plyMeshRef.current) {
           const decimationStep = (plyMeshRef.current as any).decimationStep || 1;
           const renderIndex = decimationStep > 1 ? Math.floor(selectedVertexIndex / decimationStep) : selectedVertexIndex;
-          
+
           const colors = plyMeshRef.current.geometry.getAttribute('color');
           const maxRenderIndex = plyMeshRef.current.geometry.attributes.position.count - 1;
-          
+
           if (colors && renderIndex >= 0 && renderIndex <= maxRenderIndex) {
             if (!plyMeshRef.current.geometry.userData.originalColors) {
               plyMeshRef.current.geometry.userData.originalColors = colors.clone();
             }
-            // 标记为红色
+
             colors.setXYZ(renderIndex, 1.0, 0.0, 0.0);
             colors.needsUpdate = true;
           } else {
             console.warn('[Canvas3D] 无法标记顶点颜色 - 渲染索引越界:', renderIndex, '最大索引:', maxRenderIndex);
           }
         }
-          
-          // 创建标记点（坡顶点用蓝色，坡底点用红色）
           const markerColor = pointType === 'top' ? 0x0000ff : 0xff0000;
-          // 根据模型大小调整标记点大小（改为原来的1/10）
+
           const boundingBox = new THREE.Box3().setFromObject(plyMeshRef.current);
           const modelSize = boundingBox.getSize(new THREE.Vector3());
           const maxDimension = Math.max(modelSize.x, modelSize.y, modelSize.z);
-          
-          // 标记点半径为最大尺寸的0.1%（原来的1/10）
           let markerRadius = maxDimension * 0.0008;
-          
-          // 根据点云规模微调
           if (maxDimension > 1000) {
-            markerRadius = maxDimension * 0.0003; // 超大型点云
+            markerRadius = maxDimension * 0.0003;
           } else if (maxDimension > 100) {
-            markerRadius = maxDimension * 0.0005; // 大型点云
+            markerRadius = maxDimension * 0.0005;
           } else if (maxDimension < 10) {
-            markerRadius = maxDimension * 0.002; // 小型点云
+            markerRadius = maxDimension * 0.002;
           }
-          
-          // 确保标记点不会太小（至少0.01）
           markerRadius = Math.max(0.01, markerRadius);
-          
+
           const markerGeometry = new THREE.SphereGeometry(markerRadius, 16, 16);
           const markerMaterial = new THREE.MeshBasicMaterial({ color: markerColor });
           const marker = new THREE.Mesh(markerGeometry, markerMaterial);
           marker.position.copy(intersectionPoint);
           sceneRef.current.add(marker);
           slopePointMarkersRef.current.push(marker);
-          
-          // 创建文字标签
           const canvas = document.createElement('canvas');
           const context = canvas.getContext('2d')!;
           canvas.width = 128;
@@ -1406,12 +1246,12 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
           context.fillStyle = pointType === 'top' ? '#0000ff' : '#ff0000';
           context.font = 'Bold 24px Arial';
           context.textAlign = 'center';
-          // 标签文本：根据当前类型的点数量来编号
+
           const sameTypePoints = slopePointSelectionModeRef.current.currentPoints.filter(p => p.type === pointType);
           const pointIndex = sameTypePoints.length;
           const labelText = pointType === 'top' ? `坡顶${pointIndex}` : `坡脚${pointIndex}`;
           context.fillText(labelText, 64, 40);
-          
+
           const texture = new THREE.CanvasTexture(canvas);
           const spriteMaterial = new THREE.SpriteMaterial({ map: texture });
           const sprite = new THREE.Sprite(spriteMaterial);
@@ -1420,10 +1260,8 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
           sprite.scale.set(0.4, 0.2, 1);
           sceneRef.current.add(sprite);
           slopePointLabelsRef.current.push(sprite);
-          
+
           needsUpdateRef.current = true;
-          
-          // 实时更新selectionStore，让BlastArea组件可以同步显示
           const pointsCopy = slopePointSelectionModeRef.current.currentPoints.map((p, idx) => {
             const pointCopy = {
               x: p.x,
@@ -1433,7 +1271,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
             };
             return pointCopy;
           });
-          
+
           const plyContent = generatePLYContent(lastSelectedIndicesRef.current);
           setSelectionData({
             points: pointsCopy,
@@ -1441,16 +1279,12 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
             plyContent,
           });
       }
-      
-      return; // 选点模式下不处理其他逻辑
+
+      return;
     }
   }, []);
-
-  // 鼠标按下事件处理
   const onMouseDown = useCallback((event: MouseEvent) => {
     if (!rendererRef.current) return;
-
-    // 如果启用了选点模式，由onMouseClick处理
     if (slopePointSelectionModeRef.current.enabled) {
       return;
     }
@@ -1464,8 +1298,6 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
     );
     selectionEndRef.current.copy(selectionStartRef.current);
   }, []);
-
-  // 鼠标移动事件处理
   const onMouseMove = useCallback((event: MouseEvent) => {
     if (!isSelectingRef.current || !rendererRef.current) return;
 
@@ -1477,32 +1309,22 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
 
     needsUpdateRef.current = true;
   }, []);
-
-  // 鼠标释放事件处理
   const onMouseUp = useCallback(() => {
     if (!isSelectingRef.current) return;
 
     isSelectingRef.current = false;
 
     if (selectionMode === 'rectangle') {
-      // 假设有一个selectVerticesInRectangle函数
-      // selectVerticesInRectangle(selectionStartRef.current, selectionEndRef.current);
     } else if (selectionMode === 'circle') {
-      // 假设有一个selectVerticesInCircle函数
-      // selectVerticesInCircle(selectionStartRef.current, selectionEndRef.current);
     }
 
     needsUpdateRef.current = true;
   }, [selectionMode]);
-
-  // 根据坐标标记点(参考three3.html的markPointAndFindNearest)
   const markPointByCoordinates = useCallback((points: Array<{x: number, y: number, z?: number}>) => {
     if (!plyMeshRef.current || !sceneRef.current) {
       console.warn('[Canvas3D] markPointByCoordinates: plyMeshRef或sceneRef为空');
       return;
     }
-
-    // 清除之前的坐标标记
     coordMarkersRef.current.forEach(marker => {
       sceneRef.current?.remove(marker);
       marker.geometry.dispose();
@@ -1518,38 +1340,32 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       console.warn('[Canvas3D] markPointByCoordinates: 无法获取position属性');
       return;
     }
-    // 为每个输入的坐标找到最近的顶点并标记（参考three3.html的markPointAndFindNearest）
+
     points.forEach((point, pointIdx) => {
-      // 验证坐标是否有效
+
       if (point.x === 0 && point.y === 0 && (point.z === 0 || point.z === undefined)) {
         console.warn(`[Canvas3D] 警告：第${pointIdx + 1}个点的坐标为(0,0,0)，可能无效`);
       }
-      
-      // 支持3D坐标，如果没有z则尝试从模型中找到最近的z值
       const inputPoint = new THREE.Vector3(
-        point.x, 
-        point.y, 
+        point.x,
+        point.y,
         point.z !== undefined ? point.z : 0
       );
-      // 创建红色标记点（参考three3.html使用红色标记）
+
       const markerGeometry = new THREE.SphereGeometry(0.03, 16, 16);
       const markerMaterial = new THREE.MeshBasicMaterial({ color: 0xff0000 });
       const marker = new THREE.Mesh(markerGeometry, markerMaterial);
       marker.position.copy(inputPoint);
       sceneRef.current?.add(marker);
       coordMarkersRef.current.push(marker);
-
-      // 找到最近的顶点索引（参考three3.html的逻辑）
       let minDistance = Infinity;
       let closestIndex = -1;
-
-      // 将输入点转换到模型的局部坐标系（参考three3.html第1561行）
       const localPoint = inputPoint.clone();
       if (plyMeshRef.current) {
         const inverseMatrix = new THREE.Matrix4().copy(plyMeshRef.current.matrixWorld).invert();
         localPoint.applyMatrix4(inverseMatrix);
       }
-      // 遍历所有顶点，找到距离最近的顶点（参考three3.html第1563-1571行）
+
       for (let i = 0; i < positions.count; i++) {
         const vertex = new THREE.Vector3().fromBufferAttribute(positions, i);
         const distance = localPoint.distanceTo(vertex);
@@ -1561,7 +1377,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       }
 
       if (closestIndex >= 0) {
-        // 验证找到的顶点坐标
+
         const closestVertex = new THREE.Vector3().fromBufferAttribute(positions, closestIndex);
         const worldVertex = closestVertex.clone();
         if (plyMeshRef.current) {
@@ -1575,14 +1391,10 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
 
     needsUpdateRef.current = true;
   }, []);
-
-  // 智能识别接口返回的边坡边界线不在 3D 中绘制，避免与「确定并绘图」产生的 Line2 坡顶/坡脚线重叠；仍通过 eventBus 供 2D 等使用
   const displaySlopeBoundaryLines = useCallback((_boundaryData: BoundaryLineData[]) => {
     clearSlopeBoundaryLines()
     needsUpdateRef.current = true
   }, [clearSlopeBoundaryLines])
-
-  // 调用后端API生成边界线(参考three3.html的generateBoundaryLines)
   const generateBoundaryLines = useCallback(async () => {
     const selectionState = useSelectionStore.getState()
     const sourceIndices =
@@ -1603,7 +1415,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
         console.error('[Canvas3D] plyMeshRef.current为空，无法生成PLY内容');
         return;
       }
-      
+
       const positions = plyMeshRef.current.geometry.getAttribute('position');
       const maxIndex = positions.count - 1;
         const invalidIndices = sourceIndices.filter(idx => idx < 0 || idx > maxIndex);
@@ -1613,11 +1425,9 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
         plyContent = generatePLYContent(sourceIndices);
       } else {
       }
-      
-      // 检查PLY内容的前几行，验证坐标是否有效
       const lines = plyContent.split('\n');
       const dataLines = lines.filter(line => line.trim() && !line.startsWith('ply') && !line.startsWith('format') && !line.startsWith('element') && !line.startsWith('property') && !line.startsWith('end_header'));
-      // 检查是否有全为0的坐标
+
       const zeroCoords = dataLines.filter(line => {
         const coords = line.trim().split(/\s+/);
         if (coords.length >= 3) {
@@ -1635,7 +1445,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       const formData = new FormData();
       formData.append('ply_file', blob, 'selected_region.ply');
       formData.append('generate_type', 'boundary');
-      // 使用API配置工具获取API地址（支持本地/远程切换）
+
       const { getFlaskApiUrl } = await import('~/utils/apiConfig');
       const apiUrl = getFlaskApiUrl('/process_slope_ply');
       const response = await fetch(apiUrl, {
@@ -1649,7 +1459,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
       }
 
       const data: BackendResponse = await response.json();
-      // 参考three3.html的逻辑：检查success和slope_boundary_lines数组长度
+
       if (data.success) {
         const backendParamValues =
           data.default_params ??
@@ -1675,9 +1485,9 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null) }: C
 
         if (data.slope_boundary_lines && data.slope_boundary_lines.length > 0) {
           displaySlopeBoundaryLines(data.slope_boundary_lines);
-          // 同时通知Canvas2D显示边界线
+
           eventBus.emit('displayBoundaryLines', data.slope_boundary_lines);
-          // 输出结果信息（参考three3.html）
+
           if (data.result_info) {
           }
         } else {
@@ -1759,8 +1569,6 @@ const setClosedLoopVisible = useCallback((visible: boolean) => {
   })
   needsUpdateRef.current = true
 }, [])
-
-// 清除坡顶线和坡脚线
 const clearSlopeLines = useCallback(() => {
   if (!sceneRef.current) return;
   slopeLinesRef.current.forEach((line) => {
@@ -1773,8 +1581,6 @@ const clearSlopeLines = useCallback(() => {
   slopeLinesRef.current = [];
   needsUpdateRef.current = true;
 }, []);
-
-// 绘制坡顶线和坡脚线（使用Line2实现粗线条）
 const drawSlopeLines = useCallback((data: {
   topPoints: Array<{x: number, y: number, z: number}>,
   bottomPoints: Array<{x: number, y: number, z: number}>
@@ -1783,64 +1589,56 @@ const drawSlopeLines = useCallback((data: {
     console.warn('[Canvas3D] drawSlopeLines: sceneRef或rendererRef为空');
     return;
   }
-  
-  // 清除之前的坡顶线和坡脚线
   clearSlopeLines();
-  
+
   const { topPoints, bottomPoints } = data;
-  
-  // 获取渲染器尺寸用于LineMaterial
   const size = new THREE.Vector2();
   rendererRef.current.getSize(size);
-  
-  // 绘制坡顶线（蓝色）- 使用Line2
   if (topPoints.length >= 2) {
     const topPositions: number[] = [];
     topPoints.forEach(p => {
       topPositions.push(p.x, p.y, p.z);
     });
-    
+
     const topGeometry = new LineGeometry();
     topGeometry.setPositions(topPositions);
-    
+
     const topMaterial = new LineMaterial({
-      color: 0x16a34a, // 绿色（与自由边界一致）
-      linewidth: 4, // 像素单位的线宽
+      color: 0x16a34a,
+      linewidth: 4,
       resolution: size,
       dashed: false
     });
-    
+
     const topLine = new Line2(topGeometry, topMaterial);
     topLine.computeLineDistances();
     sceneRef.current.add(topLine);
     slopeLinesRef.current.push(topLine);
   } else if (topPoints.length === 1) {
   }
-  
-  // 绘制坡脚线（橙色）- 使用Line2
   if (bottomPoints.length >= 2) {
     const bottomPositions: number[] = [];
     bottomPoints.forEach(p => {
       bottomPositions.push(p.x, p.y, p.z);
     });
-    
+
     const bottomGeometry = new LineGeometry();
     bottomGeometry.setPositions(bottomPositions);
-    
+
     const bottomMaterial = new LineMaterial({
-      color: 0xff6600, // 橙色
-      linewidth: 4, // 像素单位的线宽
+      color: 0xff6600,
+      linewidth: 4,
       resolution: size,
       dashed: false
     });
-    
+
     const bottomLine = new Line2(bottomGeometry, bottomMaterial);
     bottomLine.computeLineDistances();
     sceneRef.current.add(bottomLine);
     slopeLinesRef.current.push(bottomLine);
   } else if (bottomPoints.length === 1) {
   }
-  
+
   needsUpdateRef.current = true;
 }, [clearSlopeLines]);
 
@@ -1955,15 +1753,68 @@ const generateMeshBoundaryLines = useCallback(async () => {
   } finally {
   }
 }, [clearMeshBoundaryLines, displayMeshBoundaryLines, generatePLYContent])
-
-  // 显示炮孔标记点
   const displayHoles = useCallback((data: { holes: Array<any>, color?: number[], is3D?: boolean, highlightIndex?: number | null }) => {
+    if (!isActive) {
+      pendingHoleDisplayDataRef.current = data
+      return
+    }
+
     if (!sceneRef.current) {
+      pendingHoleDisplayDataRef.current = data
       console.warn('[Canvas3D] displayHoles: sceneRef为空')
       return
     }
 
-    // 清除之前的炮孔标记
+    const incomingHoles = data.holes || []
+    const incomingColor = data.color ?? [0.376, 0.647, 0.98]
+    const incomingHighlightIndex = data.highlightIndex ?? null
+    const getHoleSeq = (hole: any, index: number) => {
+      const seq = typeof hole === 'object' && hole !== null ? Number(hole.seq ?? hole.index) : NaN
+      return Number.isFinite(seq) ? seq : index + 1
+    }
+    const pointSignature = (point: any) => {
+      if (!point) return ""
+      if (Array.isArray(point)) {
+        return `${Number(point[0] ?? 0).toFixed(3)},${Number(point[1] ?? 0).toFixed(3)},${Number(point[2] ?? 0).toFixed(3)}`
+      }
+      if (typeof point === 'object') {
+        return `${Number(point.x ?? point[0] ?? 0).toFixed(3)},${Number(point.y ?? point[1] ?? 0).toFixed(3)},${Number(point.z ?? point[2] ?? 0).toFixed(3)}`
+      }
+      return ""
+    }
+    const geometrySignature = incomingHoles.map((hole, index) => {
+      const seq = getHoleSeq(hole, index)
+      if (Array.isArray(hole)) return `${seq}:${pointSignature(hole)}`
+      if (typeof hole === 'object' && hole !== null) {
+        return `${seq}:${pointSignature(hole.collar ?? hole)}:${pointSignature(hole.bottom)}`
+      }
+      return `${seq}:invalid`
+    }).join("|")
+
+    if (
+      incomingHoles.length > 0 &&
+      geometrySignature === holeGeometrySignatureRef.current &&
+      holeRenderItemsRef.current.length > 0
+    ) {
+      const normalColor = new THREE.Color(incomingColor[0], incomingColor[1], incomingColor[2])
+      const highlightColor = new THREE.Color(1, 0, 0)
+      const cylinders = holeMarkersRef.current[0]
+      const caps = holeMarkersRef.current[1]
+      holeRenderItemsRef.current.forEach((item) => {
+        const isHighlighted = incomingHighlightIndex !== null && item.seq === incomingHighlightIndex
+        if (cylinders && item.cylinderIndex < cylinders.count) {
+          cylinders.setColorAt(item.cylinderIndex, isHighlighted ? highlightColor : normalColor)
+        }
+        if (caps && item.capIndex !== null && item.capIndex < caps.count) {
+          caps.setColorAt(item.capIndex, isHighlighted ? highlightColor : normalColor)
+        }
+      })
+      if (cylinders?.instanceColor) cylinders.instanceColor.needsUpdate = true
+      if (caps?.instanceColor) caps.instanceColor.needsUpdate = true
+      needsUpdateRef.current = true
+      return
+    }
+
     holeMarkersRef.current.forEach((marker) => {
       sceneRef.current?.remove(marker)
       marker.geometry.dispose()
@@ -1972,61 +1823,277 @@ const generateMeshBoundaryLines = useCallback(async () => {
       }
     })
     holeMarkersRef.current = []
+    holeRenderItemsRef.current = []
 
-    const { holes, color = [0, 1, 0], is3D = false, highlightIndex = null } = data
+    const { holes, color = [0.376, 0.647, 0.98], is3D = false, highlightIndex = null } = data
     if (!holes || holes.length === 0) {
+      holeGeometrySignatureRef.current = ""
+      holeRenderItemsRef.current = []
       return
     }
-    // 获取模型的z坐标范围，用于确定炮孔的z位置（2D模式使用）
+
     let defaultZ = 0
+    let modelPositions: THREE.BufferAttribute | null = null
+    const modelWorldMatrix = new THREE.Matrix4()
+    let modelSourceUuid = ""
     if (plyMeshRef.current) {
       const boundingBox = new THREE.Box3().setFromObject(plyMeshRef.current)
-      defaultZ = boundingBox.max.z + 0.1 // 稍微高于模型表面
+      const geometry = ((plyMeshRef.current as any).originalGeometry || plyMeshRef.current.geometry) as THREE.BufferGeometry
+      modelPositions = geometry.getAttribute('position') as THREE.BufferAttribute | null
+      modelWorldMatrix.copy(plyMeshRef.current.matrixWorld)
+      modelSourceUuid = plyMeshRef.current.uuid
+      defaultZ = boundingBox.max.z + 0.1
+    }
+    const holeColor = new THREE.Color(color[0], color[1], color[2])
+    const highlightColor = new THREE.Color(1, 0, 0)
+    const tempVertex = new THREE.Vector3()
+    const yAxis = new THREE.Vector3(0, 1, 0)
+
+    const toFiniteNumber = (value: unknown, fallback = 0) => {
+      const numeric = Number(value)
+      return Number.isFinite(numeric) ? numeric : fallback
     }
 
-    // 创建炮孔标记
-    const holeColor = new THREE.Color(color[0], color[1], color[2])
-    const highlightColor = new THREE.Color(1, 0, 0) // 高亮时改为红色
-    
+    const normalizePoint = (point: any, fallback?: THREE.Vector3) => {
+      if (!point) return fallback?.clone() ?? null
+      if (Array.isArray(point)) {
+        return new THREE.Vector3(
+          toFiniteNumber(point[0], fallback?.x ?? 0),
+          toFiniteNumber(point[1], fallback?.y ?? 0),
+          toFiniteNumber(point[2], fallback?.z ?? defaultZ)
+        )
+      }
+      if (typeof point === 'object') {
+        return new THREE.Vector3(
+          toFiniteNumber(point.x ?? point[0], fallback?.x ?? 0),
+          toFiniteNumber(point.y ?? point[1], fallback?.y ?? 0),
+          toFiniteNumber(point.z ?? point[2], fallback?.z ?? defaultZ)
+        )
+      }
+      return fallback?.clone() ?? null
+    }
+
+    const getSurfaceZIndex = () => {
+      if (!modelPositions || !plyMeshRef.current) return null
+      const cached = holeSurfaceZIndexRef.current
+      if (cached && cached.sourceUuid === modelSourceUuid) return cached
+
+      const boundingBox = new THREE.Box3().setFromObject(plyMeshRef.current)
+      const size = boundingBox.getSize(new THREE.Vector3())
+      const cellSize = Math.max(Math.max(size.x, size.y, 1) / 160, 0.5)
+      const buckets = new Map<string, SurfaceZGridPoint[]>()
+
+      for (let i = 0; i < modelPositions.count; i++) {
+        tempVertex.fromBufferAttribute(modelPositions, i)
+        tempVertex.applyMatrix4(modelWorldMatrix)
+        const cellX = Math.floor(tempVertex.x / cellSize)
+        const cellY = Math.floor(tempVertex.y / cellSize)
+        const key = `${cellX},${cellY}`
+        const bucket = buckets.get(key)
+        const point = { x: tempVertex.x, y: tempVertex.y, z: tempVertex.z }
+        if (bucket) {
+          bucket.push(point)
+        } else {
+          buckets.set(key, [point])
+        }
+      }
+
+      const index: SurfaceZGridIndex = {
+        sourceUuid: modelSourceUuid,
+        cellSize,
+        maxSearchRing: 10,
+        buckets,
+      }
+      holeSurfaceZIndexRef.current = index
+      return index
+    }
+
+    const findNearestModelZ = (x: number, y: number, fallbackZ: number) => {
+      if (!is3D || !modelPositions) return fallbackZ
+      const cacheKey = `${x.toFixed(3)},${y.toFixed(3)}`
+      const cached = holeSurfaceZCacheRef.current.get(cacheKey)
+      if (cached !== undefined) return cached
+
+      const surfaceIndex = getSurfaceZIndex()
+      let bestZ = fallbackZ
+      let bestDistanceSq = Infinity
+
+      if (surfaceIndex) {
+        const baseCellX = Math.floor(x / surfaceIndex.cellSize)
+        const baseCellY = Math.floor(y / surfaceIndex.cellSize)
+
+        for (let ring = 0; ring <= surfaceIndex.maxSearchRing; ring++) {
+          for (let dxCell = -ring; dxCell <= ring; dxCell++) {
+            for (let dyCell = -ring; dyCell <= ring; dyCell++) {
+              if (Math.max(Math.abs(dxCell), Math.abs(dyCell)) !== ring) continue
+              const bucket = surfaceIndex.buckets.get(`${baseCellX + dxCell},${baseCellY + dyCell}`)
+              if (!bucket) continue
+
+              for (const point of bucket) {
+                const dx = point.x - x
+                const dy = point.y - y
+                const distanceSq = dx * dx + dy * dy
+                if (distanceSq < bestDistanceSq) {
+                  bestDistanceSq = distanceSq
+                  bestZ = point.z
+                }
+              }
+            }
+          }
+
+          if (bestDistanceSq < Infinity && ring >= 1) {
+            break
+          }
+        }
+      }
+
+      if (bestDistanceSq === Infinity) {
+        for (let i = 0; i < modelPositions.count; i++) {
+          tempVertex.fromBufferAttribute(modelPositions, i)
+          tempVertex.applyMatrix4(modelWorldMatrix)
+          const dx = tempVertex.x - x
+          const dy = tempVertex.y - y
+          const distanceSq = dx * dx + dy * dy
+          if (distanceSq < bestDistanceSq) {
+            bestDistanceSq = distanceSq
+            bestZ = tempVertex.z
+          }
+        }
+      }
+      holeSurfaceZCacheRef.current.set(cacheKey, bestZ)
+      return bestZ
+    }
+
+    const cylinderGeometry = new THREE.CylinderGeometry(1, 1, 1, 18)
+    const capGeometry = new THREE.SphereGeometry(1, 18, 10)
+    const holeMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff })
+    const capMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff })
+    const cylinderTransforms: Array<{ matrix: THREE.Matrix4; color: THREE.Color }> = []
+    const capTransforms: Array<{ matrix: THREE.Matrix4; color: THREE.Color }> = []
+    const nextRenderItems: HoleRenderItem[] = []
+    const tempMatrix = new THREE.Matrix4()
+    const tempPosition = new THREE.Vector3()
+    const tempQuaternion = new THREE.Quaternion()
+    const tempScale = new THREE.Vector3()
+
     holes.forEach((hole, index) => {
       let x: number, y: number, z: number
-      
-      // 支持多种数据格式
+      let collar: THREE.Vector3 | null = null
+      let bottom: THREE.Vector3 | null = null
       if (Array.isArray(hole)) {
-        // 数组格式: [x, y] 或 [x, y, z]
-        x = hole[0]
-        y = hole[1]
-        z = hole.length > 2 ? hole[2] : defaultZ
+
+        x = toFiniteNumber(hole[0])
+        y = toFiniteNumber(hole[1])
+        z = hole.length > 2 ? toFiniteNumber(hole[2], defaultZ) : defaultZ
       } else if (typeof hole === 'object' && hole !== null) {
-        // 对象格式: {x, y, z} 或 {x, y}
-        x = hole.x ?? hole[0] ?? 0
-        y = hole.y ?? hole[1] ?? 0
-        z = hole.z ?? hole[2] ?? defaultZ
+
+        x = toFiniteNumber(hole.x ?? hole[0])
+        y = toFiniteNumber(hole.y ?? hole[1])
+        z = toFiniteNumber(hole.z ?? hole[2], defaultZ)
+        collar = normalizePoint(hole.collar, new THREE.Vector3(x, y, z))
+        bottom = normalizePoint(hole.bottom, collar ?? new THREE.Vector3(x, y, z))
       } else {
         console.warn(`[Canvas3D] 炮孔 ${index} 格式无效:`, hole)
         return
       }
-      
-      // 判断是否是高亮的炮孔（序号从1开始，所以index+1）
-      const isHighlighted = highlightIndex !== null && (index + 1) === highlightIndex
-      
-      // 创建圆柱体标记（模拟炮孔）
-      // 高亮的炮孔使用更大的几何体和红色
-      const radius = isHighlighted ? 0.08 : 0.05
-      const height = isHighlighted ? 0.3 : 0.2
-      const geometry = new THREE.CylinderGeometry(radius, radius, height, 16)
-      const material = new THREE.MeshBasicMaterial({ color: isHighlighted ? highlightColor : holeColor })
-      const marker = new THREE.Mesh(geometry, material)
-      
-      // 旋转圆柱体使其垂直于地面（沿Z轴）
-      marker.rotation.x = Math.PI / 2
-      marker.position.set(x, y, z)
-      
-      sceneRef.current?.add(marker)
-      holeMarkersRef.current.push(marker)
+      const holeSeq = getHoleSeq(hole, index)
+      const isHighlighted = highlightIndex !== null && holeSeq === highlightIndex
+      const instanceColor = isHighlighted ? highlightColor : holeColor
+      if (collar && bottom && collar.distanceTo(bottom) > 0.001) {
+        const originalVector = bottom.clone().sub(collar)
+        const surfaceZ = findNearestModelZ(collar.x, collar.y, collar.z)
+        const adjustedCollar = new THREE.Vector3(collar.x, collar.y, surfaceZ + 0.08)
+        const adjustedBottom = adjustedCollar.clone().add(originalVector)
+        const direction = adjustedBottom.clone().sub(adjustedCollar)
+        const length = direction.length()
+        if (length <= 0.001) return
+
+        const radius = 0.11
+        const cylinderIndex = cylinderTransforms.length
+        const capIndex = capTransforms.length
+        tempPosition.copy(adjustedCollar).add(adjustedBottom).multiplyScalar(0.5)
+        tempQuaternion.setFromUnitVectors(yAxis, direction.normalize())
+        tempScale.set(radius, length, radius)
+        tempMatrix.compose(tempPosition, tempQuaternion, tempScale)
+        cylinderTransforms.push({
+          matrix: tempMatrix.clone(),
+          color: instanceColor.clone(),
+        })
+
+        tempPosition.copy(adjustedCollar)
+        tempQuaternion.identity()
+        tempScale.setScalar(radius * 1.35)
+        tempMatrix.compose(tempPosition, tempQuaternion, tempScale)
+        capTransforms.push({
+          matrix: tempMatrix.clone(),
+          color: instanceColor.clone(),
+        })
+        nextRenderItems.push({ seq: holeSeq, cylinderIndex, capIndex })
+        return
+      }
+      const radius = 0.1
+      const height = 0.2
+      const cylinderIndex = cylinderTransforms.length
+      tempPosition.set(x, y, z)
+      tempQuaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2)
+      tempScale.set(radius, height, radius)
+      tempMatrix.compose(tempPosition, tempQuaternion, tempScale)
+      cylinderTransforms.push({
+        matrix: tempMatrix.clone(),
+        color: instanceColor.clone(),
+      })
+      nextRenderItems.push({ seq: holeSeq, cylinderIndex, capIndex: null })
     })
+
+    if (cylinderTransforms.length > 0) {
+      const cylinders = new THREE.InstancedMesh(cylinderGeometry, holeMaterial, cylinderTransforms.length)
+      cylinders.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+      cylinders.renderOrder = 1000
+      cylinderTransforms.forEach((item, index) => {
+        cylinders.setMatrixAt(index, item.matrix)
+        cylinders.setColorAt(index, item.color)
+      })
+      if (cylinders.instanceColor) {
+        cylinders.instanceColor.needsUpdate = true
+      }
+      cylinders.instanceMatrix.needsUpdate = true
+      sceneRef.current?.add(cylinders)
+      holeMarkersRef.current.push(cylinders)
+    } else {
+      cylinderGeometry.dispose()
+      holeMaterial.dispose()
+    }
+
+    if (capTransforms.length > 0) {
+      const caps = new THREE.InstancedMesh(capGeometry, capMaterial, capTransforms.length)
+      caps.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+      caps.renderOrder = 1000
+      capTransforms.forEach((item, index) => {
+        caps.setMatrixAt(index, item.matrix)
+        caps.setColorAt(index, item.color)
+      })
+      if (caps.instanceColor) {
+        caps.instanceColor.needsUpdate = true
+      }
+      caps.instanceMatrix.needsUpdate = true
+      sceneRef.current?.add(caps)
+      holeMarkersRef.current.push(caps)
+    } else {
+      capGeometry.dispose()
+      capMaterial.dispose()
+    }
+
+    holeRenderItemsRef.current = nextRenderItems
+    holeGeometrySignatureRef.current = geometrySignature
     needsUpdateRef.current = true
-  }, [])
+  }, [isActive])
+
+  useEffect(() => {
+    if (!isActive || !pendingHoleDisplayDataRef.current) return
+    const pending = pendingHoleDisplayDataRef.current
+    pendingHoleDisplayDataRef.current = null
+    displayHoles(pending)
+  }, [displayHoles, isActive])
 
   const clearAllSceneArtifacts = useCallback(() => {
     slopePointMarkersRef.current.forEach((marker) => {
@@ -2054,8 +2121,6 @@ const generateMeshBoundaryLines = useCallback(async () => {
       }
     })
     coordMarkersRef.current = []
-
-    // 清除炮孔标记
     holeMarkersRef.current.forEach((marker) => {
       sceneRef.current?.remove(marker)
       marker.geometry.dispose()
@@ -2064,6 +2129,9 @@ const generateMeshBoundaryLines = useCallback(async () => {
       }
     })
     holeMarkersRef.current = []
+    holeRenderItemsRef.current = []
+    holeGeometrySignatureRef.current = ""
+    pendingHoleDisplayDataRef.current = null
     clearSlopeBoundaryLines()
     clearMeshBoundaryLines()
     clearClosedLoop()
@@ -2084,18 +2152,14 @@ const generateMeshBoundaryLines = useCallback(async () => {
 
     restoreOriginalVertexColors()
     clearSelectionData()
-
-    // 清除 selectionStore 中的选点数据（爆区规划的选点）
     useSelectionStore.getState().clearSelection()
     eventBus.emit('displayBoundaryLines', [])
     eventBus.emit('markCoordinatePoints', [])
 
     needsUpdateRef.current = true
   }, [clearClosedLoop, clearMeshBoundaryLines, clearSelectionData, clearSlopeLines, clearSlopeBoundaryLines, restoreOriginalVertexColors])
-
-  // 暴露给外部调用的方法
   useEffect(() => {
-    // 监听来自BlastArea组件的事件
+
     const markPointsSub = eventBus.on('markCoordinatePoints', (points: Array<{x: number, y: number, z?: number}>) => {
       markPointByCoordinates(points);
     });
@@ -2105,71 +2169,58 @@ const generateMeshBoundaryLines = useCallback(async () => {
     const clearAllSub = eventBus.on('clearAllSceneArtifacts', () => {
       clearAllSceneArtifacts()
     })
-    
-    // 监听绘制坡顶线和坡脚线事件
     const drawSlopeLinesSub = eventBus.on('drawSlopeLines', (data: {
       topPoints: Array<{x: number, y: number, z: number}>,
       bottomPoints: Array<{x: number, y: number, z: number}>
     }) => {
       drawSlopeLines(data);
     });
-    
-    // 监听扩展选区请求事件（来自BlastArea组件）
-    // 该事件会将手动选取的点扩展为多边形内的所有模型顶点，然后生成PLY内容
     const expandAndGeneratePLYSub = eventBus.on('expandSelectionAndGeneratePLY', (callback: (result: { success: boolean; plyContent: string; vertexCount: number; error?: string }) => void) => {
       const selectionState = useSelectionStore.getState();
       const selectedPoints = selectionState.points;
-      
+
       if (!plyMeshRef.current) {
         callback({ success: false, plyContent: '', vertexCount: 0, error: '模型未加载' });
         return;
       }
-      
+
       if (selectedPoints.length < 3) {
         callback({ success: false, plyContent: '', vertexCount: 0, error: '至少需要3个选点才能形成选区' });
         return;
       }
-      
+
       try {
-        // 将选点转换为3D坐标数组
+
         const points3D = selectedPoints.map(p => ({ x: p.x, y: p.y, z: p.z }));
-        
-        // 如果有4个或更多点，尝试扩展选区（多边形内的所有顶点）
         if (points3D.length >= 4) {
           const addedCount = expandSelectionRegion(points3D);
         }
-        
-        // 如果扩展后顶点数仍然很少，至少使用已选择的顶点
         if (lastSelectedIndicesRef.current.length < 10) {
           console.warn('[Canvas3D] 扩展后顶点数较少，可能影响后端处理质量');
         }
-        
-        // 生成PLY内容
         const plyContent = generatePLYContent(lastSelectedIndicesRef.current);
-        // 更新selectionStore
+
         setSelectionData({
           points: selectedPoints,
           vertexIndices: [...lastSelectedIndicesRef.current],
           plyContent,
         });
-        
-        callback({ 
-          success: true, 
-          plyContent, 
-          vertexCount: lastSelectedIndicesRef.current.length 
+
+        callback({
+          success: true,
+          plyContent,
+          vertexCount: lastSelectedIndicesRef.current.length
         });
       } catch (error) {
         console.error('[Canvas3D] 扩展选区失败:', error);
-        callback({ 
-          success: false, 
-          plyContent: '', 
-          vertexCount: 0, 
-          error: error instanceof Error ? error.message : '未知错误' 
+        callback({
+          success: false,
+          plyContent: '',
+          vertexCount: 0,
+          error: error instanceof Error ? error.message : '未知错误'
         });
       }
     });
-    
-    // 监听显示边界线事件（来自BlastArea组件的后端API调用结果）
     const displayBoundaryLinesSub = eventBus.on('displayBoundaryLines', (boundaryData: BoundaryLineData[]) => {
       if (boundaryData && boundaryData.length > 0) {
         displaySlopeBoundaryLines(boundaryData);
@@ -2177,8 +2228,6 @@ const generateMeshBoundaryLines = useCallback(async () => {
         clearSlopeBoundaryLines();
       }
     });
-    
-    // 监听显示网格边界线事件（来自BlastArea组件的后端API调用结果）
     const displayMeshBoundaryLinesSub = eventBus.on('displayMeshBoundaryLines', (meshBoundaryData: MeshBoundaryLineData[]) => {
       if (meshBoundaryData && meshBoundaryData.length > 0) {
         displayMeshBoundaryLines(meshBoundaryData);
@@ -2186,10 +2235,8 @@ const generateMeshBoundaryLines = useCallback(async () => {
         clearMeshBoundaryLines();
       }
     });
-
-    // 监听创建爆区闭环事件（来自BlastArea组件）
-    const createBlastAreaClosedLoopSub = eventBus.on('createBlastAreaClosedLoop', (data: { 
-      slopeTopPoints: Array<{id: number, x: number, y: number, z: number}>, 
+    const createBlastAreaClosedLoopSub = eventBus.on('createBlastAreaClosedLoop', (data: {
+      slopeTopPoints: Array<{id: number, x: number, y: number, z: number}>,
       upperBoundaryPoints: Array<{id: number, x: number, y: number, z: number}>,
       loopPoints?: BlastAreaLoopPoint[],
       segmentTypes?: Array<"FREE" | "FREE_FACE" | "VARIABLE" | "PERMANENT">,
@@ -2200,7 +2247,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
         console.warn('[Canvas3D] sceneRef为空，无法创建闭环');
         return;
       }
-      
+
       const { slopeTopPoints, upperBoundaryPoints } = data;
       const importedLoopPoints =
         data.loopPoints && data.loopPoints.length >= 3
@@ -2231,53 +2278,35 @@ const generateMeshBoundaryLines = useCallback(async () => {
         needsUpdateRef.current = true
         return
       }
-      
+
       if (!slopeTopPoints || slopeTopPoints.length === 0) {
         console.warn('[Canvas3D] 没有坡顶点数据，无法创建闭环');
         return;
       }
-      
+
       if (!upperBoundaryPoints || upperBoundaryPoints.length === 0) {
         console.warn('[Canvas3D] 没有上边界线数据，无法创建闭环');
         return;
       }
-      
-      // 清除之前的闭环线条
       clearClosedLoop();
-      
-      // 恢复之前被标记为黄色的点的原始颜色
       restoreOriginalVertexColors();
-      
-      // 按id排序坡顶点
       const sortedTopPoints = [...slopeTopPoints].sort((a, b) => (a.id || 0) - (b.id || 0));
-      // 按id排序上边界线点
+
       const sortedUpperPoints = [...upperBoundaryPoints].sort((a, b) => (a.id || 0) - (b.id || 0));
-      
-      // 构建闭环点序列
       const loopPoints: THREE.Vector3[] = [];
-      
-      // 1. 坡顶点按编号依次连接
       sortedTopPoints.forEach(point => {
         loopPoints.push(new THREE.Vector3(point.x, point.y, point.z));
       });
-      
-      // 2. 坡顶最后一个点连接到上边界第一个点
       if (sortedUpperPoints.length > 0) {
         loopPoints.push(new THREE.Vector3(sortedUpperPoints[0].x, sortedUpperPoints[0].y, sortedUpperPoints[0].z));
       }
-      
-      // 3. 上边界线点按编号依次连接
       for (let i = 1; i < sortedUpperPoints.length; i++) {
         const point = sortedUpperPoints[i];
         loopPoints.push(new THREE.Vector3(point.x, point.y, point.z));
       }
-      
-      // 4. 上边界最后一个点连接回坡顶第一个点，形成闭环
       if (sortedTopPoints.length > 0) {
         loopPoints.push(new THREE.Vector3(sortedTopPoints[0].x, sortedTopPoints[0].y, sortedTopPoints[0].z));
       }
-      
-      // 创建闭环线条（按线段绘制，支持每段独立颜色）
       const segmentTypeColorMap: Record<"FREE" | "FREE_FACE" | "VARIABLE" | "PERMANENT", number> = {
         FREE: 0x22c55e,
         FREE_FACE: 0x22c55e,
@@ -2285,8 +2314,6 @@ const generateMeshBoundaryLines = useCallback(async () => {
         PERMANENT: 0xef4444
       }
       const incomingSegmentTypes = data.segmentTypes || []
-
-      // 获取渲染器尺寸
       const size = new THREE.Vector2();
       if (rendererRef.current) {
         rendererRef.current.getSize(size);
@@ -2318,67 +2345,54 @@ const generateMeshBoundaryLines = useCallback(async () => {
         closedLoopRefs.current.push(segLine)
       }
       closedLoopPointsRef.current = loopPoints.map((p) => p.clone())
-      
-      // 标记闭环内的点云数据为黄色（参考three3.html的实现）
       if (plyMeshRef.current && plyMeshRef.current.geometry) {
         const positions = plyMeshRef.current.geometry.getAttribute('position');
         const colors = plyMeshRef.current.geometry.getAttribute('color');
-        
+
         if (positions && colors) {
-          // 保存原始颜色（如果还没有保存）
+
           if (!plyMeshRef.current.geometry.userData.originalColors) {
             plyMeshRef.current.geometry.userData.originalColors = colors.clone();
           }
-          
+
           const matrixWorld = plyMeshRef.current.matrixWorld;
           let yellowCount = 0;
-          
-          // 将闭环点转换为2D多边形（用于点在多边形内判断）
-          // 使用前3个点确定投影平面
           if (loopPoints.length >= 3) {
             const basePoint = loopPoints[0].clone();
             const v1 = new THREE.Vector3().subVectors(loopPoints[1], basePoint);
             const v2 = new THREE.Vector3().subVectors(loopPoints[2], basePoint);
             const normal = new THREE.Vector3().crossVectors(v1, v2);
-            
+
             if (normal.lengthSq() > 0) {
               normal.normalize();
               const xAxis = v1.clone().normalize();
               const yAxis = new THREE.Vector3().crossVectors(normal, xAxis).normalize();
-              
-              // 将闭环点投影到2D平面
               const polygon2D = loopPoints.map(pt => {
                 const vec = new THREE.Vector3().subVectors(pt, basePoint);
                 return { x: vec.dot(xAxis), y: vec.dot(yAxis) };
               });
-              
-              // 遍历所有点云数据
               const worldVertex = new THREE.Vector3();
               for (let i = 0; i < positions.count; i++) {
                 worldVertex.fromBufferAttribute(positions, i);
                 worldVertex.applyMatrix4(matrixWorld);
-                
-                // 将点投影到2D平面
                 const relative = new THREE.Vector3().subVectors(worldVertex, basePoint);
                 const point2D = {
                   x: relative.dot(xAxis),
                   y: relative.dot(yAxis)
                 };
-                
-                // 检查点是否在闭环内
                 if (isPointInPolygon2D(point2D, polygon2D)) {
-                  // 将点标记为黄色
-                  colors.setXYZ(i, 1.0, 1.0, 0.0); // 黄色 RGB(255, 255, 0)
+
+                  colors.setXYZ(i, 1.0, 1.0, 0.0);
                   yellowCount++;
                 }
               }
-              
+
               colors.needsUpdate = true;
             }
           }
         }
       }
-      
+
       needsUpdateRef.current = true;
     });
 
@@ -2397,15 +2411,13 @@ const generateMeshBoundaryLines = useCallback(async () => {
     const setBlastAreaClosedLoopVisibleSub = eventBus.on("setBlastAreaClosedLoopVisible", (visible: boolean) => {
       setClosedLoopVisible(Boolean(visible))
     })
-
-    // 监听手动选点模式启用事件
     const enableSlopePointSelectionSub = eventBus.on('enableSlopePointSelection', (pointType?: 'top' | 'bottom', callback?: () => void) => {
-      // 启用选点模式
+
       slopePointSelectionModeRef.current.enabled = true;
       slopePointSelectionModeRef.current.currentPoints = [];
       slopePointSelectionModeRef.current.currentPointType = pointType || 'top';
       slopePointSelectionModeRef.current.callback = callback;
-      // 清除之前的标记
+
       slopePointMarkersRef.current.forEach(marker => {
         sceneRef.current?.remove(marker);
         marker.geometry.dispose();
@@ -2419,24 +2431,16 @@ const generateMeshBoundaryLines = useCallback(async () => {
         label.material.dispose();
       });
       slopePointLabelsRef.current = [];
-      
-      // 清除之前选择的顶点索引（重新开始手动选点）
       lastSelectedIndicesRef.current = [];
-      
+
       restoreOriginalVertexColors();
     });
-
-    // 监听选点类型更新事件
     const updateSlopePointSelectionTypeSub = eventBus.on('updateSlopePointSelectionType', (pointType: 'top' | 'bottom') => {
       slopePointSelectionModeRef.current.currentPointType = pointType;
     });
-
-    // 监听手动选点模式禁用事件
     const disableSlopePointSelectionSub = eventBus.on('disableSlopePointSelection', () => {
       slopePointSelectionModeRef.current.enabled = false;
     });
-
-    // 监听显示炮孔事件（来自AutoHole组件）
     const displayHolesSub = eventBus.on('displayHoles', (data: { holes: Array<any>, color?: number[], is3D?: boolean, highlightIndex?: number | null }) => {
       displayHoles(data);
     });
@@ -2459,8 +2463,6 @@ const generateMeshBoundaryLines = useCallback(async () => {
       displayHolesSub();
     };
   }, [clearAllSceneArtifacts, clearClosedLoop, clearMeshBoundaryLines, clearSlopeLines, clearSlopeBoundaryLines, displayHoles, displayMeshBoundaryLines, displaySlopeBoundaryLines, drawSlopeLines, expandSelectionRegion, generateBoundaryLines, generateMeshBoundaryLines, generatePLYContent, markPointByCoordinates, restoreOriginalVertexColors, setClosedLoopVisible, setSelectionData]);
-
-  // 初始化 Three.js（模型加载由下方 plyFileUrl / fileType 的 effect 统一触发，避免首次导入时连续两次 loadContent）
   useEffect(() => {
     if (!shouldRender || !canvasRef.current) return;
 
@@ -2470,24 +2472,20 @@ const generateMeshBoundaryLines = useCallback(async () => {
       disposeAxesOverlay();
     };
   }, [shouldRender, initThreeJS, disposeAxesOverlay]);
-
-  // 当 plyFileUrl 或 fileType 变化时重新加载内容
   useEffect(() => {
     if (shouldRender && sceneRef.current) {
       loadContent();
     }
   }, [plyFileUrl, fileType, shouldRender, loadContent]);
-
-  // 监听容器显示状态变化，当从隐藏变为显示时强制触发渲染
   useEffect(() => {
     if (!canvasRef.current || !rendererRef.current) return;
 
     const checkVisibility = () => {
       const rect = canvasRef.current?.getBoundingClientRect();
       const isVisible = rect && rect.width > 0 && rect.height > 0;
-      
+
       if (isVisible && plyMeshRef.current && sceneRef.current && cameraRef.current) {
-        // 容器变为可见且模型存在时，更新渲染器尺寸并强制渲染
+
         updateRendererSize();
         needsUpdateRef.current = true;
         requestAnimationFrame(() => {
@@ -2497,8 +2495,6 @@ const generateMeshBoundaryLines = useCallback(async () => {
         });
       }
     };
-
-    // 使用MutationObserver监听容器的display变化
     const observer = new MutationObserver(checkVisibility);
     if (canvasRef.current.parentElement) {
       observer.observe(canvasRef.current.parentElement, {
@@ -2506,12 +2502,8 @@ const generateMeshBoundaryLines = useCallback(async () => {
         attributeFilter: ['style']
       });
     }
-
-    // 使用ResizeObserver监听容器尺寸变化
     const resizeObserver = new ResizeObserver(checkVisibility);
     resizeObserver.observe(canvasRef.current);
-
-    // 延迟检查一次（处理初始状态）
     setTimeout(checkVisibility, 100);
 
     return () => {
@@ -2546,7 +2538,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
           zIndex: 20,
         }}
       />
-      {/* 可以添加一个文件类型指示器 */}
+      {}
       <div style={{
         position: 'absolute',
         top: '10px',

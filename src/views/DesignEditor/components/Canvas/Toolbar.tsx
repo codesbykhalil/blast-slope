@@ -83,6 +83,7 @@ export default function Toolbar({ is3D }: ToolbarProps) {
   const blastAreaPlaneOpen = useBlastAreaStore((state) => state.blastAreaPlaneOpen)
   const blastAreaPlaneAvailable = useBlastAreaStore((state) => state.blastAreaPlaneAvailable)
   const blastAreaPlaneData = useBlastAreaStore((state) => state.blastAreaPlaneData)
+  const resetBlastAreaState = useBlastAreaStore((state) => state.resetState)
   const canUseBlastAreaPlaneTools =
     !is3D && blastAreaPlaneOpen && blastAreaPlaneAvailable && Boolean(blastAreaPlaneData)
 
@@ -277,6 +278,15 @@ export default function Toolbar({ is3D }: ToolbarProps) {
 
   const handleConfirmClear = () => {
     setShowClearConfirm(false)
+    try {
+      localStorage.removeItem("slope-auto-params")
+      localStorage.removeItem("slope-auto-holes")
+      sessionStorage.removeItem("blast-area-store-v2")
+      sessionStorage.removeItem("holes_data")
+    } catch (error) {
+      console.warn("[Toolbar] 清除持久化布孔/爆区数据失败:", error)
+    }
+    resetBlastAreaState()
     eventBus.emit('clearAllSceneArtifacts')
   }
 

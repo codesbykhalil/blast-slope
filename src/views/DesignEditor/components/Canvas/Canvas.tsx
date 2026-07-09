@@ -128,7 +128,7 @@ export default function () {
                         height: '100%',
                         display: is3D ? 'block' : 'none'
                       }}>
-                        <Canvas3D />
+                        <Canvas3D isActive={is3D} />
                       </div>
                       
                       {/* 2D画布 - 始终渲染但控制显示 */}

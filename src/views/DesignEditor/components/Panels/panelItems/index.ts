@@ -1,35 +1,22 @@
-import Import from "./Import"
-import BlastArea from "./BlastArea"
-import RockSpecies from "./RockSpecies"
-import Strength from "./Strength"
-import RockStructure from "./RockStructure"
-import RockStructureFace from "./RockStructureFace"
-import BlastLevel from "./BlastLevel"
-import SiteCondition from "./SiteCondition"
-import AutoHole from "./AutoHole"
-import Network from "./Network"
-import DrillPath from "./DrillPath"
-import Reference from "./Reference"
-import SafetyCheck from "./SafetyCheck"
-import Cost from "./Cost"
-import Export from "./Export"
-import Optimization from "./Optimization"
+import { lazy } from "react"
 
-export default {
-  Import,
-  BlastArea,
-  RockSpecies,
-  Strength,
-  RockStructure,
-  RockStructureFace,
-  BlastLevel,
-  SiteCondition,
-  AutoHole,
-  Network,
-  DrillPath,
-  Reference,
-  SafetyCheck,
-  Cost,
-  Export,
-  Optimization,
+const panelItems = {
+  Import: lazy(() => import("./Import")),
+  BlastArea: lazy(() => import("./BlastArea")),
+  RockSpecies: lazy(() => import("./RockSpecies")),
+  Strength: lazy(() => import("./Strength")),
+  RockStructure: lazy(() => import("./RockStructure")),
+  RockStructureFace: lazy(() => import("./RockStructureFace")),
+  BlastLevel: lazy(() => import("./BlastLevel")),
+  SiteCondition: lazy(() => import("./SiteCondition")),
+  AutoHole: lazy(() => import("./AutoHole")),
+  Network: lazy(() => import("./Network")),
+  DrillPath: lazy(() => import("./DrillPath")),
+  Reference: lazy(() => import("./Reference")),
+  SafetyCheck: lazy(() => import("./SafetyCheck")),
+  Cost: lazy(() => import("./Cost")),
+  Export: lazy(() => import("./Export")),
+  Optimization: lazy(() => import("./Optimization")),
 }
+
+export default panelItems
