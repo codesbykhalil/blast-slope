@@ -32,7 +32,7 @@ const normalizeRockTypeResponse = (payload: any): RockTypeResponse => {
       id: item.id,
       name: String(item.name ?? ""),
       foreign_name: String(item.foreign_name ?? ""),
-      type_code: String(item.type_code ?? ""),
+      type_code: String(item.type_code ?? "").trim(),
       type_code_name: item.type_code_name ? String(item.type_code_name) : undefined,
     })),
   }
@@ -44,7 +44,7 @@ export const rockTypeApi = {
       url: "/api/rockType/all",
       method: "get",
     })
-
+   console.log("岩石种类接口响应：", response.data)
     return normalizeRockTypeResponse(response.data)
   },
 }
