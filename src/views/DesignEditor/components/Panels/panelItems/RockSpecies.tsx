@@ -1,4 +1,4 @@
-import React from "react"
+import React ,{useEffect} from "react"
 import { useEditor } from "@layerhub-io/react"
 import { Block } from "baseui/block"
 import Scrollable from "~/components/Scrollable"
@@ -78,6 +78,41 @@ const selectOverrides = {
       </svg>
     )
   },
+  Popover: {
+    props: {
+      overrides: {
+        Body: {
+          style: {
+            zIndex: 10000,
+          },
+        },
+        Inner: {
+          style: {
+            zIndex: 10000,
+          },
+        },
+      },
+    },
+  },
+  DropdownContainer: {
+    style: {
+      backgroundColor: "#ffffff",
+      borderTopLeftRadius: "8px",
+      borderTopRightRadius: "8px",
+      borderBottomLeftRadius: "8px",
+      borderBottomRightRadius: "8px",
+      boxShadow: "0 8px 24px rgba(15, 23, 42, 0.16)",
+      overflow: "visible",
+      zIndex: 10000,
+    },
+  },
+  Dropdown: {
+    style: {  
+      backgroundColor: "#ffffff",
+      maxHeight: "260px",
+      overflowY: "auto",
+    },
+  },
   DropdownListItem: {
     style: {
       fontSize: "12px",
@@ -125,6 +160,16 @@ export default function () {
   const options1 = rockType.igneous
   const options2 = rockType.sedimentary
   const options3 = rockType.metamorphic
+
+  React.useEffect(() => {
+    if (import.meta.env.DEV) {
+      console.log("岩石种类下拉选项数量：", {
+        igneous: options1.length,
+        sedimentary: options2.length,
+        metamorphic: options3.length,
+      })
+    }
+  }, [options1.length, options2.length, options3.length])
 
   // 组件挂载时设置侧边栏为打开状态
   React.useEffect(() => {
@@ -262,7 +307,7 @@ export default function () {
     }
   }
 
-  React.useEffect(() => {
+    useEffect(() => {
     loadRockTypes()
   }, [loadRockTypes])
 
