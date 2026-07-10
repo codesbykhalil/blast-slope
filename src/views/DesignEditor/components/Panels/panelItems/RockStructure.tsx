@@ -49,7 +49,8 @@ const rockStructures = [
     label: "破碎/层状结构", 
     value: "6-8", 
     description: "发育有大量相互交割的不连续面，岩体经历褶皱扰动",
-    image: imageD
+    image: imageD,
+    cropRightWhitespace: true
   },
   { 
     label: "极破碎结构", 
@@ -254,9 +255,14 @@ export default function () {
                             position: "absolute",
                             top: 0,
                             left: 0,
-                            width: "100%",
+                            width: structure.cropRightWhitespace
+                              ? "135.6%"
+                              : "100%",
+                            maxWidth: structure.cropRightWhitespace ? "none" : "100%",
                             height: "100%",
-                            objectFit: "contain",
+                            objectFit: "cover",
+                            objectPosition: "left center",
+                            borderRadius: "12px",
                             cursor: "pointer",
                           })}
                           alt={structure.label}
