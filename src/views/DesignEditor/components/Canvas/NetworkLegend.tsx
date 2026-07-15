@@ -1,19 +1,16 @@
 import React from "react"
 import { useStyletron } from "baseui"
+import type { DetonationNetworkInitiation } from "~/utils/detonationNetworkClient"
 
-interface DetonationSequence {
+interface InitiationSequenceSummary {
+  key: string
   sequence: number
-  row_index: number
-  detonation_time?: number
-  holes: Array<{
-    hole_index: number
-    coordinates: [number, number] | [number, number, number]
-    detonation_sequence: number
-  }>
+  delayMs: number
+  holeCount: number
 }
 
 interface NetworkLegendProps {
-  detonationSequences: DetonationSequence[]
+  initiations: DetonationNetworkInitiation[]
 }
 
 const getSequenceColor = (sequence: number): string => {
@@ -25,8 +22,25 @@ const getSequenceColor = (sequence: number): string => {
   return colors[(sequence - 1) % colors.length]
 }
 
-export default function NetworkLegend({ detonationSequences }: NetworkLegendProps) {
+export default function NetworkLegend({ initiations }: NetworkLegendProps) {
   const [css] = useStyletron()
+  const sequenceSummaries = React.useMemo<InitiationSequenceSummary[]>(() => {
+    const groups = new Map<string, DetonationNetworkInitiation[]>()
+    initiations.forEach((initiation) => {
+      const key = `${initiation.sequence}:${initiation.delay_ms}`
+      const group = groups.get(key) ?? []
+      group.push(initiation)
+      groups.set(key, group)
+    })
+    return Array.from(groups.entries())
+      .map(([key, group]) => ({
+        key,
+        sequence: group[0].sequence,
+        delayMs: group[0]?.delay_ms ?? 0,
+        holeCount: group.length,
+      }))
+      .sort((a, b) => a.sequence - b.sequence || a.delayMs - b.delayMs)
+  }, [initiations])
 
   return (
     <div className={css({
@@ -61,15 +75,11 @@ export default function NetworkLegend({ detonationSequences }: NetworkLegendProp
         起爆顺序
       </div>
 
-      {detonationSequences.map((seq) => {
+      {sequenceSummaries.map((seq) => {
         const color = getSequenceColor(seq.sequence)
-        const time =
-          typeof seq.detonation_time === "number" && !Number.isNaN(seq.detonation_time)
-            ? seq.detonation_time
-            : (seq.sequence - 1) * 25
         
         return (
-          <div key={seq.sequence} className={css({
+          <div key={seq.key} className={css({
             display: 'flex',
             alignItems: 'center',
             gap: '8px',
@@ -113,7 +123,7 @@ export default function NetworkLegend({ detonationSequences }: NetworkLegendProp
                 width: '36px',
                 textAlign: 'right'
               })}>
-                {seq.holes.length}孔
+                {seq.holeCount}孔
               </span>
               
               {/* 横向颜色指示条 - 固定长度 */}
@@ -132,7 +142,7 @@ export default function NetworkLegend({ detonationSequences }: NetworkLegendProp
                 width: '48px',
                 textAlign: 'left'
               })}>
-                {time}ms
+                {seq.delayMs}ms
               </span>
             </div>
           </div>

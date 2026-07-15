@@ -62,6 +62,14 @@ const isPointInPolygon2D = (point: { x: number; y: number }, polygon: Array<{ x:
 
 const AXES_OVERLAY_SIZE = 128
 const AXES_OVERLAY_MARGIN = 16
+const MAX_RENDER_PIXEL_RATIO = 1.5
+const INTERACTION_RENDER_PIXEL_RATIO = 1
+const CLOSED_LOOP_LINEWIDTH = 3
+const CLOSED_LOOP_OPACITY = 0.68
+const CLOSED_LOOP_RENDER_ORDER = 980
+const HOLE_RENDER_ORDER = 1000
+const HOLE_CAP_RENDER_ORDER = 1010
+const BLAST_HOLE_COLOR_RGB: [number, number, number] = [37 / 255, 99 / 255, 235 / 255]
 type SelectionMode = 'rectangle' | 'circle';
 interface BoundaryLineData {
   type: string;
@@ -141,11 +149,10 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
   const axesHelperRef = useRef<THREE.Group | null>(null);
   const axesSceneRef = useRef<THREE.Scene | null>(null);
   const axesCameraRef = useRef<THREE.OrthographicCamera | null>(null);
-  const axesRendererRef = useRef<THREE.WebGLRenderer | null>(null);
-  const axesContainerRef = useRef<HTMLDivElement | null>(null);
   const axesCameraDistance = 20;
   const axesTempVec = useRef(new THREE.Vector3(0, 0, 1));
   const axesOrigin = useRef(new THREE.Vector3(0, 0, 0));
+  const rendererPixelRatioRef = useRef<number>(0);
   const createLabelSprite = useCallback((text: string, color: string, scale = 2) => {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 256;
@@ -303,25 +310,15 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
 
     axesSceneRef.current = null;
     axesCameraRef.current = null;
-
-    if (axesRendererRef.current) {
-      const dom = axesRendererRef.current.domElement;
-      dom.parentNode?.removeChild(dom);
-      axesRendererRef.current.dispose();
-      axesRendererRef.current = null;
-    }
   }, []);
 
   const initializeAxesOverlay = useCallback(() => {
-    if (!axesContainerRef.current) {
-      console.warn('[Canvas3D] Axes container not ready, defer overlay initialization');
-      return;
-    }
-    if (axesRendererRef.current) {
+    if (axesSceneRef.current && axesCameraRef.current && axesHelperRef.current) {
       return;
     }
 
     const axesScene = new THREE.Scene();
+    axesScene.background = null;
     axesSceneRef.current = axesScene;
 
     const axesCamera = new THREE.OrthographicCamera(-8, 8, 8, -8, 0.1, 50);
@@ -333,47 +330,32 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
     appendCustomAxes(helper);
     axesHelperRef.current = helper;
     axesScene.add(helper);
-
-    const axesRenderer = new THREE.WebGLRenderer({
-      antialias: true,
-      alpha: true
-    });
-    axesRenderer.setPixelRatio(window.devicePixelRatio);
-    axesRenderer.setSize(AXES_OVERLAY_SIZE, AXES_OVERLAY_SIZE);
-    axesRenderer.setClearColor(0x000000, 0);
-    const overlayCanvas = axesRenderer.domElement;
-    overlayCanvas.style.position = 'absolute';
-    overlayCanvas.style.top = '0';
-    overlayCanvas.style.left = '0';
-    overlayCanvas.style.width = '100%';
-    overlayCanvas.style.height = '100%';
-    overlayCanvas.style.pointerEvents = 'none';
-    overlayCanvas.style.zIndex = '400';
-    axesContainerRef.current.appendChild(overlayCanvas);
-    axesRendererRef.current = axesRenderer;
-    axesRenderer.render(axesScene, axesCamera);
+    needsUpdateRef.current = true;
   }, [appendCustomAxes]);
 
-  const handleAxesContainerRef = useCallback((node: HTMLDivElement | null) => {
-    axesContainerRef.current = node;
-    if (!node) return;
-    if (axesRendererRef.current) {
-      const existingCanvas = axesRendererRef.current.domElement;
-      if (existingCanvas.parentNode !== node) {
-
-        disposeAxesOverlay();
-        initializeAxesOverlay();
-      }
-      return;
-    }
-    initializeAxesOverlay();
-  }, [initializeAxesOverlay, disposeAxesOverlay]);
-
   useEffect(() => {
-    if (axesContainerRef.current && !axesRendererRef.current) {
+    if (!axesSceneRef.current) {
       initializeAxesOverlay();
     }
   }, [initializeAxesOverlay, shouldRender]);
+
+  const setRendererPixelRatio = useCallback((isInteracting = false) => {
+    if (!rendererRef.current) return
+    const maxRatio = isInteracting ? INTERACTION_RENDER_PIXEL_RATIO : MAX_RENDER_PIXEL_RATIO
+    const nextRatio = Math.min(window.devicePixelRatio || 1, maxRatio)
+    if (Math.abs(rendererPixelRatioRef.current - nextRatio) < 0.01) return
+
+    rendererRef.current.setPixelRatio(nextRatio)
+    rendererPixelRatioRef.current = nextRatio
+    if (canvasRef.current && cameraRef.current) {
+      const width = Math.max(1, canvasRef.current.clientWidth)
+      const height = Math.max(1, canvasRef.current.clientHeight)
+      rendererRef.current.setSize(width, height)
+      cameraRef.current.aspect = width / height
+      cameraRef.current.updateProjectionMatrix()
+    }
+  }, [])
+
   const initThreeJS = useCallback(() => {
     if (!canvasRef.current) return;
     const scene = new THREE.Scene();
@@ -390,7 +372,9 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
       powerPreference: 'high-performance',
       preserveDrawingBuffer: false
     });
-    renderer.setPixelRatio(window.devicePixelRatio);
+    const initialPixelRatio = Math.min(window.devicePixelRatio || 1, MAX_RENDER_PIXEL_RATIO);
+    renderer.setPixelRatio(initialPixelRatio);
+    rendererPixelRatioRef.current = initialPixelRatio;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -427,6 +411,14 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
     controls.maxAzimuthAngle = Infinity;
     controls.screenSpacePanning = true;
     controlsRef.current = controls;
+    controls.addEventListener('start', () => {
+      setRendererPixelRatio(true);
+      needsUpdateRef.current = true;
+    });
+    controls.addEventListener('end', () => {
+      setRendererPixelRatio(false);
+      needsUpdateRef.current = true;
+    });
     controls.addEventListener('change', () => {
       needsUpdateRef.current = true;
     });
@@ -441,7 +433,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
     return () => {
       resizeObserver.disconnect();
     };
-  }, []);
+  }, [setRendererPixelRatio]);
 
   const load3DModel = useCallback(() => {
     if (!sceneRef.current || !cameraRef.current || !controlsRef.current) return;
@@ -775,12 +767,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
     rendererRef.current.setSize(width, height);
     cameraRef.current.aspect = width / height;
     cameraRef.current.updateProjectionMatrix();
-    if (!modelReadyRef.current && sceneRef.current) {
-      rendererRef.current.clear(true, true, true);
-      rendererRef.current.render(sceneRef.current, cameraRef.current);
-    } else {
-      needsUpdateRef.current = true;
-    }
+    needsUpdateRef.current = true;
   }, []);
   useEffect(() => {
     const clear = () => {
@@ -805,18 +792,62 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
       modelReadyRef.current = false;
       needsUpdateRef.current = true;
       materialRef.current = null;
-      if (rendererRef.current && sceneRef.current && cameraRef.current) {
-
-        rendererRef.current.clear(true, true, true);
-
-        rendererRef.current.render(sceneRef.current, cameraRef.current);
-
-        rendererRef.current.clear(true, true, true);
-      }
+      rendererRef.current?.clear(true, true, true);
     };
     const off = eventBus.on('clearModel', clear);
     return () => { off(); };
   }, [clearSelectionData]);
+
+  const renderSceneWithAxes = useCallback(() => {
+    if (!rendererRef.current || !sceneRef.current || !cameraRef.current) return
+
+    const renderer = rendererRef.current
+    const scene = sceneRef.current
+    const camera = cameraRef.current
+    const width = Math.max(1, canvasRef.current?.clientWidth || renderer.domElement.clientWidth)
+    const height = Math.max(1, canvasRef.current?.clientHeight || renderer.domElement.clientHeight)
+    const previousAutoClear = renderer.autoClear
+    const previousAutoClearColor = renderer.autoClearColor
+    const previousAutoClearDepth = renderer.autoClearDepth
+    const previousAutoClearStencil = renderer.autoClearStencil
+
+    renderer.autoClear = false
+    renderer.setScissorTest(false)
+    renderer.setViewport(0, 0, width, height)
+    renderer.clear(true, true, true)
+    renderer.render(scene, camera)
+
+    if (axesSceneRef.current && axesCameraRef.current) {
+      const axesCamera = axesCameraRef.current
+      const target = controlsRef.current ? controlsRef.current.target : axesOrigin.current
+      const tempVec = axesTempVec.current
+      tempVec.copy(camera.position).sub(target)
+      if (tempVec.lengthSq() === 0) {
+        tempVec.set(0, 0, 1)
+      }
+      tempVec.normalize().multiplyScalar(axesCameraDistance)
+      axesCamera.position.copy(tempVec)
+      axesCamera.up.copy(camera.up)
+      axesCamera.lookAt(0, 0, 0)
+      axesCamera.updateProjectionMatrix()
+
+      renderer.clearDepth()
+      renderer.autoClearColor = false
+      renderer.autoClearDepth = false
+      renderer.autoClearStencil = false
+      renderer.setScissorTest(true)
+      renderer.setViewport(AXES_OVERLAY_MARGIN, AXES_OVERLAY_MARGIN, AXES_OVERLAY_SIZE, AXES_OVERLAY_SIZE)
+      renderer.setScissor(AXES_OVERLAY_MARGIN, AXES_OVERLAY_MARGIN, AXES_OVERLAY_SIZE, AXES_OVERLAY_SIZE)
+      renderer.render(axesSceneRef.current, axesCamera)
+      renderer.setScissorTest(false)
+      renderer.setViewport(0, 0, width, height)
+    }
+    renderer.autoClear = previousAutoClear
+    renderer.autoClearColor = previousAutoClearColor
+    renderer.autoClearDepth = previousAutoClearDepth
+    renderer.autoClearStencil = previousAutoClearStencil
+  }, [])
+
   const startAnimationLoop = useCallback(() => {
     if (!sceneRef.current || !cameraRef.current || !rendererRef.current) return;
 
@@ -829,32 +860,13 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
       const shouldRender = needsUpdateRef.current || controlsNeedUpdate;
 
       if (shouldRender) {
-
-        if (axesRendererRef.current && axesSceneRef.current && axesCameraRef.current && cameraRef.current) {
-          const mainCamera = cameraRef.current;
-          const axesCamera = axesCameraRef.current;
-          const target = controlsRef.current ? controlsRef.current.target : axesOrigin.current;
-          const tempVec = axesTempVec.current;
-          tempVec.copy(mainCamera.position).sub(target);
-          if (tempVec.lengthSq() === 0) {
-            tempVec.set(0, 0, 1);
-          }
-          tempVec.normalize().multiplyScalar(axesCameraDistance);
-          axesCamera.position.copy(tempVec);
-          axesCamera.up.copy(mainCamera.up);
-          axesCamera.lookAt(0, 0, 0);
-          axesCamera.updateProjectionMatrix();
-          axesRendererRef.current.render(axesSceneRef.current, axesCamera);
-        }
-        if (rendererRef.current && sceneRef.current && cameraRef.current) {
-          rendererRef.current.render(sceneRef.current, cameraRef.current);
-          needsUpdateRef.current = false;
-        }
+        renderSceneWithAxes();
+        needsUpdateRef.current = false;
       }
     };
 
     animate();
-  }, []);
+  }, [renderSceneWithAxes]);
   useEffect(() => {
     const unsub = eventBus.on('modelOpacityChanged', (value: number) => {
 
@@ -881,15 +893,13 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
       } else {
         console.warn('[Canvas3D] materialRef和plyMeshRef都为空，无法设置透明度');
       }
-      if (rendererRef.current && sceneRef.current && cameraRef.current) {
-        rendererRef.current.render(sceneRef.current, cameraRef.current);
-      }
+      renderSceneWithAxes();
     });
 
     return () => {
       unsub();
     };
-  }, []);
+  }, [renderSceneWithAxes]);
   const generatePLYContent = useCallback((selectedIndices: number[]): string => {
     if (!plyMeshRef.current) return '';
     const originalGeometry = (plyMeshRef.current as any).originalGeometry;
@@ -1546,16 +1556,19 @@ const drawClosedLoopSegments = useCallback((
     segGeometry.setPositions([p1.x, p1.y, p1.z, p2.x, p2.y, p2.z])
     const segMaterial = new LineMaterial({
       color: segmentTypeColorMap[segType],
-      linewidth: 5,
+      linewidth: CLOSED_LOOP_LINEWIDTH,
       resolution: size,
-      dashed: false,
+      dashed: true,
+      dashSize: 14,
+      gapSize: 7,
       transparent: true,
+      opacity: CLOSED_LOOP_OPACITY,
       depthTest: false,
       depthWrite: false,
     })
     const segLine = new Line2(segGeometry, segMaterial)
     segLine.computeLineDistances()
-    segLine.renderOrder = 999
+    segLine.renderOrder = CLOSED_LOOP_RENDER_ORDER
     sceneRef.current.add(segLine)
     closedLoopRefs.current.push(segLine)
   }
@@ -1766,7 +1779,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
     }
 
     const incomingHoles = data.holes || []
-    const incomingColor = data.color ?? [0.376, 0.647, 0.98]
+    const incomingColor = data.color ?? BLAST_HOLE_COLOR_RGB
     const incomingHighlightIndex = data.highlightIndex ?? null
     const getHoleSeq = (hole: any, index: number) => {
       const seq = typeof hole === 'object' && hole !== null ? Number(hole.seq ?? hole.index) : NaN
@@ -1825,7 +1838,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
     holeMarkersRef.current = []
     holeRenderItemsRef.current = []
 
-    const { holes, color = [0.376, 0.647, 0.98], is3D = false, highlightIndex = null } = data
+    const { holes, color = BLAST_HOLE_COLOR_RGB, is3D = false, highlightIndex = null } = data
     if (!holes || holes.length === 0) {
       holeGeometrySignatureRef.current = ""
       holeRenderItemsRef.current = []
@@ -1965,7 +1978,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
     }
 
     const cylinderGeometry = new THREE.CylinderGeometry(1, 1, 1, 18)
-    const capGeometry = new THREE.SphereGeometry(1, 18, 10)
+    const capGeometry = new THREE.CylinderGeometry(1, 1, 1, 18)
     const holeMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff })
     const capMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff })
     const cylinderTransforms: Array<{ matrix: THREE.Matrix4; color: THREE.Color }> = []
@@ -2020,9 +2033,11 @@ const generateMeshBoundaryLines = useCallback(async () => {
           color: instanceColor.clone(),
         })
 
-        tempPosition.copy(adjustedCollar)
-        tempQuaternion.identity()
-        tempScale.setScalar(radius * 1.35)
+        const directionUnit = direction.clone().normalize()
+        const capHeight = Math.max(radius * 0.9, 0.08)
+        tempPosition.copy(adjustedCollar).addScaledVector(directionUnit, -capHeight * 0.5)
+        tempQuaternion.setFromUnitVectors(yAxis, directionUnit)
+        tempScale.set(radius * 1.65, capHeight, radius * 1.65)
         tempMatrix.compose(tempPosition, tempQuaternion, tempScale)
         capTransforms.push({
           matrix: tempMatrix.clone(),
@@ -2048,7 +2063,8 @@ const generateMeshBoundaryLines = useCallback(async () => {
     if (cylinderTransforms.length > 0) {
       const cylinders = new THREE.InstancedMesh(cylinderGeometry, holeMaterial, cylinderTransforms.length)
       cylinders.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
-      cylinders.renderOrder = 1000
+      cylinders.frustumCulled = false
+      cylinders.renderOrder = HOLE_RENDER_ORDER
       cylinderTransforms.forEach((item, index) => {
         cylinders.setMatrixAt(index, item.matrix)
         cylinders.setColorAt(index, item.color)
@@ -2057,6 +2073,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
         cylinders.instanceColor.needsUpdate = true
       }
       cylinders.instanceMatrix.needsUpdate = true
+      cylinders.computeBoundingSphere()
       sceneRef.current?.add(cylinders)
       holeMarkersRef.current.push(cylinders)
     } else {
@@ -2067,7 +2084,8 @@ const generateMeshBoundaryLines = useCallback(async () => {
     if (capTransforms.length > 0) {
       const caps = new THREE.InstancedMesh(capGeometry, capMaterial, capTransforms.length)
       caps.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
-      caps.renderOrder = 1000
+      caps.frustumCulled = false
+      caps.renderOrder = HOLE_CAP_RENDER_ORDER
       capTransforms.forEach((item, index) => {
         caps.setMatrixAt(index, item.matrix)
         caps.setColorAt(index, item.color)
@@ -2076,6 +2094,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
         caps.instanceColor.needsUpdate = true
       }
       caps.instanceMatrix.needsUpdate = true
+      caps.computeBoundingSphere()
       sceneRef.current?.add(caps)
       holeMarkersRef.current.push(caps)
     } else {
@@ -2331,16 +2350,19 @@ const generateMeshBoundaryLines = useCallback(async () => {
         segGeometry.setPositions([p1.x, p1.y, p1.z, p2.x, p2.y, p2.z])
         const segMaterial = new LineMaterial({
           color: segColor,
-          linewidth: 5,
+          linewidth: CLOSED_LOOP_LINEWIDTH,
           resolution: size,
-          dashed: false,
+          dashed: true,
+          dashSize: 14,
+          gapSize: 7,
           transparent: true,
+          opacity: CLOSED_LOOP_OPACITY,
           depthTest: false,
           depthWrite: false,
         })
         const segLine = new Line2(segGeometry, segMaterial)
         segLine.computeLineDistances()
-        segLine.renderOrder = 999
+        segLine.renderOrder = CLOSED_LOOP_RENDER_ORDER
         sceneRef.current.add(segLine)
         closedLoopRefs.current.push(segLine)
       }
@@ -2355,8 +2377,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
             plyMeshRef.current.geometry.userData.originalColors = colors.clone();
           }
 
-          const matrixWorld = plyMeshRef.current.matrixWorld;
-          let yellowCount = 0;
+          const matrixWorld = plyMeshRef.current.matrixWorld.clone();
           if (loopPoints.length >= 3) {
             const basePoint = loopPoints[0].clone();
             const v1 = new THREE.Vector3().subVectors(loopPoints[1], basePoint);
@@ -2372,22 +2393,34 @@ const generateMeshBoundaryLines = useCallback(async () => {
                 return { x: vec.dot(xAxis), y: vec.dot(yAxis) };
               });
               const worldVertex = new THREE.Vector3();
-              for (let i = 0; i < positions.count; i++) {
-                worldVertex.fromBufferAttribute(positions, i);
-                worldVertex.applyMatrix4(matrixWorld);
-                const relative = new THREE.Vector3().subVectors(worldVertex, basePoint);
-                const point2D = {
-                  x: relative.dot(xAxis),
-                  y: relative.dot(yAxis)
-                };
-                if (isPointInPolygon2D(point2D, polygon2D)) {
+              const relative = new THREE.Vector3();
+              const batchSize = 20000;
+              let cursor = 0;
 
-                  colors.setXYZ(i, 1.0, 1.0, 0.0);
-                  yellowCount++;
+              const paintChunk = () => {
+                const end = Math.min(cursor + batchSize, positions.count);
+                for (let i = cursor; i < end; i++) {
+                  worldVertex.fromBufferAttribute(positions, i);
+                  worldVertex.applyMatrix4(matrixWorld);
+                  relative.subVectors(worldVertex, basePoint);
+                  const point2D = {
+                    x: relative.dot(xAxis),
+                    y: relative.dot(yAxis)
+                  };
+                  if (isPointInPolygon2D(point2D, polygon2D)) {
+                    colors.setXYZ(i, 1.0, 1.0, 0.0);
+                  }
                 }
-              }
+                cursor = end;
+                if (cursor < positions.count) {
+                  requestAnimationFrame(paintChunk);
+                  return;
+                }
+                colors.needsUpdate = true;
+                needsUpdateRef.current = true;
+              };
 
-              colors.needsUpdate = true;
+              paintChunk();
             }
           }
         }
@@ -2489,9 +2522,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
         updateRendererSize();
         needsUpdateRef.current = true;
         requestAnimationFrame(() => {
-          if (rendererRef.current && sceneRef.current && cameraRef.current) {
-            rendererRef.current.render(sceneRef.current, cameraRef.current);
-          }
+          renderSceneWithAxes();
         });
       }
     };
@@ -2510,7 +2541,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
       observer.disconnect();
       resizeObserver.disconnect();
     };
-  }, [updateRendererSize]);
+  }, [renderSceneWithAxes, updateRendererSize]);
 
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
@@ -2524,18 +2555,6 @@ const generateMeshBoundaryLines = useCallback(async () => {
           left: 0,
           background: "#f1f2f6",
           borderRadius: "8px",
-        }}
-      />
-      <div
-        ref={handleAxesContainerRef}
-        style={{
-          position: 'absolute',
-          bottom: `${AXES_OVERLAY_MARGIN}px`,
-          left: `${AXES_OVERLAY_MARGIN}px`,
-          width: AXES_OVERLAY_SIZE,
-          height: AXES_OVERLAY_SIZE,
-          pointerEvents: 'none',
-          zIndex: 20,
         }}
       />
       {}

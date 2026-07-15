@@ -1,39 +1,30 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import type {
+  DetonationNetworkInitiation,
+  DetonationNetworkResponse,
+} from '~/utils/detonationNetworkClient'
 
-interface DetonationHole {
-  hole_index: number
-  coordinates: [number, number] | [number, number, number]
-  detonation_sequence: number
-}
-
-interface DetonationSequence {
-  sequence: number
-  row_index: number
-  holes: DetonationHole[]
-  detonation_time?: number
-}
-
-interface NetworkData {
-  success: boolean
-  total_sequences: number
-  total_holes: number
-  detonation_sequence: DetonationSequence[]
-  error?: string
-}
+type DetonationMode =
+  | 'inter_row'
+  | 'odd_even'
+  | 'hole_by_hole'
+  | 'v_shaped'
+  | 'diagonal'
+  | 'wave'
 
 interface NetworkStore {
   // 数据状态
   result: string | null
-  networkData: NetworkData | null
-  detonationSequences: DetonationSequence[]
-  detonationMode: 'row' | 'v' | 'wave'
+  networkData: DetonationNetworkResponse | null
+  initiations: DetonationNetworkInitiation[]
+  detonationMode: DetonationMode
   
   // 设置方法
   setResult: (result: string | null) => void
-  setNetworkData: (data: NetworkData | null) => void
-  setDetonationSequences: (sequences: DetonationSequence[]) => void
-  setDetonationMode: (mode: 'row' | 'v' | 'wave') => void
+  setNetworkData: (data: DetonationNetworkResponse | null) => void
+  setInitiations: (initiations: DetonationNetworkInitiation[]) => void
+  setDetonationMode: (mode: DetonationMode) => void
   
   // 重置方法
   resetState: () => void
@@ -45,21 +36,21 @@ export const useNetworkStore = create<NetworkStore>()(
       // 初始状态
       result: null,
       networkData: null,
-      detonationSequences: [],
-      detonationMode: 'wave',
+      initiations: [],
+      detonationMode: 'inter_row',
       
       // 设置方法
       setResult: (result) => set({ result }),
       setNetworkData: (data) => set({ networkData: data }),
-      setDetonationSequences: (sequences) => set({ detonationSequences: sequences }),
+      setInitiations: (initiations) => set({ initiations }),
       setDetonationMode: (mode) => set({ detonationMode: mode }),
       
       // 重置方法
       resetState: () => set({
         result: null,
         networkData: null,
-        detonationSequences: [],
-        detonationMode: 'wave'
+        initiations: [],
+        detonationMode: 'inter_row'
       })
     }),
     {

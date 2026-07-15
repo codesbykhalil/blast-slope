@@ -260,7 +260,7 @@ export interface BuildSlopeLayoutRequestContext {
 
 /**
  * 组装请求体并选择端点：
- * - 按排布孔 -> /api/variable/layout
+ * - 按排布孔 -> /api/v1/hole-layout/variable
  * - 自适应布孔 -> /api/v1/hole-layout/permanent/rectangular 或 /api/v1/hole-layout/permanent/triangular
  */
 export function buildSlopeLayoutRequestPayload(ctx: BuildSlopeLayoutRequestContext): {
@@ -327,7 +327,7 @@ export function buildSlopeLayoutRequestPayload(ctx: BuildSlopeLayoutRequestConte
   }
 
   return {
-    url: getSlopeLayoutApiUrl("/api/variable/layout"),
+    url: getSlopeLayoutApiUrl("/api/v1/hole-layout/variable"),
     body: {
       polygon_vertices: polygonVertices,
       boundary_types: boundaryTypes,

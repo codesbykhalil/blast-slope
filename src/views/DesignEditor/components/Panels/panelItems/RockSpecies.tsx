@@ -25,72 +25,11 @@ import {
   primaryButtonStyle,
   primaryButtonTextStyle
 } from "~/styles/buttonStyles"
+import { sidebarSelectOverrides } from "~/styles/selectStyles"
 
 interface SelectOption {
   label: string;
   id?: string | number;
-}
-
-// 下拉菜单通用样式
-const selectOverrides = {
-  ControlContainer: {
-    style: ({ $isFocused, $disabled }: any) => ({
-      backgroundColor: "#f8f8fb",
-      borderRadius: "8px",
-      minHeight: "auto",
-      padding: "0",
-      ":hover": ($isFocused || $disabled) ? {} : {
-        borderLeftColor: "#000000",
-        borderRightColor: "#000000",
-        borderTopColor: "#000000",
-        borderBottomColor: "#000000"
-      }
-    })
-  },
-  ValueContainer: {
-    style: {
-      padding: "8px",
-    },
-  },
-  Placeholder: {
-    style: {
-      fontSize: "12px",
-    },
-  },
-  SingleValue: {
-    style: {
-      fontSize: "12px",
-    },
-  },
-  SelectArrow: {
-    component: ({ $isOpen }: any) => (
-      <svg
-        width="20"
-        height="20"
-        viewBox="0 0 20 20"
-        fill="currentColor"
-        style={{
-          transform: $isOpen ? "rotate(180deg)" : "rotate(0deg)",
-          transition: "transform 0.2s ease"
-        }}
-      >
-        <path d="M5 7l5 5 5-5H5z" />
-      </svg>
-    )
-  },
-  DropdownListItem: {
-    style: {
-      fontSize: "12px",
-      ':hover': {
-        backgroundColor: '#f5f5f5'
-      }
-    }
-  },
-  OptionContent: {
-    style: {
-      fontSize: "12px"
-    }
-  }
 }
 
 export default function () {
@@ -326,7 +265,7 @@ export default function () {
               placeholder="火成岩（按拼音排序）"
               onChange={({ value }) => handleSelectChange([...value], setValue1, 1)}
               disabled={!!(value2.length || value3.length)}
-              overrides={selectOverrides}
+              overrides={sidebarSelectOverrides}
             />
             <Select
               options={options2}
@@ -334,7 +273,7 @@ export default function () {
               placeholder="沉积岩（按拼音排序）"
               onChange={({ value }) => handleSelectChange([...value], setValue2, 2)}
               disabled={!!(value1.length || value3.length)}
-              overrides={selectOverrides}
+              overrides={sidebarSelectOverrides}
             />
             <Select
               options={options3}
@@ -342,7 +281,7 @@ export default function () {
               placeholder="变质岩（按拼音排序）"
               onChange={({ value }) => handleSelectChange([...value], setValue3, 3)}
               disabled={!!(value1.length || value2.length)}
-              overrides={selectOverrides}
+              overrides={sidebarSelectOverrides}
             />
 
             {/* 结果显示区域 */}

@@ -1,4 +1,4 @@
-import React, { CSSProperties, useEffect, useState } from "react"
+import React, { useEffect, useState } from "react"
 import { useStyletron } from "baseui"
 import { Block } from "baseui/block"
 import { Input, SIZE } from "baseui/input"
@@ -11,13 +11,10 @@ import { useUserStore } from "~/store/userStore"
 import ProjectManager from "~/utils/projectManager"
 import { getProjectData, readStoredBlastLevel, syncProjectDataFromStores, updateProjectData } from "~/utils/projectDataManager"
 import {
-  dataInputStyle,
-  labelStyle,
   panelTitleStyle,
   panelTitleContainerStyle,
   panelTitleNumberStyle,
   sectionTitleBarStyle,
-  sectionTitleStyle,
 } from "~/styles/typographyStyles"
 import {
   primaryButtonStyle,
@@ -25,6 +22,20 @@ import {
   primaryDisabledStyle,
   disabledTextStyle,
 } from "~/styles/buttonStyles"
+import {
+  parameterDesignInputOverrides,
+  parameterDesignLabelCellStyle,
+  parameterDesignNativeSelectArrowStyle,
+  parameterDesignNativeSelectContainerStyle,
+  parameterDesignNativeSelectDisplayStyle,
+  parameterDesignNativeSelectOptionStyle,
+  parameterDesignNativeSelectStyle,
+  parameterDesignSectionTitleStyle,
+  parameterDesignSelectValueCellStyle,
+  parameterDesignTableShellStyle,
+  parameterDesignTableStyle,
+  parameterDesignValueCellStyle,
+} from "~/styles/paramInputStyles"
 
 type SectionKey = "explosive" | "mainHole" | "perimeterHole" | "bufferHole"
 type ExplosiveKey = "type" | "density" | "velocity" | "heat"
@@ -109,131 +120,9 @@ const emptyParameterState: ParameterDesignState = {
   },
 }
 
-const nativeTableSelectOptionStyle = {
-  textAlign: "center" as const,
-  color: "#000000",
-  backgroundColor: "#ffffff",
-  fontSize: dataInputStyle.fontSize,
-  fontWeight: dataInputStyle.fontWeight,
-}
-
-const tableSectionTitleStyle = {
-  ...sectionTitleStyle,
-  color: "#111827",
-}
-
-const tableLabelTextStyle = {
-  ...labelStyle,
-  color: "#000000",
-}
-
-const tableValueTextStyle = {
-  ...dataInputStyle,
-  color: "#000000",
-}
-
 const preventWheelChange = (event: React.WheelEvent<HTMLInputElement>) => {
   event.currentTarget.blur()
 }
-
-const getInputWithUnitOverrides = (): any => ({
-  Root: {
-    style: {
-      width: "100%",
-      backgroundColor: "transparent",
-      border: "none",
-      borderStyle: "none",
-      borderWidth: "0",
-      boxShadow: "none",
-      outline: "none",
-      transition: "all 0.3s ease",
-      display: "flex",
-      alignItems: "center",
-      position: "relative",
-      minHeight: "32px",
-    },
-  },
-  Input: {
-    style: {
-      backgroundColor: "transparent",
-      color: tableValueTextStyle.color,
-      fontSize: tableValueTextStyle.fontSize,
-      fontWeight: tableValueTextStyle.fontWeight,
-      lineHeight: tableValueTextStyle.lineHeight,
-      paddingTop: "8px",
-      paddingBottom: "8px",
-      paddingLeft: "10px",
-      paddingRight: "10px",
-      minHeight: "32px",
-      outline: "none",
-      border: "none",
-      borderStyle: "none",
-      borderWidth: "0",
-      boxShadow: "none",
-      transition: "all 0.3s ease",
-      textAlign: "center",
-      position: "absolute",
-      left: "50%",
-      transform: "translateX(-50%)",
-      width: "calc(100% - 56px)",
-      maxWidth: "calc(100% - 56px)",
-      boxSizing: "border-box",
-      ":focus": {
-        outline: "none",
-        border: "none",
-        borderStyle: "none",
-        borderWidth: "0",
-        boxShadow: "none",
-      },
-    },
-    props: {
-      onWheel: preventWheelChange,
-    },
-  },
-  InputContainer: {
-    style: {
-      backgroundColor: "transparent",
-      border: "none",
-      borderStyle: "none",
-      borderWidth: "0",
-      boxShadow: "none",
-      flex: "1",
-      minWidth: "0",
-      display: "flex",
-      alignItems: "center",
-      position: "relative",
-      minHeight: "32px",
-    },
-  },
-  EndEnhancer: {
-    style: {
-      backgroundColor: "transparent",
-      paddingRight: "12px",
-      paddingLeft: "0",
-      color: tableValueTextStyle.color,
-      fontSize: tableValueTextStyle.fontSize,
-      fontWeight: tableValueTextStyle.fontWeight,
-      lineHeight: tableValueTextStyle.lineHeight,
-      border: "none",
-      borderStyle: "none",
-      borderWidth: "0",
-      boxShadow: "none",
-      transition: "all 0.3s ease",
-      minHeight: "32px",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "flex-end",
-      textAlign: "right",
-      position: "absolute",
-      right: "0",
-      top: "0",
-      bottom: "0",
-      width: "56px",
-      minWidth: "56px",
-      maxWidth: "56px",
-    },
-  },
-})
 
 function cloneParameterState(state: ParameterDesignState) {
   return {
@@ -321,11 +210,11 @@ function CollapsibleSection({ title, children }: CollapsibleSectionProps) {
         >
           <div
             className={css({
-              fontWeight: tableSectionTitleStyle.fontWeight,
-              fontSize: tableSectionTitleStyle.fontSize as any,
-              lineHeight: tableSectionTitleStyle.lineHeight,
-              letterSpacing: tableSectionTitleStyle.letterSpacing as any,
-              color: tableSectionTitleStyle.color,
+              fontWeight: parameterDesignSectionTitleStyle.fontWeight,
+              fontSize: parameterDesignSectionTitleStyle.fontSize as any,
+              lineHeight: parameterDesignSectionTitleStyle.lineHeight,
+              letterSpacing: parameterDesignSectionTitleStyle.letterSpacing as any,
+              color: parameterDesignSectionTitleStyle.color,
               width: "100%",
               display: "flex",
               alignItems: "center",
@@ -353,21 +242,10 @@ function CollapsibleSection({ title, children }: CollapsibleSectionProps) {
 function TableShell({ children }: { children: React.ReactNode }) {
   return (
     <div
-      style={{
-        width: "100%",
-        backgroundColor: "white",
-        fontSize: tableValueTextStyle.fontSize,
-        fontWeight: tableValueTextStyle.fontWeight,
-        lineHeight: tableValueTextStyle.lineHeight,
-        overflow: "visible",
-      }}
+      style={parameterDesignTableShellStyle}
     >
       <table
-        style={{
-          width: "100%",
-          borderCollapse: "collapse",
-          overflow: "visible",
-        }}
+        style={parameterDesignTableStyle}
       >
         <colgroup>
           <col style={{ width: "96px" }} />
@@ -382,18 +260,7 @@ function TableShell({ children }: { children: React.ReactNode }) {
 function LabelCell({ children }: { children: React.ReactNode }) {
   return (
     <td
-      style={{
-        padding: "6px 8px",
-        border: "1px solid #ddd",
-        backgroundColor: "#f8f8fb",
-        fontSize: tableLabelTextStyle.fontSize,
-        fontWeight: tableLabelTextStyle.fontWeight,
-        lineHeight: tableLabelTextStyle.lineHeight,
-        color: tableLabelTextStyle.color,
-        width: "96px",
-        textAlign: "center",
-        verticalAlign: "middle",
-      }}
+      style={parameterDesignLabelCellStyle}
     >
       {children}
     </td>
@@ -409,13 +276,7 @@ function ValueCell({
 }) {
   return (
     <td
-      style={{
-        padding: "0",
-        border: "1px solid #ddd",
-        position: select ? "relative" : undefined,
-        overflow: select ? "visible" : undefined,
-        verticalAlign: select ? "middle" : undefined,
-      }}
+      style={select ? parameterDesignSelectValueCellStyle : parameterDesignValueCellStyle}
     >
       {children}
     </td>
@@ -445,9 +306,10 @@ function InputRow({
           value={value}
           onChange={(event) => onChange(event.currentTarget.value)}
           endEnhancer={unit ? () => unit : undefined}
+          onWheel={preventWheelChange}
           size={SIZE.compact}
           type={type}
-          overrides={overrides ?? getInputWithUnitOverrides()}
+          overrides={overrides ?? parameterDesignInputOverrides}
         />
       </ValueCell>
     </tr>
@@ -468,79 +330,28 @@ function NativeTableSelect({
       <LabelCell>{label}</LabelCell>
       <ValueCell select>
         <div
-          style={{
-            position: "relative",
-            width: "100%",
-            overflow: "visible",
-            zIndex: 1000,
-            minHeight: "32px",
-            display: "flex",
-            alignItems: "center",
-          }}
+          style={parameterDesignNativeSelectContainerStyle}
         >
           <select
             className="site-condition-native-select"
             value={value}
             onChange={(event) => onChange(event.currentTarget.value)}
-            style={{
-              display: "block",
-              width: "100%",
-              padding: "6px 56px 6px 0",
-              border: "none",
-              backgroundColor: "transparent",
-              fontSize: tableValueTextStyle.fontSize,
-              fontWeight: tableValueTextStyle.fontWeight,
-              lineHeight: tableValueTextStyle.lineHeight,
-              color: "transparent",
-              height: "32px",
-              cursor: "pointer",
-              outline: "none",
-              appearance: "none",
-              WebkitAppearance: "none",
-              MozAppearance: "none",
-              position: "relative",
-              zIndex: 1000,
-            }}
+            style={parameterDesignNativeSelectStyle}
           >
             {options.map((option) => (
-              <option key={option.value} value={option.value} style={nativeTableSelectOptionStyle}>
+              <option key={option.value} value={option.value} style={parameterDesignNativeSelectOptionStyle}>
                 {option.label}
               </option>
             ))}
           </select>
         </div>
         <span
-          style={{
-            position: "absolute",
-            left: displayLeft,
-            top: "50%",
-            transform: "translate(-50%, -50%)",
-            pointerEvents: "none",
-            fontSize: tableValueTextStyle.fontSize,
-            fontWeight: tableValueTextStyle.fontWeight,
-            lineHeight: tableValueTextStyle.lineHeight,
-            color: "#000000",
-            zIndex: 2,
-            textAlign: "center",
-            whiteSpace: "nowrap",
-            maxWidth: "calc(100% - 56px)",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-          }}
+          style={{ ...parameterDesignNativeSelectDisplayStyle, left: displayLeft }}
         >
           {displayValue || placeholder}
         </span>
         <span
-          style={{
-            position: "absolute",
-            right: "12px",
-            top: "50%",
-            transform: "translateY(-50%)",
-            pointerEvents: "none",
-            fontSize: "10px",
-            color: "#000000",
-            zIndex: 2,
-          }}
+          style={parameterDesignNativeSelectArrowStyle}
         >
           ▼
         </span>
