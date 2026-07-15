@@ -6,6 +6,7 @@ import Canvas3D from "./Canvas3D"
 import Toolbar from "./Toolbar"
 import { useBlastAreaStore } from "~/store/blastAreaStore"
 import { Z_INDEX } from "~/constants/zIndex"
+import eventBus from "~/utils/eventBus"
 
 /**
  * 设计编辑器的主画布组件
@@ -38,6 +39,15 @@ export default function () {
     setIs3D(false)
     setIs2D(true)
   }, [blastAreaPlaneOpen])
+
+  useEffect(() => {
+    const unsubscribe = eventBus.on("modelLoadComplete", () => {
+      setBlastAreaPlaneOpen(false)
+      setIs3D(true)
+      setIs2D(false)
+    })
+    return () => unsubscribe()
+  }, [setBlastAreaPlaneOpen])
 
   return (
     <div style={{ flex: "1 1 auto", minWidth: 0, minHeight: 0, display: "flex", position: "relative", overflow: "hidden" }}>
@@ -144,8 +154,8 @@ export default function () {
                       </div>
                     </div>
                     
-                    {/* 工具栏 */}
-                    <Toolbar is3D={is3D} />
+                    {/* 3D 视图的模型控制已迁移至导入地形面板 */}
+                    {!is3D && <Toolbar is3D={false} />}
                   </div>
     </div>
   )

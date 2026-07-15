@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from "react"
+import React, { useState, useCallback, useEffect, useRef } from "react"
 import { Block } from "baseui/block"
 import { useStyletron } from "baseui"
 import { Input, SIZE } from "baseui/input"
@@ -163,6 +163,7 @@ export default function AutoHole() {
   const [holeTableData, setHoleTableData] = useState<NormalizedHole[]>([])
   const [hasRestoredHoleData, setHasRestoredHoleData] = useState(false)
   const [selectedHoleIndex, setSelectedHoleIndex] = useState<number | null>(null)
+  const holeTableRef = useRef<HTMLDivElement>(null)
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
   const [currentPage, setCurrentPage] = useState<number>(1)
   const pageSize = 10
@@ -402,6 +403,7 @@ export default function AutoHole() {
   useEffect(() => {
     if (!hasRestoredHoleData) return
     updateCanvasHoles(holeTableData, selectedHoleIndex)
+    return () => updateCanvasHoles(holeTableData, null)
   }, [hasRestoredHoleData, holeTableData, selectedHoleIndex, updateCanvasHoles])
 
   const handleHoleFieldChange = useCallback(
@@ -450,6 +452,19 @@ export default function AutoHole() {
     },
     []
   )
+  useEffect(() => {
+    if (selectedHoleIndex === null) return
+
+    const handleDocumentPointerDown = (event: PointerEvent) => {
+      const target = event.target
+      if (!(target instanceof Node)) return
+      if (holeTableRef.current?.contains(target)) return
+      setSelectedHoleIndex(null)
+    }
+
+    document.addEventListener("pointerdown", handleDocumentPointerDown, true)
+    return () => document.removeEventListener("pointerdown", handleDocumentPointerDown, true)
+  }, [selectedHoleIndex])
   useEffect(() => {
     const unsubscribe = eventBus.on("selectBlastBoundaryHole", (data?: { index?: number }) => {
       const index = Number(data?.index)
@@ -585,8 +600,9 @@ export default function AutoHole() {
           value={inputValue}
           placeholder={placeholder}
           onChange={(event) => {
-            handler.handleInputChange(event.currentTarget.value)
-            setLocalInputs(prev => ({ ...prev, [key]: event.currentTarget.value }))
+            const nextValue = event.currentTarget.value
+            handler.handleInputChange(nextValue)
+            setLocalInputs(prev => ({ ...prev, [key]: nextValue }))
           }}
           onBlur={(event) => {
             handler.handleInputComplete(event.currentTarget.value)
@@ -1182,7 +1198,7 @@ export default function AutoHole() {
                 <div style={sectionTitleBarStyle} />
                 <span style={sectionTitleStyle}>炮孔坐标</span>
               </Block>
-              <div style={{ ...tableContainerStyle, maxHeight: "260px", overflowY: "auto" }}>
+              <div ref={holeTableRef} style={{ ...tableContainerStyle, maxHeight: "260px", overflowY: "auto" }}>
                 <table style={tableStyle}>
                   <thead>
                     <tr>

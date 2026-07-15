@@ -10,6 +10,7 @@ import { PanelType } from "~/constants/app-options"
 import { SITE_LOGO_URL } from "~/constants/siteLogo"
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
 import useIsSidebarOpen from "~/hooks/useIsSidebarOpen"
+import { CanvasOverlayHost } from "./components/Canvas/CanvasOverlayPanel"
 
 const SIDEBAR_PANEL_WIDTH = 364
 const SIDEBAR_ANIMATION_MS = 280
@@ -63,10 +64,12 @@ function GraphicEditor() {
             display: "flex",
             flexDirection: "column",
             marginLeft: canvasSidebarOffset,
+            position: "relative",
             overflow: "hidden",
           }}
         >
           <Canvas />
+          <CanvasOverlayHost />
           <ChatAssistant />
         </div>
       </div>

@@ -70,6 +70,12 @@ const CLOSED_LOOP_RENDER_ORDER = 980
 const HOLE_RENDER_ORDER = 1000
 const HOLE_CAP_RENDER_ORDER = 1010
 const BLAST_HOLE_COLOR_RGB: [number, number, number] = [37 / 255, 99 / 255, 235 / 255]
+const getCurrentModelOpacity = () => {
+  const opacityPercent = Number(eventBus.getState("modelOpacity"))
+  return Number.isFinite(opacityPercent)
+    ? Math.max(0, Math.min(1, opacityPercent / 100))
+    : 1
+}
 type SelectionMode = 'rectangle' | 'circle';
 interface BoundaryLineData {
   type: string;
@@ -485,7 +491,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
         size: 0.05,
         vertexColors: true,
         transparent: true,
-        opacity: 1.0
+        opacity: getCurrentModelOpacity()
 
       });
       materialRef.current = material;
@@ -616,7 +622,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
           size: pointSize,
           vertexColors: true,
           transparent: true,
-          opacity: 1.0,
+          opacity: getCurrentModelOpacity(),
           sizeAttenuation: true
         });
 
@@ -637,7 +643,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
           vertexColors: geometry.attributes.color ? true : false,
           side: THREE.DoubleSide,
           transparent: true,
-          opacity: 1.0,
+          opacity: getCurrentModelOpacity(),
           roughness: 0.7,
           metalness: 0.2,
           flatShading: false,
@@ -715,8 +721,11 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
       const geometry = new THREE.PlaneGeometry(planeWidth, planeHeight);
       const material = new THREE.MeshBasicMaterial({
         map: texture,
-        side: THREE.DoubleSide
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: getCurrentModelOpacity(),
       });
+      materialRef.current = material;
 
       const mesh = new THREE.Mesh(geometry, material);
       sceneRef.current?.add(mesh);
@@ -873,6 +882,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
       const opacity = Math.max(0, Math.min(1, value / 100));
       if (materialRef.current) {
 
+        materialRef.current.transparent = true;
         materialRef.current.opacity = opacity;
 
         materialRef.current.needsUpdate = true;
@@ -881,11 +891,13 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
         const object = plyMeshRef.current;
         if (object instanceof THREE.Points) {
           const mat = object.material as THREE.PointsMaterial;
+          mat.transparent = true;
           mat.opacity = opacity;
           mat.needsUpdate = true;
           materialRef.current = mat;
         } else if (object instanceof THREE.Mesh) {
           const mat = object.material as THREE.MeshStandardMaterial;
+          mat.transparent = true;
           mat.opacity = opacity;
           mat.needsUpdate = true;
           materialRef.current = mat;

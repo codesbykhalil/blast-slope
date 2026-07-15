@@ -1,18 +1,17 @@
-import React, { useState, useCallback, useEffect, useRef } from "react"
+import React, { useState, useCallback, useEffect, useMemo, useRef } from "react"
 import { Block } from "baseui/block"
 import { useStyletron } from "baseui"
 import { Input, SIZE } from "baseui/input"
 import { Select } from "baseui/select"
-import * as THREE from "three"
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls"
 import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft"
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
 import Scrollable from "~/components/Scrollable"
 import eventBus from "~/utils/eventBus"
 import { usePanelStore } from "~/store/panelStore"
 import { useNetworkStore } from "~/store/networkStore"
-import { useBlastAreaStore } from "~/store/blastAreaStore"
+import { useBlastAreaStore, type BlastAreaPlaneSegmentType } from "~/store/blastAreaStore"
 import NetworkLegend from "~/views/DesignEditor/components/Canvas/NetworkLegend"
+import CanvasOverlayPanel from "~/views/DesignEditor/components/Canvas/CanvasOverlayPanel"
 import {
   computeBlastBoundaryConfigSignature,
   getSortedTopUpperForBoundary,
@@ -40,16 +39,19 @@ import {
   sectionTitleContainerStyle,
   sectionTitleBarStyle,
   successBoxStyle,
-  errorBoxStyle,
-  labelStyle,
-  dataStyle
+  errorBoxStyle
 } from "~/styles/typographyStyles"
 import {
   tableContainerStyle,
   tableStyle,
   tableHeaderStyle,
   tableCellStyle,
-  tableInputStyle
+  tableInputStyle,
+  tablePaginationContainerStyle,
+  tablePaginationButtonStyle,
+  tablePaginationButtonDisabledStyle,
+  tablePaginationTextStyle,
+  tablePaginationInputStyle,
 } from "~/styles/tableStyles"
 import {
   propertyInputOverrides,
@@ -59,10 +61,6 @@ import {
   propertyToggleStyle,
 } from "~/styles/paramInputStyles"
 import { sidebarSelectOverrides } from "~/styles/selectStyles"
-const SIDEBAR_ICON_WIDTH = 60
-const SIDEBAR_PANEL_WIDTH = 364
-const SIDEBAR_WIDTH = SIDEBAR_ICON_WIDTH + SIDEBAR_PANEL_WIDTH
-const NAVBAR_HEIGHT = 56
 
 interface SelectOption {
   label: string
@@ -84,6 +82,15 @@ interface AutoHolePersistedHole {
   rowIndex?: number
   displayRow?: number
   colInRow?: number
+}
+
+interface InitiationTableGroup {
+  key: string
+  delayMs: number
+  displayRow: number | null
+  initiationIndexes: number[]
+  sequences: number[]
+  holeCount: number
 }
 
 function toFiniteNumber(value: unknown, fallback = 0) {
@@ -164,6 +171,23 @@ interface BlastAreaBoundaryPoint {
   boundaryType?: string
 }
 
+const boundarySegmentColorMap: Record<BlastAreaPlaneSegmentType, string> = {
+  FREE_FACE: "#16a34a",
+  VARIABLE: "#2563eb",
+  PERMANENT: "#dc2626",
+}
+
+function normalizeBoundarySegmentType(value: unknown): BlastAreaPlaneSegmentType {
+  if (value === "FREE_FACE" || value === "VARIABLE" || value === "PERMANENT") return value
+  return "VARIABLE"
+}
+
+function formatScaleLabel(value: number): string {
+  if (value >= 1000) return `${Number((value / 1000).toFixed(value >= 10000 ? 0 : 1))} km`
+  if (value >= 1) return `${Number(value.toFixed(value >= 10 ? 0 : 1))} m`
+  return `${Number((value * 100).toFixed(0))} cm`
+}
+
 function getInitiationDisplayRow(initiation: DetonationNetworkInitiation): number | null {
   if (typeof initiation.display_row === "number") return initiation.display_row
   if (typeof initiation.row_index === "number") return initiation.row_index + 1
@@ -174,6 +198,65 @@ function getInitiationHoleIndex(initiation: DetonationNetworkInitiation, fallbac
   const value = initiation.hole_index ?? initiation.col_in_row ?? initiation.id
   const numeric = Number(value)
   return Number.isFinite(numeric) ? numeric : fallback
+}
+
+function buildInitiationTableGroups(initiations: DetonationNetworkInitiation[]): InitiationTableGroup[] {
+  const groups = new Map<string, InitiationTableGroup>()
+
+  initiations.forEach((initiation, initiationIndex) => {
+    const displayRow = getInitiationDisplayRow(initiation)
+    const key = displayRow === null
+      ? `${initiation.delay_ms}:unknown:${initiationIndex}`
+      : `${initiation.delay_ms}:row:${displayRow}`
+    const existing = groups.get(key)
+    if (existing) {
+      existing.initiationIndexes.push(initiationIndex)
+      existing.sequences.push(initiation.sequence)
+      existing.holeCount += 1
+      return
+    }
+
+    groups.set(key, {
+      key,
+      delayMs: initiation.delay_ms,
+      displayRow,
+      initiationIndexes: [initiationIndex],
+      sequences: [initiation.sequence],
+      holeCount: 1,
+    })
+  })
+
+  return Array.from(groups.values())
+    .map((group) => ({
+      ...group,
+      sequences: Array.from(new Set(group.sequences)).sort((a, b) => a - b),
+    }))
+    .sort((a, b) =>
+      a.delayMs - b.delayMs ||
+      (a.displayRow ?? Number.MAX_SAFE_INTEGER) - (b.displayRow ?? Number.MAX_SAFE_INTEGER) ||
+      a.sequences[0] - b.sequences[0]
+    )
+}
+
+function formatSequenceList(sequences: number[]): string {
+  if (sequences.length === 0) return "-"
+  const ranges: string[] = []
+  let start = sequences[0]
+  let end = start
+
+  for (let index = 1; index < sequences.length; index += 1) {
+    const value = sequences[index]
+    if (value === end + 1) {
+      end = value
+      continue
+    }
+    ranges.push(start === end ? String(start) : `${start}-${end}`)
+    start = value
+    end = value
+  }
+  ranges.push(start === end ? String(start) : `${start}-${end}`)
+
+  return ranges.join(", ")
 }
 
 interface BlastAreaBoundaryData {
@@ -203,10 +286,6 @@ function readBlastAreaBoundaryData(): BlastAreaBoundaryData {
     console.error("[Network] 读取爆区轮廓线:", error)
     return { points: [], segmentTypes: [] }
   }
-}
-
-function readBlastAreaOutline(): BlastAreaBoundaryPoint[] {
-  return readBlastAreaBoundaryData().points
 }
 
 function readFreeFacePoints(): number[][] {
@@ -389,11 +468,9 @@ export default function Network() {
   const [hasModified, setHasModified] = useState(false)
   const [editingTimes, setEditingTimes] = useState<Record<string, string>>({})
   const [hasHolesData, setHasHolesData] = useState(false)
-  const canvasRef = useRef<HTMLDivElement>(null)
-  const sceneRef = useRef<THREE.Scene | null>(null)
-  const rendererRef = useRef<THREE.WebGLRenderer | null>(null)
-  const cameraRef = useRef<THREE.OrthographicCamera | null>(null)
-  const controlsRef = useRef<OrbitControls | null>(null)
+  const [sequencePage, setSequencePage] = useState(1)
+  const sequencePageSize = 10
+  const canvasRef = useRef<HTMLCanvasElement>(null)
   const result = useNetworkStore(state => state.result)
   const setResult = useNetworkStore(state => state.setResult)
   const networkData = useNetworkStore(state => state.networkData)
@@ -409,6 +486,44 @@ export default function Network() {
   const [networkParams, setNetworkParams] = useState<DetonationParameterState>(DEFAULT_DETONATION_PARAMS)
   const selectedMode = coerceDetonationMode(detonationMode)
   const selectedAlgorithm = MODE_TO_ALGORITHM[selectedMode]
+  const initiationGroups = useMemo(() => buildInitiationTableGroups(initiations), [initiations])
+  const sequenceTotalPages = Math.max(1, Math.ceil(initiationGroups.length / sequencePageSize))
+  const currentInitiationGroups = initiationGroups.slice(
+    (sequencePage - 1) * sequencePageSize,
+    sequencePage * sequencePageSize
+  )
+
+  useEffect(() => {
+    if (sequencePage > sequenceTotalPages) setSequencePage(sequenceTotalPages)
+  }, [sequencePage, sequenceTotalPages])
+
+  useEffect(() => {
+    setSequencePage(1)
+  }, [selectedMode])
+
+  const handleSequencePageChange = (page: number) => {
+    setSequencePage(Math.min(sequenceTotalPages, Math.max(1, page)))
+  }
+
+  const commitGroupDelay = (group: InitiationTableGroup, rawText: string) => {
+    setEditingTimes((prev) => {
+      const nextState = { ...prev }
+      delete nextState[group.key]
+      return nextState
+    })
+    if (rawText.trim() === "") return
+
+    const numeric = Number(rawText)
+    if (!Number.isFinite(numeric)) return
+    const nextDelay = Math.max(0, numeric)
+    const groupIndexes = new Set(group.initiationIndexes)
+    setInitiations(
+      initiations.map((item, itemIndex) =>
+        groupIndexes.has(itemIndex) ? { ...item, delay_ms: nextDelay } : item
+      )
+    )
+    setHasModified(true)
+  }
   const renderParamInput = (
     key: keyof DetonationParameterState,
     label: string,
@@ -566,6 +681,7 @@ export default function Network() {
         setNetworkData(data)
         setInitiations(data.initiations)
         setEditingTimes({})
+        setSequencePage(1)
         setResult(`起爆网络设计成功: ${data.total_sequences} sequences, ${data.total_holes} holes`)
         setHasModified(false)
       } else {
@@ -602,240 +718,268 @@ export default function Network() {
     setHasModified(false)
   }, [initiations, networkData, setInitiations, setNetworkData, setResult])
   useEffect(() => {
-    if (!showOrderChart || !canvasRef.current) {
+    const canvas = canvasRef.current
+    if (!showOrderChart || !canvas) return
+    const context = canvas.getContext("2d")
+    if (!context) return
 
-      if (sceneRef.current) {
-        while (sceneRef.current.children.length > 0) {
-          const object = sceneRef.current.children[0]
-          sceneRef.current.remove(object)
-          if (object instanceof THREE.Mesh || object instanceof THREE.Line) {
-            if (object.geometry) object.geometry.dispose()
-            if (object.material) {
-              if (Array.isArray(object.material)) {
-                object.material.forEach(m => m.dispose())
-              } else {
-                object.material.dispose()
-              }
-            }
-          }
-        }
-      }
-      return
-    }
-
-    const container = canvasRef.current
-    const width = container.clientWidth
-    const height = container.clientHeight
-    const scene = new THREE.Scene()
-    scene.background = null
-    sceneRef.current = scene
-    const aspect = width / height
-    const frustumSize = 100
-    const camera = new THREE.OrthographicCamera(
-      -frustumSize * aspect / 2,
-      frustumSize * aspect / 2,
-      frustumSize / 2,
-      -frustumSize / 2,
-      0.1,
-      1000
-    )
-    camera.position.set(0, 0, 100)
-    camera.lookAt(0, 0, 0)
-    cameraRef.current = camera
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
-    renderer.setSize(width, height)
-    renderer.setPixelRatio(window.devicePixelRatio)
-    renderer.setClearColor(0x000000, 0)
-    container.appendChild(renderer.domElement)
-    rendererRef.current = renderer
-    const controls = new OrbitControls(camera, renderer.domElement)
-    controls.enableRotate = false
-    controls.enableZoom = true
-    controls.enablePan = true
-    controls.target.set(0, 0, 0)
-    controlsRef.current = controls
-    let animationId: number
-    const animate = () => {
-      animationId = requestAnimationFrame(animate)
-      controls.update()
-      renderer.render(scene, camera)
-    }
-    animate()
-    return () => {
-
-      if (animationId) {
-        cancelAnimationFrame(animationId)
-      }
-      if (scene) {
-        while (scene.children.length > 0) {
-          const object = scene.children[0]
-          scene.remove(object)
-          if (object instanceof THREE.Mesh || object instanceof THREE.Line) {
-            if (object.geometry) object.geometry.dispose()
-            if (object.material) {
-              if (Array.isArray(object.material)) {
-                object.material.forEach(m => m.dispose())
-              } else {
-                object.material.dispose()
-              }
-            }
-          }
-        }
-      }
-      if (renderer && container.contains(renderer.domElement)) {
-        container.removeChild(renderer.domElement)
-        renderer.dispose()
-        renderer.forceContextLoss()
-      }
-      if (controls) {
-        controls.dispose()
-      }
-      sceneRef.current = null
-      rendererRef.current = null
-      cameraRef.current = null
-      controlsRef.current = null
-    }
-  }, [showOrderChart])
-  useEffect(() => {
-    if (!showOrderChart || !sceneRef.current || !initiations.length) return
-
-    const scene = sceneRef.current
-    const objectsToRemove = [...scene.children]
-    objectsToRemove.forEach(object => {
-      scene.remove(object)
-      if (object instanceof THREE.Mesh || object instanceof THREE.Line) {
-        if (object.geometry) object.geometry.dispose()
-        if (object.material) {
-          if (Array.isArray(object.material)) {
-            object.material.forEach(m => m.dispose())
-          } else {
-            object.material.dispose()
-          }
-        }
-      }
+    const holes = initiations.map((initiation, index) => ({
+      x: initiation.x1,
+      y: initiation.y1,
+      sequence: initiation.sequence,
+      holeIndex: getInitiationHoleIndex(initiation, index + 1),
+    }))
+    const { points: outline, segmentTypes: outlineSegmentTypes } = readBlastAreaBoundaryData()
+    const colors = [
+      "#ef4444", "#f97316", "#f59e0b", "#eab308", "#84cc16",
+      "#22c55e", "#10b981", "#14b8a6", "#06b6d4", "#0ea5e9",
+      "#3b82f6", "#6366f1", "#8b5cf6", "#a855f7", "#d946ef",
+    ]
+    const getSequenceColor = (sequence: number) => colors[(sequence - 1) % colors.length]
+    const holesBySequence = new Map<number, typeof holes>()
+    holes.forEach((hole) => {
+      const group = holesBySequence.get(hole.sequence) ?? []
+      group.push(hole)
+      holesBySequence.set(hole.sequence, group)
     })
 
-    const allHoles: Array<{ x: number; y: number; sequence: number; holeIndex: number }> = []
-    initiations.forEach((initiation, index) => {
-      allHoles.push({
-        x: initiation.x1,
-        y: initiation.y1,
-        sequence: initiation.sequence,
-        holeIndex: getInitiationHoleIndex(initiation, index + 1)
+    let width = 0
+    let height = 0
+    let centerX = 0
+    let centerY = 0
+    let fitScale = 1
+    let contentCenterX = 0
+    let contentCenterY = 0
+    let drawingLeftX = 0
+    let drawingBottomY = 0
+    let zoom = 1
+    let panX = 0
+    let panY = 0
+    let dragging = false
+    let pointerX = 0
+    let pointerY = 0
+
+    const updateFit = () => {
+      const points = [...outline, ...holes]
+      if (points.length === 0) {
+        centerX = 0
+        centerY = 0
+        fitScale = 1
+        return
+      }
+      const xs = points.map((point) => point.x)
+      const ys = points.map((point) => point.y)
+      const minX = Math.min(...xs)
+      const maxX = Math.max(...xs)
+      const minY = Math.min(...ys)
+      const maxY = Math.max(...ys)
+      const rangeX = Math.max(maxX - minX, 1)
+      const rangeY = Math.max(maxY - minY, 1)
+      const padX = Math.min(44, Math.max(24, Math.round(width * 0.04)))
+      const padTop = Math.min(64, Math.max(34, Math.round(height * 0.08)))
+      const padBottom = Math.min(70, Math.max(42, Math.round(height * 0.1)))
+      const drawableWidth = Math.max(1, width - padX * 2)
+      const drawableHeight = Math.max(1, height - padTop - padBottom)
+      const nextFitScale = Math.min(drawableWidth / rangeX, drawableHeight / rangeY)
+      const drawWidth = rangeX * nextFitScale
+      const drawHeight = rangeY * nextFitScale
+      const offsetX = padX + (drawableWidth - drawWidth) / 2
+      const offsetY = padTop + (drawableHeight - drawHeight) / 2
+      centerX = (minX + maxX) / 2
+      centerY = (minY + maxY) / 2
+      contentCenterX = offsetX + drawWidth / 2
+      contentCenterY = offsetY + drawHeight / 2
+      drawingLeftX = offsetX
+      drawingBottomY = offsetY + drawHeight
+      fitScale = nextFitScale
+    }
+
+    const project = (x: number, y: number) => ({
+      x: contentCenterX + panX + (x - centerX) * fitScale * zoom,
+      y: contentCenterY + panY - (y - centerY) * fitScale * zoom,
+    })
+
+    const draw = () => {
+      const pixelRatio = Math.min(window.devicePixelRatio || 1, 2)
+      context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
+      context.clearRect(0, 0, width, height)
+
+      if (outline.length > 1) {
+        outline.forEach((start, index) => {
+          const end = outline[(index + 1) % outline.length]
+          const startScreen = project(start.x, start.y)
+          const endScreen = project(end.x, end.y)
+          const segmentType = normalizeBoundarySegmentType(
+            outlineSegmentTypes[index] ?? start.boundaryType
+          )
+          context.beginPath()
+          context.moveTo(startScreen.x, startScreen.y)
+          context.lineTo(endScreen.x, endScreen.y)
+          context.strokeStyle = boundarySegmentColorMap[segmentType]
+          context.lineWidth = 2.2
+          context.stroke()
+        })
+      }
+
+      const ringRadius = 10
+      holesBySequence.forEach((group, sequence) => {
+        if (group.length < 2) return
+        const sorted = [...group].sort((a, b) => a.holeIndex - b.holeIndex)
+        context.strokeStyle = getSequenceColor(sequence)
+        context.lineWidth = 2
+        for (let index = 0; index < sorted.length - 1; index += 1) {
+          const start = project(sorted[index].x, sorted[index].y)
+          const end = project(sorted[index + 1].x, sorted[index + 1].y)
+          const dx = end.x - start.x
+          const dy = end.y - start.y
+          const distance = Math.hypot(dx, dy)
+          if (distance <= ringRadius * 2.5) continue
+          const unitX = dx / distance
+          const unitY = dy / distance
+          context.beginPath()
+          context.moveTo(start.x + unitX * ringRadius, start.y + unitY * ringRadius)
+          context.lineTo(end.x - unitX * ringRadius, end.y - unitY * ringRadius)
+          context.stroke()
+        }
       })
-    })
 
-    if (allHoles.length === 0) return
-    const xCoords = allHoles.map(h => h.x)
-    const yCoords = allHoles.map(h => h.y)
-    const minX = Math.min(...xCoords)
-    const maxX = Math.max(...xCoords)
-    const minY = Math.min(...yCoords)
-    const maxY = Math.max(...yCoords)
+      holes.forEach((hole) => {
+        const screen = project(hole.x, hole.y)
+        context.beginPath()
+        context.arc(screen.x, screen.y, ringRadius, 0, Math.PI * 2)
+        context.fillStyle = "rgba(255,255,255,0.94)"
+        context.fill()
+        context.strokeStyle = getSequenceColor(hole.sequence)
+        context.lineWidth = 3
+        context.stroke()
+        context.fillStyle = "#111827"
+        context.font = "600 10px Arial"
+        context.textAlign = "center"
+        context.textBaseline = "middle"
+        context.fillText(String(hole.sequence), screen.x, screen.y)
+      })
 
-    const centerX = (minX + maxX) / 2
-    const centerY = (minY + maxY) / 2
-    const rangeX = maxX - minX
-    const rangeY = maxY - minY
-    if (cameraRef.current && controlsRef.current) {
-      const frustumSize = Math.max(rangeX, rangeY) * 1.2
-      const aspect = canvasRef.current!.clientWidth / canvasRef.current!.clientHeight
-      cameraRef.current.left = -frustumSize * aspect / 2
-      cameraRef.current.right = frustumSize * aspect / 2
-      cameraRef.current.top = frustumSize / 2
-      cameraRef.current.bottom = -frustumSize / 2
-      cameraRef.current.updateProjectionMatrix()
-      cameraRef.current.position.set(centerX, centerY, 100)
-      controlsRef.current.target.set(centerX, centerY, 0)
-      controlsRef.current.update()
-    }
-    const blastAreaOutline = readBlastAreaOutline()
-    if (blastAreaOutline.length > 0) {
-      const points = blastAreaOutline.map(p => new THREE.Vector3(p.x, p.y, 0))
-      points.push(points[0])
-      const geometry = new THREE.BufferGeometry().setFromPoints(points)
-      const material = new THREE.LineBasicMaterial({ color: 0x00ff00, linewidth: 2 })
-      const line = new THREE.Line(geometry, material)
-      scene.add(line)
-    }
-    const getSequenceColor = (sequence: number): number => {
-      const colors = [
-        0xef4444, 0xf97316, 0xf59e0b, 0xeab308, 0x84cc16,
-        0x22c55e, 0x10b981, 0x14b8a6, 0x06b6d4, 0x0ea5e9,
-        0x3b82f6, 0x6366f1, 0x8b5cf6, 0xa855f7, 0xd946ef
-      ]
-      return colors[(sequence - 1) % colors.length]
-    }
-    const ringRadius = rangeX * 0.018
-    const holesBySequence = new Map<number, Array<{ x: number; y: number; holeIndex: number }>>()
-    allHoles.forEach(hole => {
-      if (!holesBySequence.has(hole.sequence)) {
-        holesBySequence.set(hole.sequence, [])
-      }
-      holesBySequence.get(hole.sequence)!.push({ x: hole.x, y: hole.y, holeIndex: hole.holeIndex })
-    })
-    holesBySequence.forEach((holes, sequence) => {
-      if (holes.length < 2) return
-      const sortedHoles = [...holes].sort((a, b) => a.holeIndex - b.holeIndex)
-
-      const color = getSequenceColor(sequence)
-      for (let i = 0; i < sortedHoles.length - 1; i++) {
-        const start = sortedHoles[i]
-        const end = sortedHoles[i + 1]
-        const dx = end.x - start.x
-        const dy = end.y - start.y
-        const distance = Math.sqrt(dx * dx + dy * dy)
-
-        if (distance < ringRadius * 2.5) continue
-        const dirX = dx / distance
-        const dirY = dy / distance
-        const startX = start.x + dirX * ringRadius
-        const startY = start.y + dirY * ringRadius
-        const endX = end.x - dirX * ringRadius
-        const endY = end.y - dirY * ringRadius
-        const points = [
-          new THREE.Vector3(startX, startY, -0.1),
-          new THREE.Vector3(endX, endY, -0.1)
-        ]
-        const lineGeometry = new THREE.BufferGeometry().setFromPoints(points)
-        const lineMaterial = new THREE.LineBasicMaterial({ color, linewidth: 2 })
-        const line = new THREE.Line(lineGeometry, lineMaterial)
-        scene.add(line)
-      }
-    })
-    allHoles.forEach(hole => {
-      const color = getSequenceColor(hole.sequence)
-      const ringGeometry = new THREE.RingGeometry(
-        ringRadius * 0.75,
-        ringRadius,
-        32
+      const effectiveScale = Math.max(fitScale * zoom, Number.EPSILON)
+      const targetScaleWidth = Math.min(180, Math.max(84, width * 0.14))
+      const rawWorldLength = targetScaleWidth / effectiveScale
+      const exponent = Math.floor(Math.log10(rawWorldLength || 1))
+      const base = Math.pow(10, exponent)
+      const normalized = rawWorldLength / base
+      const niceMultiplier = normalized >= 5 ? 5 : normalized >= 2 ? 2 : 1
+      const worldScaleLength = niceMultiplier * base
+      const scaleBarWidth = Math.min(
+        Math.max(42, worldScaleLength * effectiveScale),
+        Math.max(1, width - 24)
       )
-      const ringMaterial = new THREE.MeshBasicMaterial({
-        color,
-        side: THREE.DoubleSide
-      })
-      const ring = new THREE.Mesh(ringGeometry, ringMaterial)
-      ring.position.set(hole.x, hole.y, 0)
-      scene.add(ring)
-      const canvas = document.createElement('canvas')
-      const size = 128
-      canvas.width = size
-      canvas.height = size
-      const context = canvas.getContext('2d')!
+      const scaleBarX = Math.max(12, Math.min(width - scaleBarWidth - 12, drawingLeftX))
+      const scaleBarY = Math.min(height - 18, drawingBottomY + 28)
 
-      context.fillStyle = '#000000'
-      context.font = 'bold 80px Arial'
-      context.textAlign = 'center'
-      context.textBaseline = 'middle'
-      context.fillText(hole.sequence.toString(), size / 2, size / 2)
+      context.save()
+      context.lineCap = "round"
+      context.strokeStyle = "rgba(15, 23, 42, 0.78)"
+      context.lineWidth = 2
+      context.beginPath()
+      context.moveTo(scaleBarX, scaleBarY)
+      context.lineTo(scaleBarX + scaleBarWidth, scaleBarY)
+      context.stroke()
+      context.lineWidth = 1.5
+      context.beginPath()
+      context.moveTo(scaleBarX, scaleBarY - 5)
+      context.lineTo(scaleBarX, scaleBarY + 5)
+      context.moveTo(scaleBarX + scaleBarWidth, scaleBarY - 5)
+      context.lineTo(scaleBarX + scaleBarWidth, scaleBarY + 5)
+      context.stroke()
+      context.font = "600 12px system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial"
+      context.fillStyle = "rgba(15, 23, 42, 0.82)"
+      context.textAlign = "center"
+      context.textBaseline = "bottom"
+      context.fillText(
+        formatScaleLabel(worldScaleLength),
+        scaleBarX + scaleBarWidth / 2,
+        scaleBarY - 7
+      )
+      context.restore()
+    }
 
-      const texture = new THREE.CanvasTexture(canvas)
-      const textMaterial = new THREE.SpriteMaterial({ map: texture })
-      const sprite = new THREE.Sprite(textMaterial)
-      sprite.scale.set(ringRadius * 1.5, ringRadius * 1.5, 1)
-      sprite.position.set(hole.x, hole.y, 0.2)
-      scene.add(sprite)
+    const resize = () => {
+      const bounds = canvas.getBoundingClientRect()
+      width = Math.max(1, bounds.width)
+      height = Math.max(1, bounds.height)
+      const pixelRatio = Math.min(window.devicePixelRatio || 1, 2)
+      canvas.width = Math.round(width * pixelRatio)
+      canvas.height = Math.round(height * pixelRatio)
+      updateFit()
+      draw()
+    }
+
+    const getPointer = (event: PointerEvent | WheelEvent) => {
+      const bounds = canvas.getBoundingClientRect()
+      return { x: event.clientX - bounds.left, y: event.clientY - bounds.top }
+    }
+    const handleWheel = (event: WheelEvent) => {
+      event.preventDefault()
+      const pointer = getPointer(event)
+      const previousZoom = zoom
+      const nextZoom = Math.min(8, Math.max(0.5, zoom * (event.deltaY < 0 ? 1.12 : 0.89)))
+      panX = pointer.x - contentCenterX - ((pointer.x - contentCenterX - panX) / previousZoom) * nextZoom
+      panY = pointer.y - contentCenterY - ((pointer.y - contentCenterY - panY) / previousZoom) * nextZoom
+      zoom = nextZoom
+      draw()
+    }
+    const handlePointerDown = (event: PointerEvent) => {
+      dragging = true
+      const pointer = getPointer(event)
+      pointerX = pointer.x
+      pointerY = pointer.y
+      canvas.setPointerCapture(event.pointerId)
+      canvas.style.cursor = "grabbing"
+    }
+    const handlePointerMove = (event: PointerEvent) => {
+      if (!dragging) return
+      const pointer = getPointer(event)
+      panX += pointer.x - pointerX
+      panY += pointer.y - pointerY
+      pointerX = pointer.x
+      pointerY = pointer.y
+      draw()
+    }
+    const handlePointerUp = (event: PointerEvent) => {
+      dragging = false
+      if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId)
+      canvas.style.cursor = "grab"
+    }
+    const resetView = () => {
+      zoom = 1
+      panX = 0
+      panY = 0
+      draw()
+    }
+
+    canvas.addEventListener("wheel", handleWheel, { passive: false })
+    canvas.addEventListener("pointerdown", handlePointerDown)
+    canvas.addEventListener("pointermove", handlePointerMove)
+    canvas.addEventListener("pointerup", handlePointerUp)
+    canvas.addEventListener("pointercancel", handlePointerUp)
+    canvas.addEventListener("dblclick", resetView)
+    let resizeObserver: ResizeObserver | null = null
+    window.addEventListener("resize", resize)
+    const drawFrameId = window.requestAnimationFrame(() => {
+      resizeObserver = typeof ResizeObserver !== "undefined" ? new ResizeObserver(resize) : null
+      resizeObserver?.observe(canvas)
+      resize()
     })
+
+    return () => {
+      window.cancelAnimationFrame(drawFrameId)
+      resizeObserver?.disconnect()
+      window.removeEventListener("resize", resize)
+      canvas.removeEventListener("wheel", handleWheel)
+      canvas.removeEventListener("pointerdown", handlePointerDown)
+      canvas.removeEventListener("pointermove", handlePointerMove)
+      canvas.removeEventListener("pointerup", handlePointerUp)
+      canvas.removeEventListener("pointercancel", handlePointerUp)
+      canvas.removeEventListener("dblclick", resetView)
+    }
   }, [showOrderChart, initiations])
 
   return (
@@ -923,29 +1067,6 @@ export default function Network() {
           <Block marginTop="1rem">
             <Block $style={sectionTitleContainerStyle}>
               <span style={sectionTitleBarStyle}></span>
-              <span style={sectionTitleStyle}>起爆网络信息</span>
-            </Block>
-
-            {networkData ? (
-              <>
-                <Block $style={{ ...dataStyle, marginBottom: "4px" }}>
-                  总顺序: {networkData.total_sequences}
-                </Block>
-                <Block $style={{ ...dataStyle, marginBottom: "8px" }}>
-                  总孔数: {networkData.total_holes}
-                </Block>
-              </>
-            ) : (
-              <Block $style={{ ...labelStyle, color: "#999", marginTop: "8px" }}>
-                请先计算起爆网络
-              </Block>
-            )}
-          </Block>
-
-          {}
-          <Block marginTop="1rem">
-            <Block $style={sectionTitleContainerStyle}>
-              <span style={sectionTitleBarStyle}></span>
               <span style={sectionTitleStyle}>起爆顺序表</span>
             </Block>
 
@@ -955,53 +1076,29 @@ export default function Network() {
                   <tr>
                     <th style={{ ...tableHeaderStyle, width: "25%" }}>序号</th>
                     <th style={{ ...tableHeaderStyle, width: "25%" }}>排数</th>
-                    <th style={{ ...tableHeaderStyle, width: "25%" }}>炮孔</th>
+                    <th style={{ ...tableHeaderStyle, width: "25%" }}>炮孔数</th>
                     <th style={{ ...tableHeaderStyle, width: "25%" }}>时序 (ms)</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {initiations.length > 0 ? (
-                    initiations.map((initiation, initiationIndex) => {
-                      const editKey = `${initiation.sequence}:${initiationIndex}`
-                      const displayRow = getInitiationDisplayRow(initiation)
+                  {initiationGroups.length > 0 ? (
+                    currentInitiationGroups.map((group) => {
                       return (
-                        <tr key={`${initiation.sequence}:${String(initiation.id)}:${initiationIndex}`}>
-                          <td style={{ ...tableCellStyle, width: "25%" }}>{initiation.sequence}</td>
-                          <td style={{ ...tableCellStyle, width: "25%" }}>{displayRow ?? "-"}</td>
-                          <td style={{ ...tableCellStyle, width: "25%" }}>{initiation.label || String(initiation.id)}</td>
+                        <tr key={group.key}>
+                          <td style={{ ...tableCellStyle, width: "25%" }}>{formatSequenceList(group.sequences)}</td>
+                          <td style={{ ...tableCellStyle, width: "25%" }}>{group.displayRow ?? "-"}</td>
+                          <td style={{ ...tableCellStyle, width: "25%" }}>{group.holeCount}</td>
                           <td style={{ ...tableCellStyle, width: "25%" }}>
                             <input
                               type="number"
-                              value={editingTimes[editKey] ?? String(initiation.delay_ms)}
+                              value={editingTimes[group.key] ?? String(group.delayMs)}
                               onChange={(e) => {
                                 const rawText = e.target.value
-                                setEditingTimes((prev) => ({ ...prev, [editKey]: rawText }))
-                                if (rawText.trim() === "") {
-                                  setHasModified(true)
-                                  return
-                                }
-                                const raw = Number(rawText)
-                                if (!Number.isFinite(raw)) {
-                                  return
-                                }
-                                const next = Math.max(0, raw)
-                                setInitiations(
-                                  initiations.map((item, itemIndex) =>
-                                    itemIndex === initiationIndex
-                                      ? { ...item, delay_ms: next }
-                                      : item
-                                  )
-                                )
-                                setHasModified(true)
+                                setEditingTimes((prev) => ({ ...prev, [group.key]: rawText }))
                               }}
-                              onBlur={() => {
-                                setEditingTimes((prev) => {
-                                  const draft = prev[editKey]
-                                  if (typeof draft === "undefined") return prev
-                                  const nextState = { ...prev }
-                                  delete nextState[editKey]
-                                  return nextState
-                                })
+                              onBlur={(event) => commitGroupDelay(group, event.currentTarget.value)}
+                              onKeyDown={(event) => {
+                                if (event.key === "Enter") event.currentTarget.blur()
                               }}
                               className={css({
                                 ...tableInputStyle,
@@ -1057,6 +1154,55 @@ export default function Network() {
                 </tbody>
               </table>
             </div>
+
+            {sequenceTotalPages > 1 && (
+              <div style={tablePaginationContainerStyle}>
+                <button
+                  onClick={() => handleSequencePageChange(1)}
+                  disabled={sequencePage === 1}
+                  style={sequencePage === 1 ? tablePaginationButtonDisabledStyle : tablePaginationButtonStyle}
+                >
+                  首页
+                </button>
+                <button
+                  onClick={() => handleSequencePageChange(sequencePage - 1)}
+                  disabled={sequencePage === 1}
+                  style={sequencePage === 1 ? tablePaginationButtonDisabledStyle : tablePaginationButtonStyle}
+                >
+                  上一页
+                </button>
+                <span style={tablePaginationTextStyle}>
+                  <input
+                    type="number"
+                    min="1"
+                    max={sequenceTotalPages}
+                    value={sequencePage}
+                    onChange={(event) => {
+                      const page = parseInt(event.target.value)
+                      if (page >= 1 && page <= sequenceTotalPages) {
+                        handleSequencePageChange(page)
+                      }
+                    }}
+                    style={tablePaginationInputStyle}
+                  />
+                  / {sequenceTotalPages}
+                </span>
+                <button
+                  onClick={() => handleSequencePageChange(sequencePage + 1)}
+                  disabled={sequencePage === sequenceTotalPages}
+                  style={sequencePage === sequenceTotalPages ? tablePaginationButtonDisabledStyle : tablePaginationButtonStyle}
+                >
+                  下一页
+                </button>
+                <button
+                  onClick={() => handleSequencePageChange(sequenceTotalPages)}
+                  disabled={sequencePage === sequenceTotalPages}
+                  style={sequencePage === sequenceTotalPages ? tablePaginationButtonDisabledStyle : tablePaginationButtonStyle}
+                >
+                  尾页
+                </button>
+              </div>
+            )}
           </Block>
 
           {}
@@ -1086,61 +1232,27 @@ export default function Network() {
         </Block>
       </Scrollable>
 
-      {}
-      <div
-        style={{
-          position: 'fixed',
-          top: `${NAVBAR_HEIGHT}px`,
-          left: `${SIDEBAR_WIDTH}px`,
-          width: `calc(100% - ${SIDEBAR_WIDTH}px)`,
-          height: `calc(100vh - ${NAVBAR_HEIGHT}px)`,
-          background: 'rgba(250,250,250,0.95)',
-          backdropFilter: 'blur(12px)',
-          WebkitBackdropFilter: 'blur(12px)',
-          zIndex: 2000,
-          boxShadow: '2px 0 20px rgba(0,0,0,0.1)',
-          transition: 'all 0.3s cubic-bezier(.4,0,.2,1)',
-          display: 'flex',
-          flexDirection: 'column',
-          padding: "20px",
-          visibility: showOrderChart ? 'visible' : 'hidden',
-          opacity: showOrderChart ? 1 : 0,
-          clipPath: showOrderChart ? 'inset(0 0 0 0)' : 'inset(0 100% 0 0)'
-        }}
+      <CanvasOverlayPanel
+        open={showOrderChart}
+        title="起爆顺序图"
+        contentStyle={{ borderRadius: "8px" }}
       >
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
-          <h2 style={{ margin: 0, fontSize: "18px", fontWeight: 600, color: "#333" }}>起爆顺序图</h2>
-          <button
-            onClick={() => setShowOrderChart(false)}
-            style={{
-              background: "none",
-              border: "none",
-              fontSize: "20px",
-              cursor: "pointer",
-              color: "#666",
-              padding: "5px"
-            }}
-          >
-            x
-          </button>
-        </div>
-
-        <div
+        <canvas
           ref={canvasRef}
           style={{
-            flex: 1,
-            width: '100%',
-            height: '100%',
-            borderRadius: '8px',
-            position: 'relative'
+            position: "absolute",
+            inset: 0,
+            width: "100%",
+            height: "100%",
+            display: "block",
+            cursor: "grab",
+            touchAction: "none",
           }}
-        >
-          {}
-          {showOrderChart && initiations.length > 0 && (
-            <NetworkLegend initiations={initiations} />
-          )}
-        </div>
-      </div>
+        />
+        {showOrderChart && initiations.length > 0 && (
+          <NetworkLegend initiations={initiations} />
+        )}
+      </CanvasOverlayPanel>
     </Block>
   )
 }
