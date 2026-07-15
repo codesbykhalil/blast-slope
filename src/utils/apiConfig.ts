@@ -10,7 +10,7 @@ const isDevelopment = import.meta.env.DEV || import.meta.env.MODE === 'developme
 const LOCAL_SLOPE_LAYOUT_BASE_URL = "http://127.0.0.1:8020"
 const REMOTE_SLOPE_LAYOUT_FALLBACK_URL = "http://bg.aiblast.cn:8020"
 
-// 边坡布孔 FastAPI。只使用专用配置或默认直连 Python 8020，避免落到 Java 的同域代理。
+// 布孔和起爆网络统一直连 Python 算法服务，不经过 Spring 代理。
 const slopeLayoutFromEnv =
   typeof import.meta.env.VITE_SLOPE_LAYOUT_API_URL === "string" &&
   import.meta.env.VITE_SLOPE_LAYOUT_API_URL.trim() !== ""
@@ -39,7 +39,7 @@ export const API_CONFIG = {
     : 'http://212.64.29.33:5002',  // 生产环境
 
   /**
-   * 边坡布孔算法服务（FastAPI）。实际请求 URL 请用 `getSlopeLayoutApiUrl`。
+   * Python 算法服务（FastAPI）。实际请求 URL 请用 `getSlopeLayoutApiUrl`。
    */
   SLOPE_LAYOUT_BASE_URL: slopeLayoutFromEnv ?? (isDevelopment ? LOCAL_SLOPE_LAYOUT_BASE_URL : REMOTE_SLOPE_LAYOUT_FALLBACK_URL),
   
@@ -90,7 +90,7 @@ export function getImageApiUrl(endpoint: string): string {
 }
 
 /**
- * 边坡布孔 FastAPI 完整 URL（路径需含前导 `/`，如 `/api/variable/layout`）
+ * Python 算法服务完整 URL（路径需含前导 `/`，如 `/api/v1/hole-layout/variable`）
  */
 export function getSlopeLayoutApiUrl(endpoint: string): string {
   const base = slopeLayoutBaseRuntime()

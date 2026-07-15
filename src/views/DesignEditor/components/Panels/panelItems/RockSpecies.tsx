@@ -25,6 +25,7 @@ import {
   primaryButtonStyle,
   primaryButtonTextStyle
 } from "~/styles/buttonStyles"
+import { sidebarSelectOverrides } from "~/styles/selectStyles"
 
 interface SelectOption {
   label: string;
@@ -371,7 +372,7 @@ export default function () {
               placeholder="火成岩（按拼音排序）"
               onChange={({ value }) => handleSelectChange([...value], setValue1, 1)}
               disabled={!!(value2.length || value3.length)}
-              overrides={selectOverrides}
+              overrides={sidebarSelectOverrides}
             />
             <Select
               options={options2}
@@ -379,7 +380,7 @@ export default function () {
               placeholder="沉积岩（按拼音排序）"
               onChange={({ value }) => handleSelectChange([...value], setValue2, 2)}
               disabled={!!(value1.length || value3.length)}
-              overrides={selectOverrides}
+              overrides={sidebarSelectOverrides}
             />
             <Select
               options={options3}
@@ -387,7 +388,7 @@ export default function () {
               placeholder="变质岩（按拼音排序）"
               onChange={({ value }) => handleSelectChange([...value], setValue3, 3)}
               disabled={!!(value1.length || value2.length)}
-              overrides={selectOverrides}
+              overrides={sidebarSelectOverrides}
             />
 
             {/* 结果显示区域 */}

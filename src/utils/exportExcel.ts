@@ -21,6 +21,13 @@ interface DetonationSequence {
   holes: DetonationHole[]
 }
 
+interface DetonationInitiation {
+  x1: number
+  y1: number
+  display_row?: number
+  row_index?: number
+}
+
 /**
  * 导出炮孔信息到Excel
  * @returns Promise<void>
@@ -44,13 +51,15 @@ export async function exportHoleInfoToExcel(): Promise<void> {
 
     // 从起爆网络store中获取排号信息
     const networkDataStr = sessionStorage.getItem('network-storage')
+    let initiations: DetonationInitiation[] = []
     let detonationSequences: DetonationSequence[] = []
     
     if (networkDataStr) {
       try {
         const networkData = JSON.parse(networkDataStr)
+        initiations = Array.isArray(networkData.state?.initiations) ? networkData.state.initiations : []
         detonationSequences = networkData.state?.detonationSequences || []
-        console.log('[ExportExcel] 找到起爆网络数据，共', detonationSequences.length, '个起爆段')
+        console.log('[ExportExcel] 找到起爆网络数据，共', initiations.length, '个起爆孔')
       } catch (e) {
         console.warn('[ExportExcel] 解析起爆网络数据失败:', e)
       }
@@ -59,16 +68,27 @@ export async function exportHoleInfoToExcel(): Promise<void> {
     // 创建炮孔坐标到排号的映射
     // 使用起爆网络中的数据，每个sequence包含row_index和holes
     const holeCoordToRowMap = new Map<string, number>()
-    
-    detonationSequences.forEach(seq => {
-      seq.holes.forEach(hole => {
-        // 使用坐标作为key
-        const x = hole.coordinates[0].toFixed(2)
-        const y = hole.coordinates[1].toFixed(2)
-        const key = `${x},${y}`
-        holeCoordToRowMap.set(key, seq.row_index)
+
+    if (initiations.length > 0) {
+      initiations.forEach((initiation) => {
+        const x = Number(initiation.x1).toFixed(2)
+        const y = Number(initiation.y1).toFixed(2)
+        const row = initiation.display_row ?? (
+          typeof initiation.row_index === 'number' ? initiation.row_index + 1 : undefined
+        )
+        if (typeof row === 'number') {
+          holeCoordToRowMap.set(`${x},${y}`, row)
+        }
       })
-    })
+    } else {
+      detonationSequences.forEach(seq => {
+        seq.holes.forEach(hole => {
+          const x = hole.coordinates[0].toFixed(2)
+          const y = hole.coordinates[1].toFixed(2)
+          holeCoordToRowMap.set(`${x},${y}`, seq.row_index)
+        })
+      })
+    }
     
     console.log('[ExportExcel] 创建坐标到排号映射，共', holeCoordToRowMap.size, '个炮孔有排号信息')
 
