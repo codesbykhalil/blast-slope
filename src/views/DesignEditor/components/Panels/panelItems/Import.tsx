@@ -2,8 +2,9 @@ import React, { useState, useRef } from "react"
 import { Block } from "baseui/block"
 import { useStyletron } from "baseui"
 import { Slider } from "baseui/slider"
+import { Input, SIZE } from "baseui/input"
 import { createPortal } from "react-dom"
-import { Minus, Plus } from "lucide-react"
+import { Crosshair, Download, RotateCcw, Trash2, Undo2 } from "lucide-react"
 import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft"
 import Scrollable from "~/components/Scrollable"
 import ConfirmDialog from "~/views/DesignEditor/components/ConfirmDialog"
@@ -11,7 +12,9 @@ import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
 import { useModelStore, FileType } from "~/store/modelStore"
 import { useBlastAreaStore } from "~/store/blastAreaStore"
 import { useNetworkStore } from "~/store/networkStore"
+import { useModelCutStore } from "~/store/modelCutStore"
 import eventBus from "~/utils/eventBus"
+import { cutModel, uploadModelForCut } from "~/utils/modelCutClient"
 import InteractiveButton from "~/components/Button/InteractiveButton"
 import { showGlobalMessage } from "~/components/GlobalMessage/messageBus"
 import {
@@ -23,10 +26,31 @@ import {
 } from "~/styles/typographyStyles"
 import {
   primaryButtonTextStyle,
+  primaryButtonStyle,
+  primaryDisabledStyle,
+  disabledTextStyle,
   buttonColors,
   buttonEffects,
   buttonTypography,
 } from "~/styles/buttonStyles"
+import {
+  propertyInputOverrides,
+  propertyLabelStyle,
+  propertyPanelStyle,
+  propertyRowStyle,
+} from "~/styles/paramInputStyles"
+import {
+  tableCellStyle,
+  tableContainerStyle,
+  tableHeaderStyle,
+  tableStyle,
+} from "~/styles/tableStyles"
+
+const MODEL_CUT_SUPPORTED_EXTENSIONS = new Set(["ply", "xyz", "txt", "csv"])
+
+const revokeBlobUrl = (url: string | null) => {
+  if (url?.startsWith("blob:")) URL.revokeObjectURL(url)
+}
 
 const adjustmentActionButtonStyle = {
   flex: "1 1 0",
@@ -55,21 +79,6 @@ const adjustmentActionButtonStyle = {
   ":active": {
     backgroundColor: "#f1f5f9",
     borderColor: "rgba(148, 163, 184, 0.52)",
-  },
-}
-
-const adjustmentActionButtonDisabledStyle = {
-  ...adjustmentActionButtonStyle,
-  color: buttonColors.textDisabled,
-  cursor: "not-allowed",
-  opacity: 0.7,
-  ":hover": {
-    backgroundColor: "#ffffff",
-    borderColor: "rgba(148, 163, 184, 0.32)",
-  },
-  ":active": {
-    backgroundColor: "#ffffff",
-    borderColor: "rgba(148, 163, 184, 0.32)",
   },
 }
 
@@ -136,23 +145,31 @@ export default function Import() {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const loadingFallbackTimerRef = useRef<number | null>(null)
   const loadingPollTimerRef = useRef<number | null>(null)
+  const uploadAbortRef = useRef<AbortController | null>(null)
+  const cutAbortRef = useRef<AbortController | null>(null)
+  const importLoadingRef = useRef(false)
   
   const { 
     fileType,
+    plyFile,
     plyFileUrl,
+    sourceModelUrl,
     setPlyFile, 
     setPlyFileName, 
     setPlyFileUrl, 
+    setSourceModelUrl,
     setFileType,
     resetModelState,
   } = useModelStore()
+  const modelCut = useModelCutStore()
 
   const [showLoadingModal, setShowLoadingModal] = useState(false)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [modelOpacity, setModelOpacity] = useState(getInitialModelOpacity)
   const [opacityInput, setOpacityInput] = useState(() => String(getInitialModelOpacity()))
   const modelOpacityRef = useRef(modelOpacity)
-  const hasModel = Boolean(plyFileUrl)
+  const hasModel = Boolean(plyFile || plyFileUrl)
+  const hasRenderableModel = Boolean(plyFileUrl || modelCut.sample.length > 0)
 
   const clearLoadingTimers = () => {
     if (loadingFallbackTimerRef.current !== null) {
@@ -167,20 +184,25 @@ export default function Import() {
 
   const finishLoading = () => {
     clearLoadingTimers()
+    importLoadingRef.current = false
     setShowLoadingModal(false)
   }
 
   React.useEffect(() => {
     const off = eventBus.on('modelLoadComplete', () => {
       eventBus.emit('modelOpacityChanged', modelOpacityRef.current)
+      const shouldNotifyImportSuccess = importLoadingRef.current
       setTimeout(() => {
         finishLoading()
-        showGlobalMessage("success", "导入成功")
+        if (shouldNotifyImportSuccess) showGlobalMessage("success", "导入成功")
       }, 300)
     })
     const offError = eventBus.on('modelLoadError', (error) => {
       console.error('[Import] 模型加载失败:', error)
       finishLoading()
+      if (useModelCutStore.getState().cutStatus === "success") {
+        useModelCutStore.getState().failCut("刨切结果模型加载失败")
+      }
       showGlobalMessage("error", "模型加载失败")
     })
     const offStatus = eventBus.on('modelLoadStatusChanged', (status) => {
@@ -194,6 +216,8 @@ export default function Import() {
 
     return () => {
       clearLoadingTimers()
+      uploadAbortRef.current?.abort()
+      cutAbortRef.current?.abort()
       off()
       offError()
       offStatus()
@@ -220,6 +244,113 @@ export default function Import() {
     if (Number.isFinite(numericValue)) updateModelOpacity(numericValue, false)
   }
 
+  const prepareModelForCut = async (file: File, projectEnabled: boolean) => {
+    uploadAbortRef.current?.abort()
+    const controller = new AbortController()
+    uploadAbortRef.current = controller
+
+    const extension = file.name.toLowerCase().split(".").pop() ?? ""
+    const cutStore = useModelCutStore.getState()
+    cutStore.setProjectEnabled(projectEnabled)
+    cutStore.beginUpload()
+    if (!MODEL_CUT_SUPPORTED_EXTENSIONS.has(extension)) {
+      cutStore.failUpload("该文件类型暂不支持选取设计区域")
+      if (uploadAbortRef.current === controller) uploadAbortRef.current = null
+      return
+    }
+
+    try {
+      const data = await uploadModelForCut(file, { projectEnabled }, controller.signal)
+      if (useModelStore.getState().plyFile !== file) return
+      useModelCutStore.getState().completeUpload(data)
+      eventBus.emit("switchTo3DView")
+      if (extension !== "ply") showGlobalMessage("success", "导入成功")
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return
+      const message = error instanceof Error ? error.message : "模型上传失败"
+      useModelCutStore.getState().failUpload(message)
+      showGlobalMessage("error", `设计区域准备失败：${message}`)
+    } finally {
+      if (uploadAbortRef.current === controller) uploadAbortRef.current = null
+    }
+  }
+
+  /* 坐标模式暂时隐藏，当前导入文件统一按工程坐标处理。
+  const handleProjectModeChange = (enabled: boolean) => {
+    if (modelCut.projectEnabled === enabled || modelCut.uploadStatus === "loading") return
+    modelCut.setProjectEnabled(enabled)
+    modelCut.setSelecting(false)
+    modelCut.clearPoints()
+    modelCut.clearResult()
+    if (plyFile) void prepareModelForCut(plyFile, enabled)
+  }
+  */
+
+  const handleToggleModelCutSelection = () => {
+    if (modelCut.uploadStatus !== "success") return
+    const sourceExtension = modelCut.filename?.toLowerCase().split(".").pop()
+    const selectionUsesSample = modelCut.projectEnabled || sourceExtension !== "ply"
+    if (selectionUsesSample && modelCut.sample.length === 0) {
+      showGlobalMessage("error", "后端未返回抽样点，无法选取设计区域")
+      return
+    }
+    const nextSelecting = !modelCut.isSelecting
+    modelCut.setSelecting(nextSelecting)
+    if (nextSelecting) eventBus.emit("switchTo3DView")
+  }
+
+  const handleRunModelCut = async () => {
+    const cutState = useModelCutStore.getState()
+    if (!cutState.cloudId || cutState.selectedPoints.length < 3 || cutState.cutStatus === "loading") return
+
+    cutAbortRef.current?.abort()
+    const controller = new AbortController()
+    cutAbortRef.current = controller
+    cutState.beginCut()
+    const requestCloudId = cutState.cloudId
+    try {
+      const result = await cutModel({
+        cloudId: requestCloudId,
+        blastPoints: cutState.selectedPoints,
+        alphaScale: cutState.alphaScale,
+        smoothIterations: cutState.smoothIterations,
+        maxEdgeFactor: cutState.maxEdgeFactor,
+      }, controller.signal)
+      if (useModelCutStore.getState().cloudId !== requestCloudId) return
+      clearSceneElements()
+      useModelCutStore.getState().completeCut(result)
+      setPlyFileUrl(result.modelUrl)
+      setFileType(FileType.MODEL)
+      eventBus.emit("startCanvasRendering")
+      showGlobalMessage("success", "设计区域生成成功")
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return
+      const message = error instanceof Error ? error.message : "模型刨切失败"
+      useModelCutStore.getState().failCut(message)
+      showGlobalMessage("error", `设计区域生成失败：${message}`)
+    } finally {
+      if (cutAbortRef.current === controller) cutAbortRef.current = null
+    }
+  }
+
+  const handleRestoreSourceModel = () => {
+    if (!sourceModelUrl) return
+    const sourceExtension = plyFile?.name.toLowerCase().split(".").pop()
+    modelCut.setSelecting(false)
+    modelCut.clearResult()
+    setPlyFileUrl(sourceExtension === "ply" ? sourceModelUrl : null)
+    setFileType(FileType.MODEL)
+    eventBus.emit("startCanvasRendering")
+    showGlobalMessage("success", "已恢复刨切前模型")
+  }
+
+  const handleDownloadCutModel = () => {
+    const downloadUrl = modelCut.result?.downloadUrl
+    if (!downloadUrl) return
+    const separator = downloadUrl.includes("?") ? "&" : "?"
+    window.open(`${downloadUrl}${separator}download=1`, "_blank", "noopener,noreferrer")
+  }
+
   const clearSceneElements = () => {
     try {
       localStorage.removeItem("slope-auto-params")
@@ -232,6 +363,8 @@ export default function Import() {
 
     useBlastAreaStore.getState().resetState()
     useNetworkStore.getState().resetState()
+    useModelCutStore.getState().setSelecting(false)
+    useModelCutStore.getState().clearPoints()
     eventBus.emit("clearAllSceneArtifacts")
   }
 
@@ -245,12 +378,15 @@ export default function Import() {
     if (!hasModel) return
 
     setShowDeleteConfirm(false)
+    uploadAbortRef.current?.abort()
+    cutAbortRef.current?.abort()
     clearSceneElements()
-    if (plyFileUrl) URL.revokeObjectURL(plyFileUrl)
+    new Set([plyFileUrl, sourceModelUrl]).forEach(revokeBlobUrl)
     modelOpacityRef.current = 100
     setModelOpacity(100)
     setOpacityInput("100")
     eventBus.setState("modelOpacity", 100)
+    useModelCutStore.getState().reset()
     resetModelState()
     eventBus.emit("clearModel")
     eventBus.emit("startCanvasRendering")
@@ -264,49 +400,42 @@ export default function Import() {
  * @param file - 用户上传的文件对象
  */
 const processFile = (file: File) => {
-  // 获取之前存储的PLY文件URL
-  const prevFileUrl = useModelStore.getState().plyFileUrl
-  // 如果存在之前的文件URL，则释放URL并清除模型
-  if (prevFileUrl) {
-    URL.revokeObjectURL(prevFileUrl)
-    eventBus.emit('clearModel')
-  }
+  const previousModelState = useModelStore.getState()
+  const projectEnabled = false
+  new Set([previousModelState.plyFileUrl, previousModelState.sourceModelUrl]).forEach(revokeBlobUrl)
+  clearSceneElements()
+  eventBus.emit('clearModel')
 
   const fileUrl = URL.createObjectURL(file)
+  const extension = file.name.toLowerCase().split('.').pop()
+  const canLoadDirectly = extension === 'ply'
 
-  // 显示加载模态框
-  setShowLoadingModal(true)
-  eventBus.setState('modelLoadStatus', 'loading')
+  importLoadingRef.current = canLoadDirectly
+  setShowLoadingModal(canLoadDirectly)
+  eventBus.setState('modelLoadStatus', canLoadDirectly ? 'loading' : 'complete')
   clearLoadingTimers()
-  loadingPollTimerRef.current = window.setInterval(() => {
-    const status = eventBus.getState('modelLoadStatus')
-    const currentModelFileName = sessionStorage.getItem('currentModelFileName')
-    if (status === 'complete' || currentModelFileName === fileUrl) {
+  if (canLoadDirectly) {
+    loadingPollTimerRef.current = window.setInterval(() => {
+      const status = eventBus.getState('modelLoadStatus')
+      const currentModelFileName = sessionStorage.getItem('currentModelFileName')
+      if (status === 'complete' || currentModelFileName === fileUrl) finishLoading()
+      if (status === 'error') finishLoading()
+    }, 300)
+    loadingFallbackTimerRef.current = window.setTimeout(() => {
+      console.warn('[Import] 模型加载完成事件超时，自动关闭导入弹窗')
       finishLoading()
-    }
-    if (status === 'error') {
-      finishLoading()
-    }
-  }, 300)
-  loadingFallbackTimerRef.current = window.setTimeout(() => {
-    console.warn('[Import] 模型加载完成事件超时，自动关闭导入弹窗')
-    finishLoading()
-  }, 30000)
+    }, 30000)
+  }
 
   setPlyFile(file)
   setPlyFileName(file.name)
-  setPlyFileUrl(fileUrl)
+  setPlyFileUrl(canLoadDirectly ? fileUrl : null)
+  setSourceModelUrl(fileUrl)
 
-  const extension = file.name.toLowerCase().split('.').pop()
-  if (extension === 'ply') {
-    if (!fileType || fileType === FileType.NONE) {
-      setFileType(FileType.MODEL)
-    }
-  } else {
-    setFileType(FileType.MODEL)
-  }
+  if (!fileType || fileType === FileType.NONE) setFileType(FileType.MODEL)
 
   eventBus.emit('startCanvasRendering')
+  void prepareModelForCut(file, projectEnabled)
 
   if (fileInputRef.current) fileInputRef.current.value = ''
 }
@@ -317,6 +446,53 @@ const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
   if (!file) return
   processFile(file)
 }
+
+  const modelCutReady = modelCut.uploadStatus === "success" && Boolean(modelCut.cloudId)
+  const canSelectModelCut = modelCutReady && hasModel && modelCut.cutStatus !== "loading"
+  const canRunModelCut =
+    modelCutReady && modelCut.selectedPoints.length >= 3 && modelCut.cutStatus !== "loading"
+  const modelCutStatusText =
+    modelCut.uploadStatus === "loading"
+      ? "模型解析中..."
+      : modelCut.cutStatus === "loading"
+        ? "设计区域生成中..."
+        : modelCut.uploadStatus === "error" || modelCut.cutStatus === "error"
+          ? modelCut.error || "处理失败"
+          : modelCutReady
+            ? `准备完成 · ${modelCut.pointCount.toLocaleString()} 点`
+            : null
+  const modelCutStatusColor =
+    modelCut.uploadStatus === "error" || modelCut.cutStatus === "error"
+      ? buttonColors.danger
+      : modelCutReady
+        ? "#0f766e"
+        : "#94a3b8"
+
+  const renderModelCutParamInput = (
+    label: string,
+    key: "alphaScale" | "smoothIterations" | "maxEdgeFactor",
+    min: number,
+    step: number
+  ) => (
+    <Block $style={propertyRowStyle}>
+      <span style={propertyLabelStyle}>{label}</span>
+      <Input
+        type="number"
+        min={min}
+        step={step}
+        value={String(modelCut[key])}
+        size={SIZE.compact}
+        disabled={modelCut.cutStatus === "loading"}
+        onChange={(event) => {
+          const numeric = Number(event.currentTarget.value)
+          if (!Number.isFinite(numeric)) return
+          const nextValue = key === "smoothIterations" ? Math.floor(numeric) : numeric
+          modelCut.setParameters({ [key]: Math.max(min, nextValue) })
+        }}
+        overrides={propertyInputOverrides}
+      />
+    </Block>
+  )
 
   return (
     <Block $style={{ flex: 1, display: "flex", flexDirection: "column" }}>
@@ -360,17 +536,18 @@ const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
           <Block marginBottom="0.75rem" marginTop="0.25rem">
             <InteractiveButton
               variant="primary"
+              disabled={modelCut.uploadStatus === "loading" || modelCut.cutStatus === "loading"}
               onClick={() => {
                 // 设置文件输入框的accept属性为所有支持的文件类型
                 if (fileInputRef.current) {
-                  fileInputRef.current.accept = ".ply,.xyz,.pts,.csv,.pcd,.gltf,.json,.bin,.jpg,.jpeg,.png,.gif,.bmp"
+                  fileInputRef.current.accept = ".ply,.xyz,.txt,.pts,.csv,.pcd,.gltf,.json,.bin,.jpg,.jpeg,.png,.gif,.bmp"
                 }
                 // 触发文件选择
                 fileInputRef.current?.click()
               }}
             >
               <div style={primaryButtonTextStyle}>
-                导入文件
+                {modelCut.uploadStatus === "loading" ? "准备中..." : "导入文件"}
               </div>
             </InteractiveButton>
             
@@ -412,27 +589,13 @@ const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
                 透明度
               </span>
               <Block $style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: "6px" }}>
-                <button
-                  type="button"
-                  aria-label="降低模型透明度"
-                  title="降低透明度"
-                  disabled={!hasModel || modelOpacity <= 0}
-                  onClick={() => updateModelOpacity(modelOpacity - 5)}
-                  className={css(
-                    !hasModel || modelOpacity <= 0
-                      ? opacityStepButtonDisabledStyle
-                      : opacityStepButtonStyle
-                  )}
-                >
-                  <Minus size={14} />
-                </button>
                 <Block $style={{ flex: 1, minWidth: 0 }}>
                   <Slider
                     min={0}
                     max={100}
                     step={1}
                     marks={false}
-                    disabled={!hasModel}
+                    disabled={!hasRenderableModel}
                     value={[modelOpacity]}
                     onChange={({ value }) => handleOpacityChange(value)}
                     overrides={{
@@ -454,37 +617,24 @@ const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
                     }}
                   />
                 </Block>
-                <button
-                  type="button"
-                  aria-label="提高模型透明度"
-                  title="提高透明度"
-                  disabled={!hasModel || modelOpacity >= 100}
-                  onClick={() => updateModelOpacity(modelOpacity + 5)}
-                  className={css(
-                    !hasModel || modelOpacity >= 100
-                      ? opacityStepButtonDisabledStyle
-                      : opacityStepButtonStyle
-                  )}
-                >
-                  <Plus size={14} />
-                </button>
                 <div
                   style={{
                     flex: "0 0 52px",
                     height: "28px",
                     display: "flex",
                     alignItems: "center",
-                    border: `1px solid ${hasModel ? "#cbd5e1" : "#e2e8f0"}`,
+                    border: `1px solid ${hasRenderableModel ? "#cbd5e1" : "#e2e8f0"}`,
                     borderRadius: "4px",
-                    backgroundColor: hasModel ? "#ffffff" : "#f8fafc",
+                    backgroundColor: hasRenderableModel ? "#ffffff" : "#f8fafc",
                     overflow: "hidden",
+                    justifyContent: "center",
                   }}
                 >
                   <input
                     type="text"
                     inputMode="numeric"
                     aria-label="模型透明度百分比"
-                    disabled={!hasModel}
+                    disabled={!hasRenderableModel}
                     value={opacityInput}
                     onChange={(event) => handleOpacityInputChange(event.currentTarget.value)}
                     onBlur={() => setOpacityInput(String(modelOpacity))}
@@ -493,44 +643,265 @@ const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
                     }}
                     onWheel={(event) => event.currentTarget.blur()}
                     style={{
-                      width: "34px",
+                      flex: "0 0 30px",
+                      width: "30px",
                       minWidth: 0,
                       height: "100%",
-                      padding: "0 0 0 4px",
+                      padding: 0,
                       border: 0,
                       outline: 0,
                       backgroundColor: "transparent",
-                      color: hasModel ? "#334155" : "#94a3b8",
+                      color: hasRenderableModel ? "#334155" : "#94a3b8",
                       fontSize: "11px",
                       fontWeight: 500,
-                      textAlign: "right",
+                      textAlign: "center",
                       fontVariantNumeric: "tabular-nums",
                       boxSizing: "border-box",
                     }}
                   />
-                  <span style={{ color: hasModel ? "#64748b" : "#94a3b8", fontSize: "11px" }}>%</span>
+                  <span
+                    style={{
+                      flex: "0 0 10px",
+                      color: hasRenderableModel ? "#64748b" : "#94a3b8",
+                      fontSize: "11px",
+                    }}
+                  >
+                    %
+                  </span>
                 </div>
               </Block>
             </Block>
 
-            <Block $style={{ display: "flex", gap: "8px", marginTop: "8px" }}>
-              <button
-                type="button"
-                disabled={!hasModel}
-                onClick={handleClearSceneElements}
-                className={css(hasModel ? adjustmentActionButtonStyle : adjustmentActionButtonDisabledStyle)}
-              >
-                清空
-              </button>
-              <button
-                type="button"
-                disabled={!hasModel}
-                onClick={() => setShowDeleteConfirm(true)}
-                className={css(hasModel ? adjustmentDeleteButtonStyle : adjustmentActionButtonDisabledStyle)}
-              >
-                删除
-              </button>
+            {hasModel && (
+              <Block $style={{ display: "flex", gap: "8px", marginTop: "8px" }}>
+                <button
+                  type="button"
+                  onClick={handleClearSceneElements}
+                  className={css(adjustmentActionButtonStyle)}
+                >
+                  清空内容
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowDeleteConfirm(true)}
+                  className={css(adjustmentDeleteButtonStyle)}
+                >
+                  删除模型
+                </button>
+              </Block>
+            )}
+          </Block>
+
+          <Block marginTop="1rem" marginBottom="0.75rem">
+            <Block $style={sectionTitleContainerStyle}>
+              <span style={sectionTitleBarStyle}></span>
+              <span style={sectionTitleStyle}>剖切三维模型</span>
             </Block>
+
+            {/* 坐标模式暂时隐藏，当前导入文件统一按工程坐标处理。
+            <Block
+              $style={{
+                display: "grid",
+                gridTemplateColumns: "72px minmax(0, 1fr)",
+                alignItems: "center",
+                gap: "8px",
+                marginBottom: "8px",
+              }}
+            >
+              <span style={propertyLabelStyle}>坐标模式</span>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  padding: "2px",
+                  borderRadius: "4px",
+                  backgroundColor: "#f1f5f9",
+                }}
+              >
+                {([
+                  { label: "工程坐标", enabled: false },
+                  { label: "经纬度投影", enabled: true },
+                ] as const).map((option) => {
+                  const active = modelCut.projectEnabled === option.enabled
+                  return (
+                    <button
+                      key={option.label}
+                      type="button"
+                      disabled={modelCut.uploadStatus === "loading" || modelCut.cutStatus === "loading"}
+                      onClick={() => handleProjectModeChange(option.enabled)}
+                      className={css({
+                        height: "28px",
+                        padding: "0 6px",
+                        border: 0,
+                        borderRadius: "3px",
+                        backgroundColor: active ? "#ffffff" : "transparent",
+                        color: active ? "#1f2937" : "#64748b",
+                        fontSize: "11px",
+                        fontWeight: active ? 600 : 500,
+                        cursor: "pointer",
+                        boxShadow: active ? "0 1px 2px rgba(15, 23, 42, 0.1)" : "none",
+                      })}
+                    >
+                      {option.label}
+                    </button>
+                  )
+                })}
+              </div>
+            </Block>
+            */}
+
+            {modelCutStatusText && (
+              <div
+                style={{
+                  marginBottom: "6px",
+                  color: modelCutStatusColor,
+                  fontSize: "11px",
+                  lineHeight: 1.5,
+                  overflowWrap: "anywhere",
+                }}
+              >
+                {modelCutStatusText}
+              </div>
+            )}
+
+            <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "8px" }}>
+              <button
+                type="button"
+                disabled={!canSelectModelCut}
+                onClick={handleToggleModelCutSelection}
+                className={css({
+                  ...adjustmentActionButtonStyle,
+                  flex: "1 1 auto",
+                  width: "100%",
+                  height: "34px",
+                  minHeight: "34px",
+                  padding: "8px 12px",
+                  borderRadius: "18px",
+                  fontWeight: 600,
+                  color: modelCut.isSelecting ? "#ffffff" : "#334155",
+                  borderColor: modelCut.isSelecting ? "#0f766e" : "rgba(148, 163, 184, 0.32)",
+                  backgroundColor: modelCut.isSelecting ? "#0f766e" : "#ffffff",
+                  cursor: canSelectModelCut ? "pointer" : "not-allowed",
+                  opacity: canSelectModelCut ? 1 : 0.7,
+                  ":hover": canSelectModelCut
+                    ? {
+                        backgroundColor: modelCut.isSelecting ? "#115e59" : "#f8fafc",
+                        borderColor: modelCut.isSelecting ? "#115e59" : "rgba(148, 163, 184, 0.42)",
+                      }
+                    : {},
+                })}
+              >
+                <Crosshair size={14} style={{ marginRight: "5px" }} />
+                {modelCut.isSelecting ? "完成选取" : "开始选取"}
+              </button>
+              {modelCut.selectedPoints.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="撤销上一个剖切区域点"
+                    title="撤销选点"
+                    disabled={modelCut.cutStatus === "loading"}
+                    onClick={modelCut.undoPoint}
+                    className={css(
+                      modelCut.cutStatus === "loading"
+                        ? opacityStepButtonDisabledStyle
+                        : opacityStepButtonStyle
+                    )}
+                  >
+                    <Undo2 size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="清空剖切区域点"
+                    title="清空选点"
+                    disabled={modelCut.cutStatus === "loading"}
+                    onClick={modelCut.clearPoints}
+                    className={css(
+                      modelCut.cutStatus === "loading"
+                        ? opacityStepButtonDisabledStyle
+                        : opacityStepButtonStyle
+                    )}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </>
+              )}
+            </div>
+
+            {modelCut.selectedPoints.length > 0 && (
+              <div style={{ ...tableContainerStyle, maxHeight: "150px", overflowY: "auto", marginBottom: "8px" }}>
+                <table style={{ ...tableStyle, tableLayout: "fixed" }}>
+                  <thead>
+                    <tr>
+                      <th style={{ ...tableHeaderStyle, width: "34px" }}>序号</th>
+                      <th style={tableHeaderStyle}>X</th>
+                      <th style={tableHeaderStyle}>Y</th>
+                      <th style={tableHeaderStyle}>Z</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {modelCut.selectedPoints.map((point, index) => (
+                      <tr key={`${index}:${point.x}:${point.y}:${point.z}`}>
+                        <td style={tableCellStyle}>{index + 1}</td>
+                        <td style={tableCellStyle}>{point.x.toFixed(3)}</td>
+                        <td style={tableCellStyle}>{point.y.toFixed(3)}</td>
+                        <td style={tableCellStyle}>{point.z.toFixed(3)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <details style={{ marginBottom: "8px" }}>
+              <summary
+                style={{
+                  padding: "5px 0",
+                  color: "#64748b",
+                  fontSize: "11px",
+                  fontWeight: 500,
+                  cursor: "pointer",
+                }}
+              >
+                高级参数
+              </summary>
+              <Block $style={propertyPanelStyle}>
+                {renderModelCutParamInput("边界倍数", "alphaScale", 0.1, 0.1)}
+                {renderModelCutParamInput("平滑次数", "smoothIterations", 0, 1)}
+                {renderModelCutParamInput("最大边长倍数", "maxEdgeFactor", 0.1, 0.1)}
+              </Block>
+            </details>
+
+            <div
+              className={css(canRunModelCut ? primaryButtonStyle : primaryDisabledStyle)}
+              onClick={canRunModelCut ? () => { void handleRunModelCut() } : undefined}
+              style={{ cursor: canRunModelCut ? "pointer" : "not-allowed" }}
+            >
+              <div style={canRunModelCut ? primaryButtonTextStyle : disabledTextStyle}>
+                {modelCut.cutStatus === "loading" ? "生成中..." : "生成剖切区域"}
+              </div>
+            </div>
+
+            {modelCut.result && (
+              <div style={{ display: "flex", gap: "8px", marginTop: "8px" }}>
+                <button
+                  type="button"
+                  onClick={handleRestoreSourceModel}
+                  className={css(adjustmentActionButtonStyle)}
+                >
+                  <RotateCcw size={13} style={{ marginRight: "5px" }} />
+                  恢复模型
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadCutModel}
+                  className={css(adjustmentActionButtonStyle)}
+                >
+                  <Download size={13} style={{ marginRight: "5px" }} />
+                  下载结果
+                </button>
+              </div>
+            )}
           </Block>
 
         </Block>

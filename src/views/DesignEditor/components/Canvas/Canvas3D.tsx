@@ -11,6 +11,7 @@ import * as XLSX from "xlsx"
 import { createAxesHelperWithLabels } from "~/utils/axesHelper"
 import { useSelectionStore } from "~/store/selectionStore"
 import { useBlastAreaStore } from "~/store/blastAreaStore"
+import { useModelCutStore } from "~/store/modelCutStore"
 
 interface Canvas3DProps {
   canvasRef?: React.RefObject<HTMLDivElement>
@@ -76,6 +77,20 @@ const getCurrentModelOpacity = () => {
     ? Math.max(0, Math.min(1, opacityPercent / 100))
     : 1
 }
+const shouldUseModelCutSample = () => {
+  const state = useModelCutStore.getState()
+  const extension = state.filename?.toLowerCase().split(".").pop() ?? ""
+  return state.projectEnabled || (extension !== "" && extension !== "ply")
+}
+const isModelCutSampleActive = () => {
+  const state = useModelCutStore.getState()
+  return (
+    shouldUseModelCutSample() &&
+    state.uploadStatus === "success" &&
+    state.cutStatus !== "success" &&
+    state.sample.length > 0
+  )
+}
 type SelectionMode = 'rectangle' | 'circle';
 interface BoundaryLineData {
   type: string;
@@ -125,6 +140,12 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
   const setSelectionData = useSelectionStore((state) => state.setSelectionData)
   const clearSelectionData = useSelectionStore((state) => state.clearSelection)
   const setParamValues = useBlastAreaStore((state) => state.setParamValues)
+  const modelCutIsSelecting = useModelCutStore((state) => state.isSelecting)
+  const modelCutProjectEnabled = useModelCutStore((state) => state.projectEnabled)
+  const modelCutUploadStatus = useModelCutStore((state) => state.uploadStatus)
+  const modelCutStatus = useModelCutStore((state) => state.cutStatus)
+  const modelCutSample = useModelCutStore((state) => state.sample)
+  const modelCutSelectedPoints = useModelCutStore((state) => state.selectedPoints)
   const [shouldRender, setShouldRender] = useState(() => {
     return eventBus.getState('shouldRender') || false;
   });
@@ -150,6 +171,10 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
   const pendingHoleDisplayDataRef = useRef<DisplayHolesPayload | null>(null);
   const holeSurfaceZCacheRef = useRef<Map<string, number>>(new Map());
   const holeSurfaceZIndexRef = useRef<SurfaceZGridIndex | null>(null);
+  const modelCutSampleRef = useRef<THREE.Points | null>(null)
+  const modelCutMarkersRef = useRef<Array<THREE.Mesh | THREE.Sprite>>([])
+  const modelCutBoundaryRef = useRef<THREE.Line | null>(null)
+  const modelCutPointerDownRef = useRef<THREE.Vector2 | null>(null)
   const lastSelectedIndicesRef = useRef<number[]>([]);
   const modelReadyRef = useRef<boolean>(false);
   const axesHelperRef = useRef<THREE.Group | null>(null);
@@ -242,6 +267,88 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
   const mouseDownTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const mouseMoveDebounceRef = useRef<NodeJS.Timeout | null>(null);
   const animationFrameRef = useRef<number | null>(null);
+
+  const clearModelCutSample = useCallback(() => {
+    const sample = modelCutSampleRef.current
+    if (!sample) return
+    sceneRef.current?.remove(sample)
+    sample.geometry.dispose()
+    if (sample.material instanceof THREE.Material) sample.material.dispose()
+    modelCutSampleRef.current = null
+  }, [])
+
+  const clearModelCutSelectionObjects = useCallback(() => {
+    modelCutMarkersRef.current.forEach((object) => {
+      sceneRef.current?.remove(object)
+      if (object instanceof THREE.Mesh) object.geometry.dispose()
+      if (object.material instanceof THREE.Material) {
+        if (object.material instanceof THREE.SpriteMaterial) object.material.map?.dispose()
+        object.material.dispose()
+      }
+    })
+    modelCutMarkersRef.current = []
+
+    if (modelCutBoundaryRef.current) {
+      sceneRef.current?.remove(modelCutBoundaryRef.current)
+      modelCutBoundaryRef.current.geometry.dispose()
+      if (modelCutBoundaryRef.current.material instanceof THREE.Material) {
+        modelCutBoundaryRef.current.material.dispose()
+      }
+      modelCutBoundaryRef.current = null
+    }
+  }, [])
+
+  const renderModelCutSelection = useCallback((points: Array<{ x: number; y: number; z: number }>) => {
+    clearModelCutSelectionObjects()
+    if (!sceneRef.current || points.length === 0) {
+      needsUpdateRef.current = true
+      return
+    }
+
+    const targetObject = modelCutSampleRef.current ?? plyMeshRef.current
+    const targetBounds = targetObject ? new THREE.Box3().setFromObject(targetObject) : null
+    const targetSize = targetBounds?.getSize(new THREE.Vector3()) ?? new THREE.Vector3(10, 10, 10)
+    const maxDimension = Math.max(targetSize.x, targetSize.y, targetSize.z, 1)
+    const markerRadius = Math.max(0.02, maxDimension * 0.002)
+
+    points.forEach((point, index) => {
+      const geometry = new THREE.SphereGeometry(markerRadius, 18, 18)
+      const material = new THREE.MeshBasicMaterial({
+        color: index === 0 ? 0x0f766e : 0x14b8a6,
+        depthTest: false,
+        depthWrite: false,
+      })
+      const marker = new THREE.Mesh(geometry, material)
+      marker.position.set(point.x, point.y, point.z)
+      marker.renderOrder = 1300
+      sceneRef.current?.add(marker)
+      modelCutMarkersRef.current.push(marker)
+
+      const label = createLabelSprite(String(index + 1), "#0f766e", markerRadius * 7)
+      label.position.set(point.x, point.y, point.z + markerRadius * 2.8)
+      label.renderOrder = 1301
+      sceneRef.current?.add(label)
+      modelCutMarkersRef.current.push(label)
+    })
+
+    if (points.length >= 2) {
+      const linePoints = points.map((point) => new THREE.Vector3(point.x, point.y, point.z))
+      if (points.length >= 3) linePoints.push(linePoints[0].clone())
+      const geometry = new THREE.BufferGeometry().setFromPoints(linePoints)
+      const material = new THREE.LineBasicMaterial({
+        color: 0x0f766e,
+        transparent: true,
+        opacity: 0.95,
+        depthTest: false,
+        depthWrite: false,
+      })
+      const boundary = new THREE.Line(geometry, material)
+      boundary.renderOrder = 1299
+      sceneRef.current.add(boundary)
+      modelCutBoundaryRef.current = boundary
+    }
+    needsUpdateRef.current = true
+  }, [clearModelCutSelectionObjects, createLabelSprite])
 
   const restoreOriginalVertexColors = useCallback(() => {
     if (!plyMeshRef.current) return
@@ -508,6 +615,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
       points.receiveShadow = false;
       sceneRef.current?.add(points);
       plyMeshRef.current = points;
+      points.visible = !isModelCutSampleActive()
       const boundingBox = new THREE.Box3().setFromObject(points);
       const center = boundingBox.getCenter(new THREE.Vector3());
       const size = boundingBox.getSize(new THREE.Vector3());
@@ -636,6 +744,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
 
         sceneRef.current?.add(points);
         plyMeshRef.current = points;
+        points.visible = !isModelCutSampleActive()
       } else {
 
         geometry.computeVertexNormals();
@@ -659,6 +768,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
         }
         sceneRef.current?.add(mesh);
         plyMeshRef.current = mesh;
+        mesh.visible = !isModelCutSampleActive()
       }
       const boundingBox = new THREE.Box3().setFromObject(plyMeshRef.current!);
       const center = boundingBox.getCenter(new THREE.Vector3());
@@ -730,6 +840,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
       const mesh = new THREE.Mesh(geometry, material);
       sceneRef.current?.add(mesh);
       plyMeshRef.current = mesh;
+      mesh.visible = !isModelCutSampleActive()
       cameraRef.current!.position.set(0, 0, 15);
       cameraRef.current!.lookAt(0, 0, 0);
       if (controlsRef.current) {
@@ -801,11 +912,13 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
       modelReadyRef.current = false;
       needsUpdateRef.current = true;
       materialRef.current = null;
+      clearModelCutSample()
+      clearModelCutSelectionObjects()
       rendererRef.current?.clear(true, true, true);
     };
     const off = eventBus.on('clearModel', clear);
     return () => { off(); };
-  }, [clearSelectionData]);
+  }, [clearModelCutSample, clearModelCutSelectionObjects, clearSelectionData]);
 
   const renderSceneWithAxes = useCallback(() => {
     if (!rendererRef.current || !sceneRef.current || !cameraRef.current) return
@@ -902,8 +1015,12 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
           mat.needsUpdate = true;
           materialRef.current = mat;
         }
-      } else {
+      } else if (!modelCutSampleRef.current) {
         console.warn('[Canvas3D] materialRef和plyMeshRef都为空，无法设置透明度');
+      }
+      if (modelCutSampleRef.current?.material instanceof THREE.PointsMaterial) {
+        modelCutSampleRef.current.material.opacity = opacity
+        modelCutSampleRef.current.material.needsUpdate = true
       }
       renderSceneWithAxes();
     });
@@ -1072,7 +1189,46 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
     })
   }, [])
 
+  const pickModelCutPoint = useCallback((event: MouseEvent) => {
+    const cutState = useModelCutStore.getState()
+    if (!cutState.isSelecting || !cameraRef.current || !rendererRef.current) return false
+
+    const target = shouldUseModelCutSample() ? modelCutSampleRef.current : plyMeshRef.current
+    if (!target) return true
+
+    const rect = rendererRef.current.domElement.getBoundingClientRect()
+    const mouse = new THREE.Vector2(
+      ((event.clientX - rect.left) / rect.width) * 2 - 1,
+      -((event.clientY - rect.top) / rect.height) * 2 + 1
+    )
+    const raycaster = new THREE.Raycaster()
+    if (target instanceof THREE.Points) {
+      const size = new THREE.Box3().setFromObject(target).getSize(new THREE.Vector3())
+      raycaster.params.Points.threshold = Math.max(Math.max(size.x, size.y, size.z) * 0.006, 0.05)
+    }
+    raycaster.setFromCamera(mouse, cameraRef.current)
+    const intersections = raycaster.intersectObject(target, true)
+    if (intersections.length === 0) return true
+
+    const point = intersections[0].point
+    const previous = cutState.selectedPoints[cutState.selectedPoints.length - 1]
+    if (previous) {
+      const duplicateDistance = point.distanceTo(new THREE.Vector3(previous.x, previous.y, previous.z))
+      if (duplicateDistance < 1e-6) return true
+    }
+    cutState.addPoint({ x: point.x, y: point.y, z: point.z })
+    return true
+  }, [])
+
   const onMouseClick = useCallback((event: MouseEvent) => {
+
+    if (useModelCutStore.getState().isSelecting) {
+      const pointerDown = modelCutPointerDownRef.current
+      modelCutPointerDownRef.current = null
+      if (pointerDown && pointerDown.distanceTo(new THREE.Vector2(event.clientX, event.clientY)) > 4) return
+      pickModelCutPoint(event)
+      return
+    }
 
     if (slopePointSelectionModeRef.current.enabled && plyMeshRef.current && sceneRef.current && cameraRef.current && rendererRef.current) {
       const rect = rendererRef.current.domElement.getBoundingClientRect();
@@ -1304,9 +1460,13 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
 
       return;
     }
-  }, []);
+  }, [pickModelCutPoint]);
   const onMouseDown = useCallback((event: MouseEvent) => {
     if (!rendererRef.current) return;
+    if (useModelCutStore.getState().isSelecting) {
+      modelCutPointerDownRef.current = new THREE.Vector2(event.clientX, event.clientY)
+      return
+    }
     if (slopePointSelectionModeRef.current.enabled) {
       return;
     }
@@ -2198,6 +2358,8 @@ const generateMeshBoundaryLines = useCallback(async () => {
     const generateBoundarySub = eventBus.on('generateBoundaryLines', generateBoundaryLines);
     const generateMeshBoundarySub = eventBus.on('generateMeshBoundaryLines', generateMeshBoundaryLines);
     const clearAllSub = eventBus.on('clearAllSceneArtifacts', () => {
+      useModelCutStore.getState().setSelecting(false)
+      useModelCutStore.getState().clearPoints()
       clearAllSceneArtifacts()
     })
     const drawSlopeLinesSub = eventBus.on('drawSlopeLines', (data: {
@@ -2517,6 +2679,88 @@ const generateMeshBoundaryLines = useCallback(async () => {
       disposeAxesOverlay();
     };
   }, [shouldRender, initThreeJS, disposeAxesOverlay]);
+  useEffect(() => {
+    if (!shouldRender || !sceneRef.current) return
+
+    clearModelCutSample()
+    const showModelCutSample =
+      shouldUseModelCutSample() &&
+      modelCutUploadStatus === "success" &&
+      modelCutStatus !== "success" &&
+      modelCutSample.length > 0
+
+    if (plyMeshRef.current) plyMeshRef.current.visible = !showModelCutSample
+    if (!showModelCutSample) {
+      needsUpdateRef.current = true
+      return
+    }
+
+    const positions = new Float32Array(modelCutSample.length * 3)
+    modelCutSample.forEach((point, index) => {
+      positions[index * 3] = point.x
+      positions[index * 3 + 1] = point.y
+      positions[index * 3 + 2] = point.z
+    })
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3))
+    geometry.computeBoundingBox()
+    const bounds = geometry.boundingBox ?? new THREE.Box3().setFromBufferAttribute(geometry.getAttribute("position") as THREE.BufferAttribute)
+    const size = bounds.getSize(new THREE.Vector3())
+    const center = bounds.getCenter(new THREE.Vector3())
+    const maxDimension = Math.max(size.x, size.y, size.z, 1)
+    const material = new THREE.PointsMaterial({
+      color: 0x64748b,
+      size: Math.max(maxDimension / 650, 0.03),
+      sizeAttenuation: true,
+      transparent: true,
+      opacity: getCurrentModelOpacity(),
+    })
+    const sampleObject = new THREE.Points(geometry, material)
+    sampleObject.renderOrder = 1100
+    sceneRef.current.add(sampleObject)
+    modelCutSampleRef.current = sampleObject
+
+    if (cameraRef.current && controlsRef.current) {
+      const fov = cameraRef.current.fov * (Math.PI / 180)
+      const distance = Math.max(maxDimension / Math.sin(fov / 2) / 2, 1)
+      cameraRef.current.position.set(
+        center.x + distance,
+        center.y + distance * 0.55,
+        center.z + distance * 0.35
+      )
+      cameraRef.current.lookAt(center)
+      controlsRef.current.target.copy(center)
+      controlsRef.current.update()
+    }
+    needsUpdateRef.current = true
+
+    return () => {
+      clearModelCutSample()
+      if (plyMeshRef.current) plyMeshRef.current.visible = true
+    }
+  }, [
+    shouldRender,
+    modelCutProjectEnabled,
+    modelCutUploadStatus,
+    modelCutStatus,
+    modelCutSample,
+    clearModelCutSample,
+  ])
+  useEffect(() => {
+    if (!shouldRender || !sceneRef.current) return
+    renderModelCutSelection(modelCutSelectedPoints)
+    return () => clearModelCutSelectionObjects()
+  }, [
+    shouldRender,
+    modelCutSelectedPoints,
+    renderModelCutSelection,
+    clearModelCutSelectionObjects,
+  ])
+  useEffect(() => {
+    if (!rendererRef.current) return
+    rendererRef.current.domElement.style.cursor = modelCutIsSelecting ? "crosshair" : "grab"
+    if (modelCutIsSelecting) slopePointSelectionModeRef.current.enabled = false
+  }, [modelCutIsSelecting, shouldRender])
   useEffect(() => {
     if (shouldRender && sceneRef.current) {
       loadContent();

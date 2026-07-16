@@ -41,12 +41,17 @@ export default function () {
   }, [blastAreaPlaneOpen])
 
   useEffect(() => {
-    const unsubscribe = eventBus.on("modelLoadComplete", () => {
+    const show3DView = () => {
       setBlastAreaPlaneOpen(false)
       setIs3D(true)
       setIs2D(false)
-    })
-    return () => unsubscribe()
+    }
+    const modelLoadSub = eventBus.on("modelLoadComplete", show3DView)
+    const explicitSwitchSub = eventBus.on("switchTo3DView", show3DView)
+    return () => {
+      modelLoadSub()
+      explicitSwitchSub()
+    }
   }, [setBlastAreaPlaneOpen])
 
   return (

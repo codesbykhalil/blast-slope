@@ -627,7 +627,6 @@ export default function Network() {
       setInitiations([])
       setShowOrderChart(false)
       setHasModified(false)
-      setHasHolesData(false)
     }
   }, [setResult, setNetworkData, setInitiations, setShowOrderChart])
   useEffect(() => {

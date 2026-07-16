@@ -4,6 +4,7 @@ import { useStyletron } from "baseui"
 import { Download, Eye, EyeOff, Trash2 } from "lucide-react"
 import eventBus from "~/utils/eventBus"
 import { useBlastAreaStore } from "~/store/blastAreaStore"
+import { useModelCutStore } from "~/store/modelCutStore"
 import ConfirmDialog from "~/views/DesignEditor/components/ConfirmDialog"
 import {
   FloatingSnapDockLine,
@@ -273,6 +274,8 @@ export default function Toolbar({ is3D }: ToolbarProps) {
       console.warn("[Toolbar] 清除持久化布孔/爆区数据失败:", error)
     }
     resetBlastAreaState()
+    useModelCutStore.getState().setSelecting(false)
+    useModelCutStore.getState().clearPoints()
     eventBus.emit('clearAllSceneArtifacts')
   }
 
