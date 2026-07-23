@@ -27,6 +27,31 @@ export interface ModelCutUploadData {
   sample: ModelCutPoint[]
 }
 
+export type ModelCutCoordinate = [number, number, number]
+export type ModelCutLineIndex = [number, number]
+export type ModelCutColor = [number, number, number]
+
+export interface ModelCutLineGroup {
+  type: string
+  points: ModelCutCoordinate[]
+  lines: ModelCutLineIndex[]
+  color: ModelCutColor
+}
+
+export interface ModelCutOutlineStatistics {
+  pointCount: number
+  faceCount: number
+  meshBoundaryCount: number
+  slopeBoundaryCount: number
+  boundaryVertexCount: number
+}
+
+export interface ModelCutOutline {
+  meshBoundaryLines: ModelCutLineGroup[]
+  slopeBoundaryLines: ModelCutLineGroup[]
+  statistics: ModelCutOutlineStatistics
+}
+
 export interface ModelCutResult {
   resultId: string
   modelUrl: string
@@ -36,6 +61,7 @@ export interface ModelCutResult {
   faceCount: number
   clippedCount: number
   boundaryCount: number
+  outline: ModelCutOutline | null
 }
 
 export interface ModelCutUploadOptions {
@@ -71,6 +97,183 @@ function parsePoint(value: unknown): ModelCutPoint | null {
   const y = Number(value[1])
   const z = Number(value[2])
   return Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z) ? { x, y, z } : null
+}
+
+function parseCoordinate(value: unknown): ModelCutCoordinate | null {
+  const point = parsePoint(value)
+  return point ? [point.x, point.y, point.z] : null
+}
+
+function parseLineIndex(value: unknown, pointCount: number): ModelCutLineIndex | null {
+  if (!Array.isArray(value) || value.length < 2) return null
+  const start = Number(value[0])
+  const end = Number(value[1])
+  if (!Number.isInteger(start) || !Number.isInteger(end)) return null
+  if (start < 0 || end < 0 || start >= pointCount || end >= pointCount || start === end) return null
+  return [start, end]
+}
+
+function parseColor(value: unknown, fallback: ModelCutColor): ModelCutColor {
+  if (!Array.isArray(value) || value.length < 3) return fallback
+  const color = value.slice(0, 3).map((channel) => Number(channel))
+  return color.every(Number.isFinite)
+    ? [
+        Math.max(0, Math.min(1, color[0])),
+        Math.max(0, Math.min(1, color[1])),
+        Math.max(0, Math.min(1, color[2])),
+      ]
+    : fallback
+}
+
+function parseLineGroup(value: unknown): ModelCutLineGroup | null {
+  const record = asRecord(value)
+  const parsedPoints = Array.isArray(record.points) ? record.points.map(parseCoordinate) : []
+  if (parsedPoints.some((point) => point === null)) return null
+  const points = parsedPoints as ModelCutCoordinate[]
+  if (points.length < 2) return null
+
+  const lines = Array.isArray(record.lines)
+    ? record.lines
+        .map((line) => parseLineIndex(line, points.length))
+        .filter((line): line is ModelCutLineIndex => line !== null)
+    : []
+  if (lines.length === 0) return null
+
+  const type = String(record.type ?? "")
+  const fallbackColor: ModelCutColor =
+    type === "upper_boundary" ? [1, 0.5, 0] :
+    type === "lower_boundary" ? [0, 0.8, 1] :
+    [1, 0, 0]
+  return {
+    type,
+    points,
+    lines,
+    color: parseColor(record.color, fallbackColor),
+  }
+}
+
+function parseOutline(value: unknown): ModelCutOutline | null {
+  const record = asRecord(value)
+  const meshBoundaryLines = Array.isArray(record.mesh_boundary_lines)
+    ? record.mesh_boundary_lines
+        .map(parseLineGroup)
+        .filter((group): group is ModelCutLineGroup => group !== null)
+    : []
+  const slopeBoundaryLines = Array.isArray(record.slope_boundary_lines)
+    ? record.slope_boundary_lines
+        .map(parseLineGroup)
+        .filter((group): group is ModelCutLineGroup => group !== null)
+    : []
+  if (meshBoundaryLines.length === 0 && slopeBoundaryLines.length === 0) return null
+
+  const statistics = asRecord(record.statistics)
+  return {
+    meshBoundaryLines,
+    slopeBoundaryLines,
+    statistics: {
+      pointCount: toFiniteNumber(statistics.point_count),
+      faceCount: toFiniteNumber(statistics.face_count),
+      meshBoundaryCount: toFiniteNumber(statistics.mesh_boundary_count),
+      slopeBoundaryCount: toFiniteNumber(statistics.slope_boundary_count),
+      boundaryVertexCount: toFiniteNumber(statistics.boundary_vertex_count),
+    },
+  }
+}
+
+function colorToHex(color: ModelCutColor) {
+  return `#${color
+    .map((channel) => Math.round(channel * 255).toString(16).padStart(2, "0"))
+    .join("")}`
+}
+
+function getCoordinateBounds(points: ModelCutCoordinate[]) {
+  const min: ModelCutCoordinate = [Infinity, Infinity, Infinity]
+  const max: ModelCutCoordinate = [-Infinity, -Infinity, -Infinity]
+  points.forEach((point) => {
+    for (let axis = 0; axis < 3; axis += 1) {
+      min[axis] = Math.min(min[axis], point[axis])
+      max[axis] = Math.max(max[axis], point[axis])
+    }
+  })
+  return {
+    min,
+    max,
+    size: [max[0] - min[0], max[1] - min[1], max[2] - min[2]] as ModelCutCoordinate,
+  }
+}
+
+function haveSamePointSet(first: ModelCutCoordinate[], second: ModelCutCoordinate[]) {
+  if (first.length !== second.length) return false
+  const key = (point: ModelCutCoordinate) => point.map((value) => value.toFixed(6)).join(",")
+  const firstKeys = new Set(first.map(key))
+  return firstKeys.size === new Set(second.map(key)).size && second.every((point) => firstKeys.has(key(point)))
+}
+
+function debugModelCutOutline(
+  resultId: string,
+  rawOutline: unknown,
+  outline: ModelCutOutline | null
+) {
+  const raw = asRecord(rawOutline)
+  const rawMeshGroups = Array.isArray(raw.mesh_boundary_lines) ? raw.mesh_boundary_lines : []
+  const rawSlopeGroups = Array.isArray(raw.slope_boundary_lines) ? raw.slope_boundary_lines : []
+  const groups = outline
+    ? [...outline.meshBoundaryLines, ...outline.slopeBoundaryLines]
+    : []
+
+  console.groupCollapsed(`[ModelCutOutline] ${resultId || "unknown result"}`)
+  console.info("Raw outline response", {
+    returned: Object.keys(raw).length > 0,
+    keys: Object.keys(raw),
+    meshBoundaryGroupCount: rawMeshGroups.length,
+    slopeBoundaryGroupCount: rawSlopeGroups.length,
+  })
+
+  if (!outline) {
+    console.warn("No valid outline groups were parsed from the response")
+    console.groupEnd()
+    return
+  }
+
+  console.info("Outline statistics", outline.statistics)
+  console.table(groups.map((group) => {
+    const bounds = getCoordinateBounds(group.points)
+    return {
+      type: group.type || "mesh_boundary",
+      color: colorToHex(group.color),
+      pointCount: group.points.length,
+      segmentCount: group.lines.length,
+      min: bounds.min.join(", "),
+      max: bounds.max.join(", "),
+      size: bounds.size.join(", "),
+    }
+  }))
+
+  groups.forEach((group) => {
+    console.groupCollapsed(`Line group: ${group.type || "mesh_boundary"}`)
+    console.info("Color", { rgb: group.color, hex: colorToHex(group.color) })
+    console.info("Bounds", getCoordinateBounds(group.points))
+    console.info("First 5 points", group.points.slice(0, 5))
+    console.info("First 5 line indices", group.lines.slice(0, 5))
+    console.groupEnd()
+  })
+
+  const upperGroups = outline.slopeBoundaryLines.filter((group) => group.type === "upper_boundary")
+  const lowerGroups = outline.slopeBoundaryLines.filter((group) => group.type === "lower_boundary")
+  if (upperGroups.length === 0) console.warn("upper_boundary (slope crest) was not returned or was invalid")
+  if (lowerGroups.length === 0) console.warn("lower_boundary (slope toe) was not returned or was invalid")
+
+  upperGroups.concat(lowerGroups).forEach((slopeGroup) => {
+    if (outline.meshBoundaryLines.some((meshGroup) => haveSamePointSet(slopeGroup.points, meshGroup.points))) {
+      console.warn(`${slopeGroup.type} has the same coordinate set as a mesh boundary group`)
+    }
+  })
+  upperGroups.forEach((upperGroup) => {
+    if (lowerGroups.some((lowerGroup) => haveSamePointSet(upperGroup.points, lowerGroup.points))) {
+      console.warn("upper_boundary and lower_boundary have the same coordinate set")
+    }
+  })
+  console.groupEnd()
 }
 
 function parseBounds(value: unknown): ModelCutBounds | null {
@@ -170,6 +373,8 @@ export async function cutModel(
   const modelPath = String(data.model_url ?? "")
   const downloadPath = String(data.download_url ?? modelPath)
   if (!resultId || !modelPath) throw new Error("模型刨切响应缺少结果地址")
+  const outline = parseOutline(data.outline)
+  debugModelCutOutline(resultId, data.outline, outline)
 
   return {
     resultId,
@@ -180,5 +385,6 @@ export async function cutModel(
     faceCount: toFiniteNumber(data.face_count),
     clippedCount: toFiniteNumber(data.clipped_count),
     boundaryCount: toFiniteNumber(data.boundary_count),
+    outline,
   }
 }

@@ -27,6 +27,8 @@ interface BlastParams {
   unitConsumption: string; // 单耗
 }
 
+export const DEFAULT_BENCH_HEIGHT_METERS = 5;
+
 type ManualBoundaryTypeValue = 'FREE_FACE' | 'VARIABLE' | 'PERMANENT' | '-';
 export type BlastAreaPlaneSegmentType = 'FREE_FACE' | 'VARIABLE' | 'PERMANENT';
 
@@ -171,9 +173,9 @@ const defaultBoundarySegmentTypes: Array<'FREE_FACE' | 'VARIABLE' | 'PERMANENT'>
 ];
 
 const defaultParamValues: BlastParams = {
-  superDepth: '',
+  superDepth: '0.15',
   slopeAngle: '',
-  benchHeight: '',
+  benchHeight: String(DEFAULT_BENCH_HEIGHT_METERS),
   holeSpacing: '',
   rowSpacing: '',
   minResistanceLine: '',

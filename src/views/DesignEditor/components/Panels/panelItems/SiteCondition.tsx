@@ -8,6 +8,7 @@ import Scrollable from "~/components/Scrollable"
 import eventBus from "~/utils/eventBus"
 import siteConditionApi, { SaveSiteConditionRequest } from "~/api/siteCondition"
 import { useUserStore } from "~/store/userStore"
+import { useBlastAreaStore } from "~/store/blastAreaStore"
 import ProjectManager from "~/utils/projectManager"
 import { getProjectData, readStoredBlastLevel, syncProjectDataFromStores, updateProjectData } from "~/utils/projectDataManager"
 import {
@@ -37,17 +38,19 @@ import {
   parameterDesignValueCellStyle,
 } from "~/styles/paramInputStyles"
 
-type SectionKey = "explosive" | "mainHole" | "perimeterHole" | "bufferHole"
+type SectionKey = "explosive" | "mainHole" | "perimeterHole" | "bufferHole" | "other"
 type ExplosiveKey = "type" | "density" | "velocity" | "heat"
-type MainHoleKey = "diameter" | "chargeDiameter" | "unitConsumption" | "densityCoefficient"
+type MainHoleKey = "diameter" | "chargeDiameter" | "densityCoefficient"
 type PerimeterHoleKey = "diameter" | "chargeDiameter" | "overDepthCoefficient" | "type"
 type BufferHoleKey = "diameter" | "chargeDiameter" | "overDepthCoefficient"
+type OtherKey = "benchHeight" | "unitConsumption"
 
 interface ParameterDesignState {
   explosive: Record<ExplosiveKey, string>
   mainHole: Record<MainHoleKey, string>
   perimeterHole: Record<PerimeterHoleKey, string>
   bufferHole: Record<BufferHoleKey, string>
+  other: Record<OtherKey, string>
 }
 
 interface CollapsibleSectionProps {
@@ -78,7 +81,6 @@ const initialParameterState: ParameterDesignState = {
   mainHole: {
     diameter: "90",
     chargeDiameter: "70",
-    unitConsumption: "",
     densityCoefficient: "1.25",
   },
   perimeterHole: {
@@ -92,6 +94,10 @@ const initialParameterState: ParameterDesignState = {
     chargeDiameter: "50",
     overDepthCoefficient: "0.1",
   },
+  other: {
+    benchHeight: "5",
+    unitConsumption: "",
+  },
 }
 
 const emptyParameterState: ParameterDesignState = {
@@ -104,7 +110,6 @@ const emptyParameterState: ParameterDesignState = {
   mainHole: {
     diameter: "",
     chargeDiameter: "",
-    unitConsumption: "",
     densityCoefficient: "",
   },
   perimeterHole: {
@@ -118,6 +123,10 @@ const emptyParameterState: ParameterDesignState = {
     chargeDiameter: "",
     overDepthCoefficient: "",
   },
+  other: {
+    benchHeight: "",
+    unitConsumption: "",
+  },
 }
 
 const preventWheelChange = (event: React.WheelEvent<HTMLInputElement>) => {
@@ -130,6 +139,7 @@ function cloneParameterState(state: ParameterDesignState) {
     mainHole: { ...state.mainHole },
     perimeterHole: { ...state.perimeterHole },
     bufferHole: { ...state.bufferHole },
+    other: { ...state.other },
   }
 }
 
@@ -363,8 +373,14 @@ function NativeTableSelect({
 export default function SiteCondition() {
   const [css] = useStyletron()
   const setIsSidebarOpen = useSetIsSidebarOpen()
+  const setBlastAreaParamValues = useBlastAreaStore((state) => state.setParamValues)
 
-  const [params, setParams] = useState<ParameterDesignState>(() => cloneParameterState(initialParameterState))
+  const [params, setParams] = useState<ParameterDesignState>(() => {
+    const initial = cloneParameterState(initialParameterState)
+    const storedCoefficient = String(useBlastAreaStore.getState().paramValues.superDepth ?? "").trim()
+    if (storedCoefficient) initial.perimeterHole.overDepthCoefficient = storedCoefficient
+    return initial
+  })
   const [calculationText, setCalculationText] = useState("")
   const [isCalculating, setIsCalculating] = useState(false)
 
@@ -400,7 +416,22 @@ export default function SiteCondition() {
     setCalculationText("")
   }
 
-  const { explosive, mainHole, perimeterHole, bufferHole } = params
+  const setOther = (nextOther: ParameterDesignState["other"]) => {
+    setParams((current) => ({
+      ...current,
+      other: nextOther,
+    }))
+    setCalculationText("")
+  }
+
+  const { explosive, mainHole, perimeterHole, bufferHole, other } = params
+  useEffect(() => {
+    setBlastAreaParamValues({
+      superDepth: perimeterHole.overDepthCoefficient,
+      benchHeight: other.benchHeight,
+    })
+  }, [other.benchHeight, perimeterHole.overDepthCoefficient, setBlastAreaParamValues])
+
   const requiredValues = [
     explosive.type,
     explosive.density,
@@ -416,6 +447,8 @@ export default function SiteCondition() {
     bufferHole.diameter,
     bufferHole.chargeDiameter,
     bufferHole.overDepthCoefficient,
+    other.benchHeight,
+    other.unitConsumption,
   ]
 
   const hasValidParamData = requiredValues.every((value) => value.trim() !== "")
@@ -468,7 +501,7 @@ export default function SiteCondition() {
         explosion_heat: toNumber(explosive.heat),
         main_hole_diameter: toNumber(mainHole.diameter),
         main_charge_diameter: toNumber(mainHole.chargeDiameter),
-        main_specific_consumption: toNumber(mainHole.unitConsumption),
+        main_specific_consumption: toNumber(other.unitConsumption),
         main_hole_spacing_ratio: toNumber(mainHole.densityCoefficient),
         perimeter_hole_diameter: toNumber(perimeterHole.diameter),
         perimeter_charge_diameter: toNumber(perimeterHole.chargeDiameter),
@@ -580,7 +613,6 @@ export default function SiteCondition() {
             <TableShell>
               <InputRow label="炮孔直径" value={mainHole.diameter} onChange={(value) => setMainHole({ ...mainHole, diameter: value })} unit="mm" />
               <InputRow label="装药直径" value={mainHole.chargeDiameter} onChange={(value) => setMainHole({ ...mainHole, chargeDiameter: value })} unit="mm" />
-              <InputRow label="炸药单耗" value={mainHole.unitConsumption} onChange={(value) => setMainHole({ ...mainHole, unitConsumption: value })} unit="kg/m³" />
               <InputRow label="炮孔密集系数" value={mainHole.densityCoefficient} onChange={(value) => setMainHole({ ...mainHole, densityCoefficient: value })} />
             </TableShell>
           </CollapsibleSection>
@@ -610,6 +642,13 @@ export default function SiteCondition() {
               <InputRow label="炮孔直径" value={bufferHole.diameter} onChange={(value) => setBufferHole({ ...bufferHole, diameter: value })} unit="mm" />
               <InputRow label="炸药直径" value={bufferHole.chargeDiameter} onChange={(value) => setBufferHole({ ...bufferHole, chargeDiameter: value })} unit="mm" />
               <InputRow label="超深系数" value={bufferHole.overDepthCoefficient} onChange={(value) => setBufferHole({ ...bufferHole, overDepthCoefficient: value })} />
+            </TableShell>
+          </CollapsibleSection>
+
+          <CollapsibleSection title="其他" sectionKey="other" stepNumber={6}>
+            <TableShell>
+              <InputRow label="台阶高度" value={other.benchHeight} onChange={(value) => setOther({ ...other, benchHeight: value })} unit="m" />
+              <InputRow label="炸药单耗" value={other.unitConsumption} onChange={(value) => setOther({ ...other, unitConsumption: value })} unit="kg/m³" />
             </TableShell>
           </CollapsibleSection>
 

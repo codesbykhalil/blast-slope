@@ -1,21 +1,61 @@
-import React, { useEffect, useRef, useState, useCallback } from "react"
+import React, { useEffect, useRef, useState, useCallback, useMemo } from "react"
 import * as THREE from "three"
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls"
+import { Canvas, useFrame, useThree } from "@react-three/fiber"
+import { Effects, GizmoHelper, OrbitControls, OrthographicCamera, PerspectiveCamera } from "@react-three/drei"
 import { PLYLoader } from "three/examples/jsm/loaders/PLYLoader"
+import { FXAAShader } from "three/examples/jsm/shaders/FXAAShader"
 import { Line2 } from "three/examples/jsm/lines/Line2"
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial"
 import { LineGeometry } from "three/examples/jsm/lines/LineGeometry"
+import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2"
+import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry"
 import { useModelStore, FileType } from "../../../../store/modelStore"
 import eventBus from "../../../../utils/eventBus"
 import * as XLSX from "xlsx"
-import { createAxesHelperWithLabels } from "~/utils/axesHelper"
 import { useSelectionStore } from "~/store/selectionStore"
-import { useBlastAreaStore } from "~/store/blastAreaStore"
+import { DEFAULT_BENCH_HEIGHT_METERS, useBlastAreaStore } from "~/store/blastAreaStore"
 import { useModelCutStore } from "~/store/modelCutStore"
+import type { ModelCutOutline } from "~/utils/modelCutClient"
 
 interface Canvas3DProps {
   canvasRef?: React.RefObject<HTMLDivElement>
   isActive?: boolean
+}
+
+type TerrainDisplayMode = "source" | "elevation" | "slope"
+type ProjectionMode = "perspective" | "orthographic"
+type StandardView = "isometric" | "top" | "front" | "side"
+type PointSizePreset = "fine" | "balanced" | "dense"
+
+type ViewRequest = {
+  id: number
+  view: StandardView
+}
+
+type ScaleBarState = {
+  label: string
+  width: number
+}
+
+type TerrainLoadDetails = {
+  format: "PLY"
+  representation: "mesh" | "points"
+  vertexCount: number
+  renderedVertexCount: number
+  faceCount: number
+  hasFaces: boolean
+  hasVertexColors: boolean
+  hasNormals: boolean
+  bounds: { min: [number, number, number]; max: [number, number, number] }
+}
+
+interface Canvas3DSceneProps {
+  isActive?: boolean
+  displayMode: TerrainDisplayMode
+  projectionMode: ProjectionMode
+  pointSizePreset: PointSizePreset
+  viewRequest: ViewRequest
+  onScaleBarChange: React.Dispatch<React.SetStateAction<ScaleBarState>>
 }
 
 type DisplayHolesPayload = {
@@ -61,16 +101,389 @@ const isPointInPolygon2D = (point: { x: number; y: number }, polygon: Array<{ x:
   return inside
 }
 
-const AXES_OVERLAY_SIZE = 128
-const AXES_OVERLAY_MARGIN = 16
-const MAX_RENDER_PIXEL_RATIO = 1.5
+const MAX_RENDER_PIXEL_RATIO = 2
 const INTERACTION_RENDER_PIXEL_RATIO = 1
 const CLOSED_LOOP_LINEWIDTH = 3
 const CLOSED_LOOP_OPACITY = 0.68
 const CLOSED_LOOP_RENDER_ORDER = 980
 const HOLE_RENDER_ORDER = 1000
 const HOLE_CAP_RENDER_ORDER = 1010
-const BLAST_HOLE_COLOR_RGB: [number, number, number] = [37 / 255, 99 / 255, 235 / 255]
+const BLAST_HOLE_COLOR_RGB: [number, number, number] = [99 / 255, 102 / 255, 241 / 255]
+const GIZMO_AXIS_LENGTH = 1.6
+const GIZMO_LABEL_OFFSET = 1.85
+const GIZMO_AXIS_COLORS = ["#dc2626", "#16a34a", "#2563eb"] as const
+const TERRAIN_SOURCE_COLORS = "terrainSourceColors"
+const TERRAIN_ELEVATION_COLORS = "terrainElevationColors"
+const TERRAIN_SLOPE_COLORS = "terrainSlopeColors"
+
+const POINT_SIZE_MULTIPLIERS: Record<PointSizePreset, number> = {
+  fine: 0.7,
+  balanced: 1,
+  dense: 1.45,
+}
+
+const sampleColorRamp = (
+  value: number,
+  low: THREE.Color,
+  middle: THREE.Color,
+  high: THREE.Color,
+  target: THREE.Color
+) => {
+  const normalized = THREE.MathUtils.clamp(value, 0, 1)
+  if (normalized <= 0.5) {
+    return target.copy(low).lerp(middle, normalized * 2)
+  }
+  return target.copy(middle).lerp(high, (normalized - 0.5) * 2)
+}
+
+const createElevationColors = (geometry: THREE.BufferGeometry) => {
+  const positions = geometry.getAttribute("position") as THREE.BufferAttribute
+  geometry.computeBoundingBox()
+  const bounds = geometry.boundingBox
+  const minZ = bounds?.min.z ?? 0
+  const rangeZ = Math.max((bounds?.max.z ?? minZ + 1) - minZ, Number.EPSILON)
+  const colors = new Float32Array(positions.count * 3)
+  const low = new THREE.Color("#315f53")
+  const middle = new THREE.Color("#87945a")
+  const high = new THREE.Color("#c8b98d")
+  const color = new THREE.Color()
+
+  for (let index = 0; index < positions.count; index += 1) {
+    sampleColorRamp((positions.getZ(index) - minZ) / rangeZ, low, middle, high, color)
+    colors[index * 3] = color.r
+    colors[index * 3 + 1] = color.g
+    colors[index * 3 + 2] = color.b
+  }
+  return new THREE.BufferAttribute(colors, 3)
+}
+
+const createSlopeColors = (
+  geometry: THREE.BufferGeometry,
+  fallback: THREE.BufferAttribute
+) => {
+  const normals = geometry.getAttribute("normal") as THREE.BufferAttribute | undefined
+  if (!normals || normals.count !== fallback.count) return fallback.clone()
+
+  const colors = new Float32Array(normals.count * 3)
+  const low = new THREE.Color("#3f7f5f")
+  const middle = new THREE.Color("#d1a64a")
+  const high = new THREE.Color("#b9473f")
+  const color = new THREE.Color()
+
+  for (let index = 0; index < normals.count; index += 1) {
+    const steepness = 1 - THREE.MathUtils.clamp(Math.abs(normals.getZ(index)), 0, 1)
+    sampleColorRamp(steepness, low, middle, high, color)
+    colors[index * 3] = color.r
+    colors[index * 3 + 1] = color.g
+    colors[index * 3 + 2] = color.b
+  }
+  return new THREE.BufferAttribute(colors, 3)
+}
+
+const createNeutralSourceColors = (geometry: THREE.BufferGeometry) => {
+  const positions = geometry.getAttribute("position") as THREE.BufferAttribute
+  geometry.computeBoundingBox()
+  const bounds = geometry.boundingBox
+  const minZ = bounds?.min.z ?? 0
+  const rangeZ = Math.max((bounds?.max.z ?? minZ + 1) - minZ, Number.EPSILON)
+  const colors = new Float32Array(positions.count * 3)
+  const low = new THREE.Color("#74776d")
+  const high = new THREE.Color("#aaa79a")
+  const color = new THREE.Color()
+
+  for (let index = 0; index < positions.count; index += 1) {
+    const normalizedHeight = (positions.getZ(index) - minZ) / rangeZ
+    color.copy(low).lerp(high, normalizedHeight * 0.35 + 0.25)
+    colors[index * 3] = color.r
+    colors[index * 3 + 1] = color.g
+    colors[index * 3 + 2] = color.b
+  }
+
+  return new THREE.BufferAttribute(colors, 3)
+}
+
+const prepareTerrainColors = (geometry: THREE.BufferGeometry) => {
+  const sourceColors = geometry.getAttribute("color") as THREE.BufferAttribute | undefined
+  const elevationColors = createElevationColors(geometry)
+  geometry.userData[TERRAIN_SOURCE_COLORS] = sourceColors?.clone() ?? createNeutralSourceColors(geometry)
+  geometry.userData.hasSourceVertexColors = Boolean(sourceColors)
+  geometry.userData[TERRAIN_ELEVATION_COLORS] = elevationColors
+  geometry.userData[TERRAIN_SLOPE_COLORS] = createSlopeColors(geometry, elevationColors)
+}
+
+let softPointTexture: THREE.CanvasTexture | null = null
+
+const getSoftPointTexture = () => {
+  if (softPointTexture) return softPointTexture
+  const canvas = document.createElement("canvas")
+  canvas.width = 64
+  canvas.height = 64
+  const context = canvas.getContext("2d")
+  if (context) {
+    const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32)
+    gradient.addColorStop(0, "rgba(255,255,255,1)")
+    gradient.addColorStop(0.68, "rgba(255,255,255,0.96)")
+    gradient.addColorStop(1, "rgba(255,255,255,0)")
+    context.fillStyle = gradient
+    context.fillRect(0, 0, 64, 64)
+  }
+  softPointTexture = new THREE.CanvasTexture(canvas)
+  softPointTexture.colorSpace = THREE.SRGBColorSpace
+  return softPointTexture
+}
+
+const getAdaptivePointSize = (geometry: THREE.BufferGeometry) => {
+  geometry.computeBoundingBox()
+  const bounds = geometry.boundingBox
+  if (!bounds) return 0.05
+  const size = bounds.getSize(new THREE.Vector3())
+  const diagonal = Math.max(size.length(), Number.EPSILON)
+  const pointCount = Math.max(geometry.getAttribute("position").count, 1)
+  const estimatedSpacing = diagonal / Math.sqrt(pointCount)
+  return THREE.MathUtils.clamp(estimatedSpacing * 0.9, diagonal / 5000, diagonal / 180)
+}
+
+const createTerrainPointsMaterial = (
+  geometry: THREE.BufferGeometry,
+  opacity: number,
+  preset: PointSizePreset
+) => {
+  const basePointSize = getAdaptivePointSize(geometry)
+  geometry.userData.basePointSize = basePointSize
+  return new THREE.PointsMaterial({
+    size: basePointSize * POINT_SIZE_MULTIPLIERS[preset],
+    map: getSoftPointTexture(),
+    alphaTest: 0.04,
+    vertexColors: true,
+    transparent: true,
+    opacity,
+    depthWrite: opacity >= 1,
+    sizeAttenuation: true,
+  })
+}
+
+const createSpatiallySampledGeometry = (geometry: THREE.BufferGeometry, maxVertices: number) => {
+  const positions = geometry.getAttribute("position") as THREE.BufferAttribute
+  if (positions.count <= maxVertices) {
+    return { geometry, originalIndices: null as Uint32Array | null }
+  }
+
+  geometry.computeBoundingBox()
+  const bounds = geometry.boundingBox!
+  const size = bounds.getSize(new THREE.Vector3())
+  const horizontalArea = Math.max(size.x * size.y, Math.max(size.x, size.y, 1) ** 2 * 0.01)
+  let cellSize = Math.max(Math.sqrt(horizontalArea / maxVertices), Number.EPSILON)
+  let sampledIndices: number[] = []
+
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const occupiedCells = new Map<string, number>()
+    for (let index = 0; index < positions.count; index += 1) {
+      const x = Math.floor((positions.getX(index) - bounds.min.x) / cellSize)
+      const y = Math.floor((positions.getY(index) - bounds.min.y) / cellSize)
+      const z = Math.floor((positions.getZ(index) - bounds.min.z) / cellSize)
+      const key = `${x}:${y}:${z}`
+      if (!occupiedCells.has(key)) occupiedCells.set(key, index)
+    }
+    sampledIndices = Array.from(occupiedCells.values())
+    if (sampledIndices.length <= maxVertices) break
+    cellSize *= Math.sqrt(sampledIndices.length / maxVertices) * 1.05
+  }
+
+  if (sampledIndices.length > maxVertices) {
+    const stride = sampledIndices.length / maxVertices
+    sampledIndices = Array.from({ length: maxVertices }, (_, index) => sampledIndices[Math.floor(index * stride)])
+  }
+
+  const sampled = new THREE.BufferGeometry()
+  const attributeNames = ["position", "color", "normal"]
+  attributeNames.forEach((attributeName) => {
+    const source = geometry.getAttribute(attributeName) as THREE.BufferAttribute | undefined
+    if (!source) return
+    const values = new Float32Array(sampledIndices.length * source.itemSize)
+    const getComponent = (index: number, component: number) => {
+      if (component === 0) return source.getX(index)
+      if (component === 1) return source.getY(index)
+      if (component === 2) return source.getZ(index)
+      return source.getW(index)
+    }
+    sampledIndices.forEach((sourceIndex, targetIndex) => {
+      for (let component = 0; component < source.itemSize; component += 1) {
+        values[targetIndex * source.itemSize + component] = getComponent(sourceIndex, component)
+      }
+    })
+    sampled.setAttribute(attributeName, new THREE.BufferAttribute(values, source.itemSize))
+  })
+  sampled.computeBoundingBox()
+  sampled.computeBoundingSphere()
+  return { geometry: sampled, originalIndices: Uint32Array.from(sampledIndices) }
+}
+
+const getTerrainLoadDetails = (
+  sourceGeometry: THREE.BufferGeometry,
+  representation: TerrainLoadDetails["representation"],
+  renderedVertexCount = sourceGeometry.getAttribute("position").count
+): TerrainLoadDetails => {
+  sourceGeometry.computeBoundingBox()
+  const bounds = sourceGeometry.boundingBox ?? new THREE.Box3()
+  const indexCount = sourceGeometry.index?.count ?? 0
+  return {
+    format: "PLY",
+    representation,
+    vertexCount: sourceGeometry.getAttribute("position").count,
+    renderedVertexCount,
+    faceCount: Math.floor(indexCount / 3),
+    hasFaces: indexCount > 0,
+    hasVertexColors: Boolean(sourceGeometry.getAttribute("color")),
+    hasNormals: Boolean(sourceGeometry.getAttribute("normal")),
+    bounds: {
+      min: [bounds.min.x, bounds.min.y, bounds.min.z],
+      max: [bounds.max.x, bounds.max.y, bounds.max.z],
+    },
+  }
+}
+
+const applyTerrainDisplayMode = (
+  object: THREE.Mesh | THREE.Points,
+  mode: TerrainDisplayMode
+) => {
+  const geometry = object.geometry
+  const sourceColors = geometry.userData[TERRAIN_SOURCE_COLORS] as THREE.BufferAttribute | undefined
+  const elevationColors = geometry.userData[TERRAIN_ELEVATION_COLORS] as THREE.BufferAttribute | undefined
+  const slopeColors = geometry.userData[TERRAIN_SLOPE_COLORS] as THREE.BufferAttribute | undefined
+  const targetColors =
+    mode === "source" ? sourceColors :
+    mode === "slope" ? slopeColors ?? elevationColors :
+    elevationColors
+  if (!targetColors) return
+
+  const currentColors = geometry.getAttribute("color") as THREE.BufferAttribute | undefined
+  if (currentColors && currentColors.count === targetColors.count) {
+    currentColors.copy(targetColors)
+    currentColors.needsUpdate = true
+  } else {
+    geometry.setAttribute("color", targetColors.clone())
+  }
+  geometry.userData.originalColors = targetColors.clone()
+
+  const materials = Array.isArray(object.material) ? object.material : [object.material]
+  materials.forEach((material) => {
+    if (material instanceof THREE.MeshStandardMaterial || material instanceof THREE.PointsMaterial) {
+      material.vertexColors = true
+      material.needsUpdate = true
+    }
+  })
+}
+
+const getNiceScaleLength = (rawLength: number) => {
+  if (!Number.isFinite(rawLength) || rawLength <= 0) return 1
+  const exponent = Math.floor(Math.log10(rawLength))
+  const magnitude = 10 ** exponent
+  const normalized = rawLength / magnitude
+  const multiplier = normalized >= 5 ? 5 : normalized >= 2 ? 2 : 1
+  return multiplier * magnitude
+}
+
+const formatScaleLength = (lengthInMeters: number) => {
+  if (lengthInMeters >= 1000) return `${Number((lengthInMeters / 1000).toPrecision(3))} km`
+  if (lengthInMeters >= 1) return `${Number(lengthInMeters.toPrecision(3))} m`
+  if (lengthInMeters >= 0.01) return `${Number((lengthInMeters * 100).toPrecision(3))} cm`
+  return `${Number((lengthInMeters * 1000).toPrecision(3))} mm`
+}
+
+type GizmoAxisLabelProps = {
+  label: string
+  position: [number, number, number]
+  onSelect: (direction: THREE.Vector3) => void
+}
+
+function GizmoAxisLabel({ label, position, onSelect }: GizmoAxisLabelProps) {
+  const texture = useMemo(() => {
+    const canvas = document.createElement("canvas")
+    canvas.width = 128
+    canvas.height = 128
+    const context = canvas.getContext("2d")
+    if (context) {
+      context.clearRect(0, 0, canvas.width, canvas.height)
+      context.fillStyle = "#111111"
+      context.font = '700 72px "Segoe UI", Arial, sans-serif'
+      context.textAlign = "center"
+      context.textBaseline = "middle"
+      context.fillText(label, 64, 68)
+    }
+    const labelTexture = new THREE.CanvasTexture(canvas)
+    labelTexture.colorSpace = THREE.SRGBColorSpace
+    labelTexture.minFilter = THREE.LinearFilter
+    return labelTexture
+  }, [label])
+
+  useEffect(() => () => texture.dispose(), [texture])
+
+  return (
+    <sprite
+      position={position}
+      scale={[0.55, 0.55, 0.55]}
+      onPointerDown={(event) => {
+        event.stopPropagation()
+        onSelect(new THREE.Vector3(...position))
+      }}
+    >
+      <spriteMaterial
+        map={texture}
+        transparent
+        alphaTest={0.02}
+        depthTest={false}
+        toneMapped={false}
+      />
+    </sprite>
+  )
+}
+
+function CanvasOrientationGizmo({ onSelect }: Pick<GizmoAxisLabelProps, "onSelect">) {
+  const halfLength = GIZMO_AXIS_LENGTH / 2
+
+  return (
+    <group scale={40}>
+      <mesh position={[halfLength, 0, 0]}>
+        <boxGeometry args={[GIZMO_AXIS_LENGTH, 0.05, 0.05]} />
+        <meshBasicMaterial color={GIZMO_AXIS_COLORS[0]} toneMapped={false} />
+      </mesh>
+      <mesh position={[0, halfLength, 0]}>
+        <boxGeometry args={[0.05, GIZMO_AXIS_LENGTH, 0.05]} />
+        <meshBasicMaterial color={GIZMO_AXIS_COLORS[1]} toneMapped={false} />
+      </mesh>
+      <mesh position={[0, 0, halfLength]}>
+        <boxGeometry args={[0.05, 0.05, GIZMO_AXIS_LENGTH]} />
+        <meshBasicMaterial color={GIZMO_AXIS_COLORS[2]} toneMapped={false} />
+      </mesh>
+      <GizmoAxisLabel label="X" position={[GIZMO_LABEL_OFFSET, 0, 0]} onSelect={onSelect} />
+      <GizmoAxisLabel label="Y" position={[0, GIZMO_LABEL_OFFSET, 0]} onSelect={onSelect} />
+      <GizmoAxisLabel label="Z" position={[0, 0, GIZMO_LABEL_OFFSET]} onSelect={onSelect} />
+    </group>
+  )
+}
+
+function TerrainPostProcessing() {
+  const { gl, size } = useThree()
+  const fxaaShader = useMemo(() => ({
+    ...FXAAShader,
+    uniforms: THREE.UniformsUtils.clone(FXAAShader.uniforms),
+  }), [])
+
+  useEffect(() => {
+    const pixelRatio = gl.getPixelRatio()
+    fxaaShader.uniforms.resolution.value.set(
+      1 / Math.max(size.width * pixelRatio, 1),
+      1 / Math.max(size.height * pixelRatio, 1)
+    )
+  }, [fxaaShader, gl, size.height, size.width])
+
+  return (
+    <Effects multisamping={0} disableGamma>
+      <shaderPass args={[fxaaShader]} />
+    </Effects>
+  )
+}
+
 const getCurrentModelOpacity = () => {
   const opacityPercent = Number(eventBus.getState("modelOpacity"))
   return Number.isFinite(opacityPercent)
@@ -95,6 +508,7 @@ type SelectionMode = 'rectangle' | 'circle';
 interface BoundaryLineData {
   type: string;
   points: number[][];
+  lines?: number[][];
   color: number[];
   point_info?: Array<{
     id: number;
@@ -134,32 +548,56 @@ interface BackendResponse {
   data?: Record<string, unknown>;
 }
 
-export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isActive = true }: Canvas3DProps) {
+function Canvas3DScene({
+  isActive = true,
+  displayMode,
+  projectionMode,
+  pointSizePreset,
+  viewRequest,
+  onScaleBarChange,
+}: Canvas3DSceneProps) {
 
   const { plyFileUrl, fileType } = useModelStore();
+  const { camera, gl, set, setDpr, invalidate, size: viewportSize } = useThree()
   const setSelectionData = useSelectionStore((state) => state.setSelectionData)
   const clearSelectionData = useSelectionStore((state) => state.clearSelection)
   const setParamValues = useBlastAreaStore((state) => state.setParamValues)
+  const blastParams = useBlastAreaStore((state) => state.paramValues)
   const modelCutIsSelecting = useModelCutStore((state) => state.isSelecting)
   const modelCutProjectEnabled = useModelCutStore((state) => state.projectEnabled)
   const modelCutUploadStatus = useModelCutStore((state) => state.uploadStatus)
   const modelCutStatus = useModelCutStore((state) => state.cutStatus)
+  const modelCutResultUrl = useModelCutStore((state) => state.result?.modelUrl ?? null)
+  const modelCutResultId = useModelCutStore((state) => state.result?.resultId ?? null)
+  const modelCutOutline = useModelCutStore((state) => state.result?.outline ?? null)
   const modelCutSample = useModelCutStore((state) => state.sample)
   const modelCutSelectedPoints = useModelCutStore((state) => state.selectedPoints)
-  const [shouldRender, setShouldRender] = useState(() => {
-    return eventBus.getState('shouldRender') || false;
-  });
   const [selectedIndices, setSelectedIndices] = useState<number[]>([]);
   const [selectionMode, setSelectionMode] = useState<SelectionMode>('rectangle');
-  const sceneRef = useRef<THREE.Scene | null>(null);
-  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
-  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
-  const controlsRef = useRef<OrbitControls | null>(null);
+  const sceneRef = useRef<THREE.Group | null>(null)
+  const perspectiveCameraRef = useRef<THREE.PerspectiveCamera | null>(null)
+  const orthographicCameraRef = useRef<THREE.OrthographicCamera | null>(null)
+  const cameraRef = useRef<THREE.PerspectiveCamera | THREE.OrthographicCamera | null>(
+    camera as THREE.PerspectiveCamera
+  )
+  const controlsRef = useRef<any>(null);
+
+  const rawOverDepthCoefficient = String(blastParams.superDepth ?? "").trim()
+  const configuredBenchHeight = Number(blastParams.benchHeight)
+  const benchHeight =
+    Number.isFinite(configuredBenchHeight) && configuredBenchHeight > 0
+      ? configuredBenchHeight
+      : DEFAULT_BENCH_HEIGHT_METERS
+  const overDepthCoefficient = rawOverDepthCoefficient === "" ? NaN : Number(rawOverDepthCoefficient)
+  const designHoleDepth =
+    Number.isFinite(benchHeight) && benchHeight > 0 &&
+    Number.isFinite(overDepthCoefficient) && overDepthCoefficient >= 0
+      ? benchHeight * (1 + overDepthCoefficient)
+      : null
 
   const plyMeshRef = useRef<THREE.Mesh | THREE.Points | null>(null);
-  const needsUpdateRef = useRef<boolean>(false);
   const materialRef = useRef<THREE.Material | null>(null);
-  const boundaryLinesRef = useRef<THREE.Line[]>([]);
+  const boundaryLinesRef = useRef<Array<Line2 | LineSegments2>>([]);
   const meshBoundaryLinesRef = useRef<THREE.LineSegments[]>([]);
   const closedLoopRefs = useRef<Line2[]>([]);
   const closedLoopPointsRef = useRef<THREE.Vector3[]>([]);
@@ -177,13 +615,36 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
   const modelCutPointerDownRef = useRef<THREE.Vector2 | null>(null)
   const lastSelectedIndicesRef = useRef<number[]>([]);
   const modelReadyRef = useRef<boolean>(false);
-  const axesHelperRef = useRef<THREE.Group | null>(null);
-  const axesSceneRef = useRef<THREE.Scene | null>(null);
-  const axesCameraRef = useRef<THREE.OrthographicCamera | null>(null);
-  const axesCameraDistance = 20;
-  const axesTempVec = useRef(new THREE.Vector3(0, 0, 1));
-  const axesOrigin = useRef(new THREE.Vector3(0, 0, 0));
-  const rendererPixelRatioRef = useRef<number>(0);
+  const contentLoadTokenRef = useRef(0)
+  const loadedModelUrlRef = useRef<string | null>(null)
+  const appliedCutOutlineResultIdRef = useRef<string | null>(null)
+  const terrainDisplayModeRef = useRef<TerrainDisplayMode>(displayMode)
+  const pointSizePresetRef = useRef<PointSizePreset>(pointSizePreset)
+  const lastAdaptivePointSizeRef = useRef<number | null>(null)
+  useFrame(() => {
+    const object = plyMeshRef.current
+    if (!(object instanceof THREE.Points)) return
+    const basePointSize = Number(object.geometry.userData.basePointSize)
+    if (!Number.isFinite(basePointSize)) return
+
+    if (!object.geometry.boundingSphere) object.geometry.computeBoundingSphere()
+    const sphere = object.geometry.boundingSphere
+    if (!sphere) return
+    const center = sphere.center.clone().applyMatrix4(object.matrixWorld)
+    const distance = camera.position.distanceTo(center)
+    const referenceDistance = Math.max(sphere.radius * 2, Number.EPSILON)
+    const distanceFactor = THREE.MathUtils.clamp(
+      Math.sqrt(distance / referenceDistance),
+      0.8,
+      1.35
+    )
+    const nextSize = basePointSize * POINT_SIZE_MULTIPLIERS[pointSizePresetRef.current] * distanceFactor
+    if (lastAdaptivePointSizeRef.current !== null && Math.abs(nextSize - lastAdaptivePointSizeRef.current) < 0.00001) return
+
+    const material = object.material as THREE.PointsMaterial
+    material.size = nextSize
+    lastAdaptivePointSizeRef.current = nextSize
+  })
   const createLabelSprite = useCallback((text: string, color: string, scale = 2) => {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 256;
@@ -206,49 +667,6 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
     return sprite;
   }, []);
 
-  const appendCustomAxes = useCallback((helper: THREE.Group) => {
-    helper.traverse(obj => {
-      if ((obj as THREE.Line).material) {
-        const mat = (obj as THREE.Line).material as THREE.Material;
-        mat.visible = false;
-      }
-      if ((obj as THREE.Points).material) {
-        const mat = (obj as THREE.Points).material as THREE.Material;
-        mat.visible = false;
-      }
-      if ((obj as THREE.Sprite).material) {
-        const mat = (obj as THREE.Sprite).material as THREE.Material;
-        mat.visible = false;
-      }
-    });
-
-    const axisLength = 6;
-    const radius = 0.16;
-    const segments = 24;
-    const axisMaterial = new THREE.MeshBasicMaterial({ color: 0x111111, toneMapped: false });
-    const createAxis = (orient: (mesh: THREE.Mesh) => void, position: THREE.Vector3) => {
-      const geometry = new THREE.CylinderGeometry(radius, radius, axisLength, segments);
-      const mesh = new THREE.Mesh(geometry, axisMaterial.clone());
-      orient(mesh);
-      mesh.position.copy(position);
-      return mesh;
-    };
-
-    const axesGroup = new THREE.Group();
-    const xAxis = createAxis(mesh => { mesh.rotation.z = -Math.PI / 2; }, new THREE.Vector3(axisLength / 2, 0, 0));
-    const yAxis = createAxis(() => undefined, new THREE.Vector3(0, axisLength / 2, 0));
-    const zAxis = createAxis(mesh => { mesh.rotation.x = Math.PI / 2; }, new THREE.Vector3(0, 0, axisLength / 2));
-    axesGroup.add(xAxis, yAxis, zAxis);
-
-    const labelX = createLabelSprite('X', '#111111', 2);
-    labelX.position.set(axisLength + 1.5, 0, 0);
-    const labelY = createLabelSprite('Y', '#111111', 2);
-    labelY.position.set(0, axisLength + 1.5, 0);
-    const labelZ = createLabelSprite('Z', '#111111', 2);
-    labelZ.position.set(0, 0, axisLength + 1.5);
-
-    helper.add(axesGroup, labelX, labelY, labelZ);
-  }, [createLabelSprite]);
   const slopePointSelectionModeRef = useRef<{
     enabled: boolean;
     currentPointType: 'top' | 'bottom';
@@ -266,7 +684,6 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
   const selectionEndRef = useRef<THREE.Vector2>(new THREE.Vector2());
   const mouseDownTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const mouseMoveDebounceRef = useRef<NodeJS.Timeout | null>(null);
-  const animationFrameRef = useRef<number | null>(null);
 
   const clearModelCutSample = useCallback(() => {
     const sample = modelCutSampleRef.current
@@ -301,7 +718,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
   const renderModelCutSelection = useCallback((points: Array<{ x: number; y: number; z: number }>) => {
     clearModelCutSelectionObjects()
     if (!sceneRef.current || points.length === 0) {
-      needsUpdateRef.current = true
+      invalidate()
       return
     }
 
@@ -347,7 +764,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
       sceneRef.current.add(boundary)
       modelCutBoundaryRef.current = boundary
     }
-    needsUpdateRef.current = true
+    invalidate()
   }, [clearModelCutSelectionObjects, createLabelSprite])
 
   const restoreOriginalVertexColors = useCallback(() => {
@@ -370,186 +787,215 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
       }
     })
     boundaryLinesRef.current = []
-    needsUpdateRef.current = true
+    invalidate()
   }, [isActive])
   useEffect(() => {
-    const renderSubscription = eventBus.on('startCanvasRendering', () => {
-      setShouldRender(true);
-      eventBus.setState('shouldRender', true);
-    });
-
-    const stateSubscription = eventBus.on('shouldRenderChanged', (value) => {
-      setShouldRender(value);
-    });
     const sidebarAnimationEndSub = eventBus.on('sidebarAnimationEnd', () => {
-
-      if (canvasRef.current && rendererRef.current && cameraRef.current) {
-        const width = Math.max(1, canvasRef.current.clientWidth);
-        const height = Math.max(1, canvasRef.current.clientHeight);
-        rendererRef.current.setSize(width, height);
-        cameraRef.current.aspect = width / height;
-        cameraRef.current.updateProjectionMatrix();
-        needsUpdateRef.current = true;
-      }
+      invalidate()
     });
 
     return () => {
-      renderSubscription();
-      stateSubscription();
       sidebarAnimationEndSub();
     }
-  }, []);
-
-  const disposeAxesOverlay = useCallback(() => {
-    if (axesSceneRef.current && axesHelperRef.current) {
-      axesSceneRef.current.remove(axesHelperRef.current);
-      axesHelperRef.current.traverse((child) => {
-        if (child instanceof THREE.Line || child instanceof THREE.Mesh || child instanceof THREE.Points || child instanceof THREE.Sprite) {
-          if ((child as any).geometry) {
-            (child as any).geometry.dispose?.();
-          }
-          const material = (child as any).material as THREE.Material | THREE.Material[] | undefined;
-          if (material) {
-            if (Array.isArray(material)) {
-              material.forEach(m => m.dispose());
-            } else {
-              material.dispose();
-            }
-          }
-        }
-      });
-      axesHelperRef.current = null;
-    }
-
-    axesSceneRef.current = null;
-    axesCameraRef.current = null;
-  }, []);
-
-  const initializeAxesOverlay = useCallback(() => {
-    if (axesSceneRef.current && axesCameraRef.current && axesHelperRef.current) {
-      return;
-    }
-
-    const axesScene = new THREE.Scene();
-    axesScene.background = null;
-    axesSceneRef.current = axesScene;
-
-    const axesCamera = new THREE.OrthographicCamera(-8, 8, 8, -8, 0.1, 50);
-    axesCamera.position.set(0, 0, 20);
-    axesCamera.lookAt(0, 0, 0);
-    axesCameraRef.current = axesCamera;
-
-    const helper = createAxesHelperWithLabels(10);
-    appendCustomAxes(helper);
-    axesHelperRef.current = helper;
-    axesScene.add(helper);
-    needsUpdateRef.current = true;
-  }, [appendCustomAxes]);
-
-  useEffect(() => {
-    if (!axesSceneRef.current) {
-      initializeAxesOverlay();
-    }
-  }, [initializeAxesOverlay, shouldRender]);
+  }, [invalidate]);
 
   const setRendererPixelRatio = useCallback((isInteracting = false) => {
-    if (!rendererRef.current) return
     const maxRatio = isInteracting ? INTERACTION_RENDER_PIXEL_RATIO : MAX_RENDER_PIXEL_RATIO
     const nextRatio = Math.min(window.devicePixelRatio || 1, maxRatio)
-    if (Math.abs(rendererPixelRatioRef.current - nextRatio) < 0.01) return
+    setDpr(nextRatio)
+  }, [setDpr])
 
-    rendererRef.current.setPixelRatio(nextRatio)
-    rendererPixelRatioRef.current = nextRatio
-    if (canvasRef.current && cameraRef.current) {
-      const width = Math.max(1, canvasRef.current.clientWidth)
-      const height = Math.max(1, canvasRef.current.clientHeight)
-      rendererRef.current.setSize(width, height)
-      cameraRef.current.aspect = width / height
-      cameraRef.current.updateProjectionMatrix()
+  const updateScaleBar = useCallback(() => {
+    const activeCamera = cameraRef.current
+    const controls = controlsRef.current
+    const canvasHeight = gl.domElement.clientHeight
+    if (!activeCamera || !controls || canvasHeight <= 0) return
+
+    const visibleHeight = activeCamera instanceof THREE.OrthographicCamera
+      ? (activeCamera.top - activeCamera.bottom) / activeCamera.zoom
+      : 2 * activeCamera.position.distanceTo(controls.target) *
+        Math.tan(THREE.MathUtils.degToRad(activeCamera.fov) / 2)
+    const worldUnitsPerPixel = visibleHeight / canvasHeight
+    if (!Number.isFinite(worldUnitsPerPixel) || worldUnitsPerPixel <= 0) return
+
+    const worldLength = getNiceScaleLength(worldUnitsPerPixel * 120)
+    const width = Math.max(48, Math.min(160, worldLength / worldUnitsPerPixel))
+    const nextScale = { label: formatScaleLength(worldLength), width: Math.round(width) }
+    onScaleBarChange((current) => (
+      current.label === nextScale.label && current.width === nextScale.width
+        ? current
+        : nextScale
+    ))
+  }, [gl, onScaleBarChange])
+
+  const setCameraDirection = useCallback((direction: THREE.Vector3) => {
+    const activeCamera = cameraRef.current
+    const controls = controlsRef.current
+    if (!activeCamera || !controls || direction.lengthSq() === 0) return
+
+    const target = controls.target.clone()
+    const distance = Math.max(activeCamera.position.distanceTo(target), activeCamera.near * 4)
+    const normalizedDirection = direction.normalize()
+
+    activeCamera.position.copy(target).addScaledVector(normalizedDirection, distance)
+    if (Math.abs(normalizedDirection.z) > 0.999) {
+      activeCamera.up.set(0, 1, 0)
+    } else {
+      activeCamera.up.set(0, 0, 1)
     }
-  }, [])
+    activeCamera.lookAt(target)
+    controls.object = activeCamera
+    controls.target.copy(target)
+    controls.update()
+    updateScaleBar()
+    invalidate()
+  }, [invalidate, updateScaleBar])
 
-  const initThreeJS = useCallback(() => {
-    if (!canvasRef.current) return;
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xffffff);
-    sceneRef.current = scene;
-    const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 2000);
-    camera.position.set(5, 5, 2);
-    camera.up.set(0, 0, 1);
-    camera.lookAt(0, 0, 0);
-    cameraRef.current = camera;
-    const renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      alpha: true,
-      powerPreference: 'high-performance',
-      preserveDrawingBuffer: false
-    });
-    const initialPixelRatio = Math.min(window.devicePixelRatio || 1, MAX_RENDER_PIXEL_RATIO);
-    renderer.setPixelRatio(initialPixelRatio);
-    rendererPixelRatioRef.current = initialPixelRatio;
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  useEffect(() => {
+    const nextCamera = projectionMode === "orthographic"
+      ? orthographicCameraRef.current
+      : perspectiveCameraRef.current
+    if (!nextCamera || cameraRef.current === nextCamera) return
 
-    renderer.setClearColor(0xf5f7fa, 1);
-    rendererRef.current = renderer;
-    renderer.domElement.style.position = 'absolute';
-    renderer.domElement.style.top = '0';
-    renderer.domElement.style.left = '0';
-    renderer.domElement.style.right = '0';
-    renderer.domElement.style.bottom = '0';
-    renderer.domElement.style.width = '100%';
-    renderer.domElement.style.height = '100%';
+    const previousCamera = cameraRef.current
+    const target = controlsRef.current?.target?.clone() ?? new THREE.Vector3()
+    const aspect = Math.max(viewportSize.width / Math.max(viewportSize.height, 1), 0.01)
+    const direction = previousCamera
+      ? previousCamera.position.clone().sub(target)
+      : new THREE.Vector3(1, 1, 1.2)
+    if (direction.lengthSq() < 1e-8) direction.set(1, 1, 1.2)
+    direction.normalize()
 
-    updateRendererSize();
-    canvasRef.current.appendChild(renderer.domElement);
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
-    scene.add(ambientLight);
+    if (previousCamera) {
+      nextCamera.position.copy(previousCamera.position)
+      nextCamera.up.copy(previousCamera.up)
+      nextCamera.near = previousCamera.near
+      nextCamera.far = previousCamera.far
+    }
 
-    const mainLight = new THREE.DirectionalLight(0xffffff, 1.2);
-    mainLight.position.set(3, 8, 5);
-    scene.add(mainLight);
+    if (nextCamera instanceof THREE.OrthographicCamera) {
+      let visibleHeight = 10
+      if (previousCamera instanceof THREE.OrthographicCamera) {
+        visibleHeight = (previousCamera.top - previousCamera.bottom) / previousCamera.zoom
+      } else if (previousCamera instanceof THREE.PerspectiveCamera) {
+        visibleHeight = 2 * Math.max(previousCamera.position.distanceTo(target), 0.01) *
+          Math.tan(THREE.MathUtils.degToRad(previousCamera.fov) / 2)
+      }
+      nextCamera.left = -visibleHeight * aspect / 2
+      nextCamera.right = visibleHeight * aspect / 2
+      nextCamera.top = visibleHeight / 2
+      nextCamera.bottom = -visibleHeight / 2
+      nextCamera.zoom = 1
+    } else {
+      nextCamera.fov = 42
+      nextCamera.aspect = aspect
+      if (previousCamera instanceof THREE.OrthographicCamera) {
+        const visibleHeight = (previousCamera.top - previousCamera.bottom) / previousCamera.zoom
+        const distance = visibleHeight / (2 * Math.tan(THREE.MathUtils.degToRad(nextCamera.fov) / 2))
+        nextCamera.position.copy(target).addScaledVector(direction, distance)
+      }
+    }
 
-    const fillLight = new THREE.DirectionalLight(0xffffff, 0.6);
-    fillLight.position.set(-3, 2, 3);
-    scene.add(fillLight);
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.05;
-    controls.enableRotate = true;
-    controls.rotateSpeed = 1.0;
-    controls.minPolarAngle = 0;
-    controls.maxPolarAngle = Math.PI;
-    controls.minAzimuthAngle = -Infinity;
-    controls.maxAzimuthAngle = Infinity;
-    controls.screenSpacePanning = true;
-    controlsRef.current = controls;
-    controls.addEventListener('start', () => {
-      setRendererPixelRatio(true);
-      needsUpdateRef.current = true;
-    });
-    controls.addEventListener('end', () => {
-      setRendererPixelRatio(false);
-      needsUpdateRef.current = true;
-    });
-    controls.addEventListener('change', () => {
-      needsUpdateRef.current = true;
-    });
-    renderer.domElement.addEventListener('mousedown', onMouseDown);
-    renderer.domElement.addEventListener('click', onMouseClick);
-    renderer.domElement.addEventListener('mousemove', onMouseMove);
-    renderer.domElement.addEventListener('mouseup', onMouseUp);
-    window.addEventListener('resize', updateRendererSize);
-    const resizeObserver = new ResizeObserver(() => updateRendererSize());
-    resizeObserver.observe(canvasRef.current);
-    startAnimationLoop();
-    return () => {
-      resizeObserver.disconnect();
-    };
-  }, [setRendererPixelRatio]);
+    nextCamera.lookAt(target)
+    nextCamera.updateProjectionMatrix()
+    cameraRef.current = nextCamera
+    set({ camera: nextCamera })
+    const animationFrame = requestAnimationFrame(() => {
+      const controls = controlsRef.current
+      if (controls) {
+        controls.object = nextCamera
+        controls.target.copy(target)
+        controls.enableRotate = projectionMode === "perspective"
+        controls.update()
+      }
+      updateScaleBar()
+      invalidate()
+    })
+    return () => cancelAnimationFrame(animationFrame)
+  }, [invalidate, projectionMode, set, updateScaleBar, viewportSize.height, viewportSize.width])
+
+  useEffect(() => {
+    const directions: Record<StandardView, THREE.Vector3> = {
+      isometric: new THREE.Vector3(1, 1, 1.2),
+      top: new THREE.Vector3(0, 0, 1),
+      front: new THREE.Vector3(0, -1, 0),
+      side: new THREE.Vector3(1, 0, 0),
+    }
+    setCameraDirection(directions[viewRequest.view])
+  }, [setCameraDirection, viewRequest.id, viewRequest.view])
+
+  // PLY meshes and future tiled-model roots share the same framing contract.
+  const fitCameraToObject = useCallback((object: THREE.Object3D, preserveDirection = false) => {
+    const activeCamera = cameraRef.current
+    const controls = controlsRef.current
+    if (!activeCamera || !controls) return
+
+    object.updateWorldMatrix(true, true)
+    const bounds = new THREE.Box3().setFromObject(object)
+    if (bounds.isEmpty()) return
+
+    const center = bounds.getCenter(new THREE.Vector3())
+    const size = bounds.getSize(new THREE.Vector3())
+    const radius = Math.max(size.length() / 2, 0.001)
+    const aspect = Math.max(viewportSize.width / Math.max(viewportSize.height, 1), 0.01)
+    const verticalFov = THREE.MathUtils.degToRad(42)
+    const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * aspect)
+    const limitingFov = Math.min(verticalFov, horizontalFov)
+    const distance = (radius / Math.sin(limitingFov / 2)) * 1.12
+    const currentDirection = activeCamera.position.clone().sub(controls.target)
+    const viewDirection = preserveDirection && currentDirection.lengthSq() > 1e-8
+      ? currentDirection.normalize()
+      : new THREE.Vector3(1, 1, 1.2).normalize()
+
+    if (activeCamera instanceof THREE.OrthographicCamera) {
+      const visibleHeight = radius * 2.45
+      activeCamera.left = -visibleHeight * aspect / 2
+      activeCamera.right = visibleHeight * aspect / 2
+      activeCamera.top = visibleHeight / 2
+      activeCamera.bottom = -visibleHeight / 2
+      activeCamera.zoom = 1
+    } else {
+      activeCamera.fov = 42
+      activeCamera.aspect = aspect
+    }
+    activeCamera.near = Math.max(radius / 10000, 0.001)
+    activeCamera.far = Math.max(distance + radius * 8, radius * 40, 100)
+    if (Math.abs(viewDirection.z) > 0.999) {
+      activeCamera.up.set(0, 1, 0)
+    } else {
+      activeCamera.up.set(0, 0, 1)
+    }
+    activeCamera.position.copy(center).addScaledVector(viewDirection, distance)
+    activeCamera.lookAt(center)
+    activeCamera.updateProjectionMatrix()
+
+    controls.target.copy(center)
+    controls.minDistance = Math.max(radius * 0.02, activeCamera.near * 2)
+    controls.maxDistance = Math.max(radius * 20, distance * 2)
+    controls.minZoom = 0.08
+    controls.maxZoom = 80
+    controls.update()
+    updateScaleBar()
+    invalidate()
+  }, [invalidate, updateScaleBar, viewportSize.height, viewportSize.width])
+
+  useEffect(() => {
+    const animationFrame = requestAnimationFrame(() => {
+      sceneRef.current?.updateWorldMatrix(true, true)
+      if (plyMeshRef.current) {
+        fitCameraToObject(plyMeshRef.current, true)
+      } else {
+        updateScaleBar()
+        invalidate()
+      }
+    })
+    return () => cancelAnimationFrame(animationFrame)
+  }, [fitCameraToObject, invalidate, updateScaleBar])
 
   const load3DModel = useCallback(() => {
     if (!sceneRef.current || !cameraRef.current || !controlsRef.current) return;
+    const loadToken = ++contentLoadTokenRef.current
+    loadedModelUrlRef.current = null
     holeSurfaceZCacheRef.current.clear()
     holeSurfaceZIndexRef.current = null
     if (plyMeshRef.current) {
@@ -569,6 +1015,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
       }
 
       plyMeshRef.current = null;
+      loadedModelUrlRef.current = null
     }
 
     if (!plyFileUrl) return;
@@ -576,34 +1023,26 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
     const loader = new PLYLoader();
     const plyFilePath = plyFileUrl;
     loader.load(plyFilePath, geometry => {
-
-      const vertexCount = geometry.attributes.position.count;
-      const colors = new Float32Array(vertexCount * 3);
-      const box = new THREE.Box3().setFromBufferAttribute(geometry.attributes.position as THREE.BufferAttribute);
-      const minY = box.min.y;
-      const maxY = box.max.y;
-      const heightRange = maxY - minY;
-      for (let i = 0; i < vertexCount; i++) {
-        const y = geometry.attributes.position.getY(i);
-        const normalizedHeight = (y - minY) / heightRange;
-
-        colors[i * 3 + 0] = 0.4 - normalizedHeight * 0.2;
-        colors[i * 3 + 1] = 0.6 - normalizedHeight * 0.2;
-        colors[i * 3 + 2] = 0.9 - normalizedHeight * 0.1;
-
+      if (
+        loadToken !== contentLoadTokenRef.current ||
+        useModelStore.getState().plyFileUrl !== plyFilePath
+      ) {
+        geometry.dispose()
+        return
       }
 
-      geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-      const material = new THREE.PointsMaterial({
-        size: 0.05,
-        vertexColors: true,
-        transparent: true,
-        opacity: getCurrentModelOpacity()
-
-      });
+      const loadDetails = getTerrainLoadDetails(geometry, "points")
+      prepareTerrainColors(geometry)
+      const pointCloudOpacity = getCurrentModelOpacity()
+      const material = createTerrainPointsMaterial(
+        geometry,
+        pointCloudOpacity,
+        pointSizePresetRef.current
+      )
       materialRef.current = material;
 
       const points = new THREE.Points(geometry, material);
+      applyTerrainDisplayMode(points, terrainDisplayModeRef.current)
 
       if (points.material instanceof Array) {
         materialRef.current = points.material[0];
@@ -615,33 +1054,24 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
       points.receiveShadow = false;
       sceneRef.current?.add(points);
       plyMeshRef.current = points;
+      lastAdaptivePointSizeRef.current = null
+      loadedModelUrlRef.current = plyFilePath
       points.visible = !isModelCutSampleActive()
-      const boundingBox = new THREE.Box3().setFromObject(points);
-      const center = boundingBox.getCenter(new THREE.Vector3());
-      const size = boundingBox.getSize(new THREE.Vector3());
-
-      const maxDim = Math.max(size.x, size.y, size.z);
-      const fov = cameraRef.current!.fov * (Math.PI / 180);
-      const cameraDistance = Math.abs(maxDim / Math.sin(fov / 2) / 2);
-      cameraRef.current!.position.set(
-        center.x + cameraDistance,
-        center.y + cameraDistance * 0.5,
-        center.z + cameraDistance * 0.3
-      );
-      cameraRef.current!.lookAt(center);
-      controlsRef.current!.target.copy(center);
-      needsUpdateRef.current = true;
+      fitCameraToObject(points)
       modelReadyRef.current = true;
       eventBus.setState('modelLoadStatus', 'complete');
-      eventBus.emit('modelLoadComplete');
+      eventBus.emit('modelLoadComplete', loadDetails);
     }, undefined, err => {
+      if (loadToken !== contentLoadTokenRef.current) return
       console.error('加载失败', err);
       eventBus.setState('modelLoadStatus', 'error');
       eventBus.emit('modelLoadError', err);
     });
-  }, [plyFileUrl]);
+  }, [fitCameraToObject, plyFileUrl]);
   const loadPLYModel = useCallback(() => {
     if (!sceneRef.current || !cameraRef.current || !controlsRef.current) return;
+    const loadToken = ++contentLoadTokenRef.current
+    loadedModelUrlRef.current = null
     holeSurfaceZCacheRef.current.clear()
     holeSurfaceZIndexRef.current = null
     sessionStorage.removeItem('currentModelFileName')
@@ -663,140 +1093,102 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
       }
 
       plyMeshRef.current = null;
+      loadedModelUrlRef.current = null
     }
     if (!plyFileUrl) return;
 
     const loader = new PLYLoader();
     const modelFilePath = plyFileUrl;
     loader.load(modelFilePath, geometry => {
+      if (
+        loadToken !== contentLoadTokenRef.current ||
+        useModelStore.getState().plyFileUrl !== modelFilePath
+      ) {
+        geometry.dispose()
+        return
+      }
 
       const hasIndices = geometry.index !== null && geometry.index.count > 0;
 
-      const vertexCount = geometry.attributes.position.count;
-
-      const shouldLoadAsPoints = !hasIndices || vertexCount > 1000000;
+      const shouldLoadAsPoints = !hasIndices;
+      let loadDetails: TerrainLoadDetails
 
       if (shouldLoadAsPoints) {
-
-        let processedGeometry = geometry;
         const maxVertices = 500000;
-
-        if (vertexCount > maxVertices) {
-          const step = Math.ceil(vertexCount / maxVertices);
-          const positions = geometry.attributes.position;
-          const colors = geometry.attributes.color;
-          const hasColor = colors !== undefined;
-
-          const newVertexCount = Math.floor(vertexCount / step);
-          const newPositions = new Float32Array(newVertexCount * 3);
-          const newColors = hasColor ? new Float32Array(newVertexCount * 3) : null;
-          for (let i = 0, j = 0; i < vertexCount; i += step, j++) {
-            newPositions[j * 3] = positions.getX(i);
-            newPositions[j * 3 + 1] = positions.getY(i);
-            newPositions[j * 3 + 2] = positions.getZ(i);
-
-            if (hasColor && newColors) {
-              newColors[j * 3] = colors.getX(i);
-              newColors[j * 3 + 1] = colors.getY(i);
-              newColors[j * 3 + 2] = colors.getZ(i);
-            }
-          }
-          processedGeometry = new THREE.BufferGeometry();
-          processedGeometry.setAttribute('position', new THREE.BufferAttribute(newPositions, 3));
-          if (newColors) {
-            processedGeometry.setAttribute('color', new THREE.BufferAttribute(newColors, 3));
-          }
-        }
-
-        const finalVertexCount = processedGeometry.attributes.position.count;
-        if (!processedGeometry.attributes.color) {
-          const colors = new Float32Array(finalVertexCount * 3);
-          const box = new THREE.Box3().setFromBufferAttribute(processedGeometry.attributes.position as THREE.BufferAttribute);
-          const minY = box.min.y;
-          const maxY = box.max.y;
-          const heightRange = maxY - minY || 1;
-
-          for (let i = 0; i < finalVertexCount; i++) {
-            const y = processedGeometry.attributes.position.getY(i);
-            const normalizedHeight = (y - minY) / heightRange;
-            colors[i * 3 + 0] = 0.4 - normalizedHeight * 0.2;
-            colors[i * 3 + 1] = 0.6 - normalizedHeight * 0.2;
-            colors[i * 3 + 2] = 0.9 - normalizedHeight * 0.1;
-          }
-          processedGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-        }
-        const pointSize = finalVertexCount > 100000 ? 0.02 : 0.05;
-        const material = new THREE.PointsMaterial({
-          size: pointSize,
-          vertexColors: true,
-          transparent: true,
-          opacity: getCurrentModelOpacity(),
-          sizeAttenuation: true
-        });
+        const sampled = createSpatiallySampledGeometry(geometry, maxVertices)
+        const processedGeometry = sampled.geometry
+        loadDetails = getTerrainLoadDetails(geometry, "points", processedGeometry.attributes.position.count)
+        prepareTerrainColors(processedGeometry)
+        const pointCloudOpacity = getCurrentModelOpacity()
+        const material = createTerrainPointsMaterial(
+          processedGeometry,
+          pointCloudOpacity,
+          pointSizePresetRef.current
+        )
 
         materialRef.current = material;
 
         const points = new THREE.Points(processedGeometry, material);
+        applyTerrainDisplayMode(points, terrainDisplayModeRef.current)
         points.castShadow = false;
         points.receiveShadow = false;
         (points as any).originalGeometry = geometry;
-        (points as any).decimationStep = vertexCount > maxVertices ? Math.ceil(vertexCount / maxVertices) : 1;
+        (points as any).renderToOriginalIndices = sampled.originalIndices
 
         sceneRef.current?.add(points);
         plyMeshRef.current = points;
+        lastAdaptivePointSizeRef.current = null
         points.visible = !isModelCutSampleActive()
       } else {
 
+        loadDetails = getTerrainLoadDetails(geometry, "mesh")
         geometry.computeVertexNormals();
+        prepareTerrainColors(geometry)
+        const modelOpacity = getCurrentModelOpacity()
         const material = new THREE.MeshStandardMaterial({
-          vertexColors: geometry.attributes.color ? true : false,
+          vertexColors: true,
           side: THREE.DoubleSide,
-          transparent: true,
-          opacity: getCurrentModelOpacity(),
-          roughness: 0.7,
-          metalness: 0.2,
+          transparent: modelOpacity < 1,
+          opacity: modelOpacity,
+          depthWrite: modelOpacity >= 1,
+          roughness: 0.84,
+          metalness: 0,
           flatShading: false,
+          dithering: true,
           color: 0xffffff
         });
 
         materialRef.current = material;
         const mesh = new THREE.Mesh(geometry, material);
+        applyTerrainDisplayMode(mesh, terrainDisplayModeRef.current)
         if (mesh.material instanceof Array) {
           materialRef.current = mesh.material[0];
         } else {
           materialRef.current = mesh.material as THREE.MeshStandardMaterial;
         }
+        mesh.castShadow = false
+        mesh.receiveShadow = false
         sceneRef.current?.add(mesh);
         plyMeshRef.current = mesh;
         mesh.visible = !isModelCutSampleActive()
       }
-      const boundingBox = new THREE.Box3().setFromObject(plyMeshRef.current!);
-      const center = boundingBox.getCenter(new THREE.Vector3());
-      const size = boundingBox.getSize(new THREE.Vector3());
-
-      const maxDim = Math.max(size.x, size.y, size.z);
-      const fov = cameraRef.current!.fov * (Math.PI / 180);
-      const cameraDistance = Math.abs(maxDim / Math.sin(fov / 2) / 2);
-      cameraRef.current!.position.set(
-        center.x + cameraDistance,
-        center.y + cameraDistance * 0.5,
-        center.z + cameraDistance * 0.3
-      );
-      cameraRef.current!.lookAt(center);
-      controlsRef.current!.target.copy(center);
-      needsUpdateRef.current = true;
+      fitCameraToObject(plyMeshRef.current!)
+      loadedModelUrlRef.current = modelFilePath
       modelReadyRef.current = true;
       sessionStorage.setItem('currentModelFileName', modelFilePath)
       eventBus.setState('modelLoadStatus', 'complete');
-      eventBus.emit('modelLoadComplete');
+      eventBus.emit('modelLoadComplete', loadDetails);
     }, undefined, err => {
+      if (loadToken !== contentLoadTokenRef.current) return
       console.error('加载失败', err);
       eventBus.setState('modelLoadStatus', 'error');
       eventBus.emit('modelLoadError', err);
     });
-  }, [plyFileUrl]);
+  }, [fitCameraToObject, plyFileUrl]);
   const loadImage = useCallback(() => {
     if (!sceneRef.current || !cameraRef.current) return;
+    const loadToken = ++contentLoadTokenRef.current
+    loadedModelUrlRef.current = null
     holeSurfaceZCacheRef.current.clear()
     holeSurfaceZIndexRef.current = null
     if (plyMeshRef.current) {
@@ -816,6 +1208,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
       }
 
       plyMeshRef.current = null;
+      loadedModelUrlRef.current = null
     }
 
     if (!plyFileUrl) return;
@@ -823,6 +1216,13 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
     const textureLoader = new THREE.TextureLoader();
 
     textureLoader.load(plyFileUrl, (texture) => {
+      if (
+        loadToken !== contentLoadTokenRef.current ||
+        useModelStore.getState().plyFileUrl !== plyFileUrl
+      ) {
+        texture.dispose()
+        return
+      }
 
       const imageAspect = texture.image.width / texture.image.height;
       let planeWidth = 10;
@@ -840,16 +1240,18 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
       const mesh = new THREE.Mesh(geometry, material);
       sceneRef.current?.add(mesh);
       plyMeshRef.current = mesh;
+      loadedModelUrlRef.current = plyFileUrl
       mesh.visible = !isModelCutSampleActive()
       cameraRef.current!.position.set(0, 0, 15);
       cameraRef.current!.lookAt(0, 0, 0);
       if (controlsRef.current) {
         controlsRef.current.target.set(0, 0, 0);
       }
-      needsUpdateRef.current = true;
+          invalidate();
       eventBus.setState('modelLoadStatus', 'complete');
       eventBus.emit('modelLoadComplete');
     }, undefined, (err) => {
+      if (loadToken !== contentLoadTokenRef.current) return
       console.error('图像加载失败', err);
       eventBus.setState('modelLoadStatus', 'error');
       eventBus.emit('modelLoadError', err);
@@ -863,7 +1265,6 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
 
     switch (fileType) {
       case FileType.MODEL:
-
         loadPLYModel();
         break;
       case FileType.POINT_CLOUD:
@@ -878,19 +1279,10 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
         eventBus.emit('clearModel');
     }
   }, [fileType, plyFileUrl, load3DModel, loadPLYModel, loadImage]);
-  const updateRendererSize = useCallback(() => {
-    if (!canvasRef.current || !rendererRef.current || !cameraRef.current) return;
-
-    const width = Math.max(1, canvasRef.current.clientWidth);
-    const height = Math.max(1, canvasRef.current.clientHeight);
-
-    rendererRef.current.setSize(width, height);
-    cameraRef.current.aspect = width / height;
-    cameraRef.current.updateProjectionMatrix();
-    needsUpdateRef.current = true;
-  }, []);
   useEffect(() => {
     const clear = () => {
+      contentLoadTokenRef.current += 1
+      loadedModelUrlRef.current = null
       if (plyMeshRef.current && sceneRef.current) {
         sceneRef.current.remove(plyMeshRef.current);
         if (plyMeshRef.current.geometry) plyMeshRef.current.geometry.dispose();
@@ -910,93 +1302,25 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
       clearSelectionData();
       sessionStorage.removeItem('currentModelFileName');
       modelReadyRef.current = false;
-      needsUpdateRef.current = true;
+                invalidate();
       materialRef.current = null;
       clearModelCutSample()
       clearModelCutSelectionObjects()
-      rendererRef.current?.clear(true, true, true);
+      invalidate()
     };
     const off = eventBus.on('clearModel', clear);
     return () => { off(); };
-  }, [clearModelCutSample, clearModelCutSelectionObjects, clearSelectionData]);
-
-  const renderSceneWithAxes = useCallback(() => {
-    if (!rendererRef.current || !sceneRef.current || !cameraRef.current) return
-
-    const renderer = rendererRef.current
-    const scene = sceneRef.current
-    const camera = cameraRef.current
-    const width = Math.max(1, canvasRef.current?.clientWidth || renderer.domElement.clientWidth)
-    const height = Math.max(1, canvasRef.current?.clientHeight || renderer.domElement.clientHeight)
-    const previousAutoClear = renderer.autoClear
-    const previousAutoClearColor = renderer.autoClearColor
-    const previousAutoClearDepth = renderer.autoClearDepth
-    const previousAutoClearStencil = renderer.autoClearStencil
-
-    renderer.autoClear = false
-    renderer.setScissorTest(false)
-    renderer.setViewport(0, 0, width, height)
-    renderer.clear(true, true, true)
-    renderer.render(scene, camera)
-
-    if (axesSceneRef.current && axesCameraRef.current) {
-      const axesCamera = axesCameraRef.current
-      const target = controlsRef.current ? controlsRef.current.target : axesOrigin.current
-      const tempVec = axesTempVec.current
-      tempVec.copy(camera.position).sub(target)
-      if (tempVec.lengthSq() === 0) {
-        tempVec.set(0, 0, 1)
-      }
-      tempVec.normalize().multiplyScalar(axesCameraDistance)
-      axesCamera.position.copy(tempVec)
-      axesCamera.up.copy(camera.up)
-      axesCamera.lookAt(0, 0, 0)
-      axesCamera.updateProjectionMatrix()
-
-      renderer.clearDepth()
-      renderer.autoClearColor = false
-      renderer.autoClearDepth = false
-      renderer.autoClearStencil = false
-      renderer.setScissorTest(true)
-      renderer.setViewport(AXES_OVERLAY_MARGIN, AXES_OVERLAY_MARGIN, AXES_OVERLAY_SIZE, AXES_OVERLAY_SIZE)
-      renderer.setScissor(AXES_OVERLAY_MARGIN, AXES_OVERLAY_MARGIN, AXES_OVERLAY_SIZE, AXES_OVERLAY_SIZE)
-      renderer.render(axesSceneRef.current, axesCamera)
-      renderer.setScissorTest(false)
-      renderer.setViewport(0, 0, width, height)
-    }
-    renderer.autoClear = previousAutoClear
-    renderer.autoClearColor = previousAutoClearColor
-    renderer.autoClearDepth = previousAutoClearDepth
-    renderer.autoClearStencil = previousAutoClearStencil
-  }, [])
-
-  const startAnimationLoop = useCallback(() => {
-    if (!sceneRef.current || !cameraRef.current || !rendererRef.current) return;
-
-    const animate = () => {
-      animationFrameRef.current = requestAnimationFrame(animate);
-      let controlsNeedUpdate = false;
-      if (controlsRef.current) {
-        controlsNeedUpdate = controlsRef.current.update();
-      }
-      const shouldRender = needsUpdateRef.current || controlsNeedUpdate;
-
-      if (shouldRender) {
-        renderSceneWithAxes();
-        needsUpdateRef.current = false;
-      }
-    };
-
-    animate();
-  }, [renderSceneWithAxes]);
+  }, [clearModelCutSample, clearModelCutSelectionObjects, clearSelectionData, invalidate]);
   useEffect(() => {
     const unsub = eventBus.on('modelOpacityChanged', (value: number) => {
 
       const opacity = Math.max(0, Math.min(1, value / 100));
+      const isTransparent = opacity < 0.999
       if (materialRef.current) {
 
-        materialRef.current.transparent = true;
+        materialRef.current.transparent = isTransparent;
         materialRef.current.opacity = opacity;
+        materialRef.current.depthWrite = !isTransparent;
 
         materialRef.current.needsUpdate = true;
       } else if (plyMeshRef.current) {
@@ -1006,12 +1330,14 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
           const mat = object.material as THREE.PointsMaterial;
           mat.transparent = true;
           mat.opacity = opacity;
+          mat.depthWrite = !isTransparent;
           mat.needsUpdate = true;
           materialRef.current = mat;
         } else if (object instanceof THREE.Mesh) {
           const mat = object.material as THREE.MeshStandardMaterial;
-          mat.transparent = true;
+          mat.transparent = isTransparent;
           mat.opacity = opacity;
+          mat.depthWrite = !isTransparent;
           mat.needsUpdate = true;
           materialRef.current = mat;
         }
@@ -1019,16 +1345,39 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
         console.warn('[Canvas3D] materialRef和plyMeshRef都为空，无法设置透明度');
       }
       if (modelCutSampleRef.current?.material instanceof THREE.PointsMaterial) {
+        modelCutSampleRef.current.material.transparent = isTransparent
         modelCutSampleRef.current.material.opacity = opacity
+        modelCutSampleRef.current.material.depthWrite = !isTransparent
         modelCutSampleRef.current.material.needsUpdate = true
       }
-      renderSceneWithAxes();
+      invalidate();
     });
 
     return () => {
       unsub();
     };
-  }, [renderSceneWithAxes]);
+  }, [invalidate]);
+  useEffect(() => {
+    terrainDisplayModeRef.current = displayMode
+    if (plyMeshRef.current) {
+      applyTerrainDisplayMode(plyMeshRef.current, displayMode)
+      invalidate()
+    }
+  }, [displayMode, invalidate])
+  useEffect(() => {
+    pointSizePresetRef.current = pointSizePreset
+    lastAdaptivePointSizeRef.current = null
+    const object = plyMeshRef.current
+    if (object instanceof THREE.Points) {
+      const basePointSize = Number(object.geometry.userData.basePointSize)
+      if (Number.isFinite(basePointSize)) {
+        const material = object.material as THREE.PointsMaterial
+        material.size = basePointSize * POINT_SIZE_MULTIPLIERS[pointSizePreset]
+        material.needsUpdate = true
+        invalidate()
+      }
+    }
+  }, [invalidate, pointSizePreset])
   const generatePLYContent = useCallback((selectedIndices: number[]): string => {
     if (!plyMeshRef.current) return '';
     const originalGeometry = (plyMeshRef.current as any).originalGeometry;
@@ -1131,7 +1480,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
       const vec = new THREE.Vector3(pt.x, pt.y, pt.z).sub(basePoint)
       return { x: vec.dot(xAxis), y: vec.dot(yAxis) }
     })
-    const matrixWorld = plyMeshRef.current.matrixWorld
+    const matrixWorld = plyMeshRef.current.matrix
     const worldVertex = new THREE.Vector3()
     const relative = new THREE.Vector3()
 
@@ -1156,47 +1505,15 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
     }
     return added
   }, [])
-  const projectImportedBoundaryToSurface = useCallback((points: BlastAreaLoopPoint[]) => {
-    if (!plyMeshRef.current || !points.length) return points
-
-    const geometry = (plyMeshRef.current as any).originalGeometry || plyMeshRef.current.geometry
-    const positions = geometry.getAttribute('position') as THREE.BufferAttribute | null
-    if (!positions) return points
-
-    const matrixWorld = plyMeshRef.current.matrixWorld
-    const worldVertex = new THREE.Vector3()
-
-    return points.map((point) => {
-      let bestZ = Number.isFinite(point.z) ? point.z : 0
-      let bestDistanceSq = Infinity
-
-      for (let i = 0; i < positions.count; i++) {
-        worldVertex.fromBufferAttribute(positions, i)
-        worldVertex.applyMatrix4(matrixWorld)
-        const dx = worldVertex.x - point.x
-        const dy = worldVertex.y - point.y
-        const distanceSq = dx * dx + dy * dy
-        if (distanceSq < bestDistanceSq) {
-          bestDistanceSq = distanceSq
-          bestZ = worldVertex.z
-        }
-      }
-
-      return {
-        ...point,
-        z: bestZ,
-      }
-    })
-  }, [])
-
   const pickModelCutPoint = useCallback((event: MouseEvent) => {
     const cutState = useModelCutStore.getState()
-    if (!cutState.isSelecting || !cameraRef.current || !rendererRef.current) return false
+    if (!cutState.isSelecting || !cameraRef.current) return false
+    if (cutState.selectedPoints.length >= 4) return true
 
     const target = shouldUseModelCutSample() ? modelCutSampleRef.current : plyMeshRef.current
     if (!target) return true
 
-    const rect = rendererRef.current.domElement.getBoundingClientRect()
+    const rect = gl.domElement.getBoundingClientRect()
     const mouse = new THREE.Vector2(
       ((event.clientX - rect.left) / rect.width) * 2 - 1,
       -((event.clientY - rect.top) / rect.height) * 2 + 1
@@ -1210,7 +1527,9 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
     const intersections = raycaster.intersectObject(target, true)
     if (intersections.length === 0) return true
 
-    const point = intersections[0].point
+    const point = sceneRef.current
+      ? sceneRef.current.worldToLocal(intersections[0].point.clone())
+      : intersections[0].point.clone()
     const previous = cutState.selectedPoints[cutState.selectedPoints.length - 1]
     if (previous) {
       const duplicateDistance = point.distanceTo(new THREE.Vector3(previous.x, previous.y, previous.z))
@@ -1230,8 +1549,8 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
       return
     }
 
-    if (slopePointSelectionModeRef.current.enabled && plyMeshRef.current && sceneRef.current && cameraRef.current && rendererRef.current) {
-      const rect = rendererRef.current.domElement.getBoundingClientRect();
+    if (slopePointSelectionModeRef.current.enabled && plyMeshRef.current && sceneRef.current && cameraRef.current) {
+      const rect = gl.domElement.getBoundingClientRect();
       const mouse = new THREE.Vector2();
       mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
       mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
@@ -1268,7 +1587,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
       } else if (plyMeshRef.current instanceof THREE.Points) {
 
         const originalGeometry = (plyMeshRef.current as any).originalGeometry;
-        const decimationStep = (plyMeshRef.current as any).decimationStep || 1;
+        const renderToOriginalIndices = (plyMeshRef.current as any).renderToOriginalIndices as Uint32Array | null;
         const searchGeometry = originalGeometry || plyMeshRef.current.geometry;
         const positions = searchGeometry.attributes.position;
         const originalVertexCount = positions.count;
@@ -1281,36 +1600,9 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
         const intersects = raycaster.intersectObject(plyMeshRef.current);
         if (intersects.length > 0) {
 
-          const renderIndex = intersects[0].index || -1;
-          if (decimationStep > 1 && renderIndex >= 0) {
-
-            const approximateOriginalIndex = renderIndex * decimationStep;
-            const searchRange = Math.floor(decimationStep / 2);
-
-            const rayOrigin = raycaster.ray.origin.clone();
-            const rayDirection = raycaster.ray.direction.clone();
-
-            let minDistance = Infinity;
-            let bestOriginalIndex = approximateOriginalIndex;
-            const startIdx = Math.max(0, approximateOriginalIndex - searchRange);
-            const endIdx = Math.min(originalVertexCount, approximateOriginalIndex + searchRange);
-
-            for (let i = startIdx; i < endIdx; i++) {
-              const vertex = new THREE.Vector3();
-              vertex.fromBufferAttribute(positions, i);
-              vertex.applyMatrix4(plyMeshRef.current.matrixWorld);
-              const vecToPoint = new THREE.Vector3().subVectors(vertex, rayOrigin);
-              const projected = vecToPoint.dot(rayDirection);
-              const closestPointOnRay = rayOrigin.clone().add(rayDirection.clone().multiplyScalar(projected));
-              const distance = vertex.distanceTo(closestPointOnRay);
-
-              if (distance < minDistance) {
-                minDistance = distance;
-                bestOriginalIndex = i;
-              }
-            }
-
-            selectedVertexIndex = bestOriginalIndex;
+          const renderIndex = intersects[0].index ?? -1;
+          if (renderToOriginalIndices && renderIndex >= 0) {
+            selectedVertexIndex = renderToOriginalIndices[renderIndex] ?? -1;
             intersectionPoint = new THREE.Vector3();
             intersectionPoint.fromBufferAttribute(positions, selectedVertexIndex);
             intersectionPoint.applyMatrix4(plyMeshRef.current.matrixWorld);
@@ -1362,6 +1654,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
       }
 
       if (intersectionPoint && selectedVertexIndex >= 0) {
+        intersectionPoint = sceneRef.current.worldToLocal(intersectionPoint.clone())
         const currentCount = slopePointSelectionModeRef.current.currentPoints.length;
         const pointType: 'top' | 'bottom' = slopePointSelectionModeRef.current.currentPointType;
 
@@ -1377,8 +1670,10 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
         } else {
         }
         if (plyMeshRef.current) {
-          const decimationStep = (plyMeshRef.current as any).decimationStep || 1;
-          const renderIndex = decimationStep > 1 ? Math.floor(selectedVertexIndex / decimationStep) : selectedVertexIndex;
+          const renderToOriginalIndices = (plyMeshRef.current as any).renderToOriginalIndices as Uint32Array | null;
+          const renderIndex = renderToOriginalIndices
+            ? renderToOriginalIndices.indexOf(selectedVertexIndex)
+            : selectedVertexIndex;
 
           const colors = plyMeshRef.current.geometry.getAttribute('color');
           const maxRenderIndex = plyMeshRef.current.geometry.attributes.position.count - 1;
@@ -1439,7 +1734,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
           sceneRef.current.add(sprite);
           slopePointLabelsRef.current.push(sprite);
 
-          needsUpdateRef.current = true;
+          invalidate();
           const pointsCopy = slopePointSelectionModeRef.current.currentPoints.map((p, idx) => {
             const pointCopy = {
               x: p.x,
@@ -1462,7 +1757,6 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
     }
   }, [pickModelCutPoint]);
   const onMouseDown = useCallback((event: MouseEvent) => {
-    if (!rendererRef.current) return;
     if (useModelCutStore.getState().isSelecting) {
       modelCutPointerDownRef.current = new THREE.Vector2(event.clientX, event.clientY)
       return
@@ -1473,7 +1767,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
 
     isSelectingRef.current = true;
 
-    const rect = rendererRef.current.domElement.getBoundingClientRect();
+    const rect = gl.domElement.getBoundingClientRect();
     selectionStartRef.current.set(
       event.clientX - rect.left,
       event.clientY - rect.top
@@ -1481,15 +1775,15 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
     selectionEndRef.current.copy(selectionStartRef.current);
   }, []);
   const onMouseMove = useCallback((event: MouseEvent) => {
-    if (!isSelectingRef.current || !rendererRef.current) return;
+    if (!isSelectingRef.current) return;
 
-    const rect = rendererRef.current.domElement.getBoundingClientRect();
+    const rect = gl.domElement.getBoundingClientRect();
     selectionEndRef.current.set(
       event.clientX - rect.left,
       event.clientY - rect.top
     );
 
-    needsUpdateRef.current = true;
+    invalidate();
   }, []);
   const onMouseUp = useCallback(() => {
     if (!isSelectingRef.current) return;
@@ -1500,7 +1794,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
     } else if (selectionMode === 'circle') {
     }
 
-    needsUpdateRef.current = true;
+    invalidate();
   }, [selectionMode]);
   const markPointByCoordinates = useCallback((points: Array<{x: number, y: number, z?: number}>) => {
     if (!plyMeshRef.current || !sceneRef.current) {
@@ -1544,7 +1838,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
       let closestIndex = -1;
       const localPoint = inputPoint.clone();
       if (plyMeshRef.current) {
-        const inverseMatrix = new THREE.Matrix4().copy(plyMeshRef.current.matrixWorld).invert();
+        const inverseMatrix = new THREE.Matrix4().copy(plyMeshRef.current.matrix).invert();
         localPoint.applyMatrix4(inverseMatrix);
       }
 
@@ -1563,7 +1857,7 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
         const closestVertex = new THREE.Vector3().fromBufferAttribute(positions, closestIndex);
         const worldVertex = closestVertex.clone();
         if (plyMeshRef.current) {
-          worldVertex.applyMatrix4(plyMeshRef.current.matrixWorld);
+          worldVertex.applyMatrix4(plyMeshRef.current.matrix);
         }
         lastSelectedIndicesRef.current.push(closestIndex);
       } else {
@@ -1571,12 +1865,86 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
       }
     });
 
-    needsUpdateRef.current = true;
+    invalidate();
   }, []);
-  const displaySlopeBoundaryLines = useCallback((_boundaryData: BoundaryLineData[]) => {
+  const displaySlopeBoundaryLines = useCallback((boundaryData: BoundaryLineData[]) => {
     clearSlopeBoundaryLines()
-    needsUpdateRef.current = true
-  }, [clearSlopeBoundaryLines])
+    if (!sceneRef.current || boundaryData.length === 0) {
+      invalidate()
+      return
+    }
+
+    const resolution = new THREE.Vector2()
+    gl.getSize(resolution)
+
+    boundaryData.forEach((boundary) => {
+      if (!boundary.points || boundary.points.length < 2) return
+
+      const segmentPositions = boundary.lines?.length
+        ? boundary.lines.flatMap(([startIndex, endIndex]) => {
+            const start = boundary.points[startIndex]
+            const end = boundary.points[endIndex]
+            return start && end
+              ? [start[0], start[1], start[2], end[0], end[1], end[2]]
+              : []
+          })
+        : []
+      const usesIndexedSegments = segmentPositions.length >= 6
+      const positions = usesIndexedSegments
+        ? segmentPositions
+        : boundary.points.flatMap((point) => [point[0], point[1], point[2]])
+      const sourceColor = boundary.color?.length >= 3 ? boundary.color : [0.15, 0.39, 0.92]
+      const colorScale = Math.max(...sourceColor) > 1 ? 255 : 1
+      const lineColor = new THREE.Color(
+        sourceColor[0] / colorScale,
+        sourceColor[1] / colorScale,
+        sourceColor[2] / colorScale
+      ).getHex()
+
+      const hiddenGeometry = usesIndexedSegments ? new LineSegmentsGeometry() : new LineGeometry()
+      hiddenGeometry.setPositions(positions)
+      const hiddenMaterial = new LineMaterial({
+        color: lineColor,
+        linewidth: 2,
+        resolution,
+        dashed: true,
+        dashSize: 5,
+        gapSize: 4,
+        transparent: true,
+        opacity: 0.2,
+        depthTest: false,
+        depthWrite: false,
+      })
+      const hiddenLine = usesIndexedSegments
+        ? new LineSegments2(hiddenGeometry as LineSegmentsGeometry, hiddenMaterial)
+        : new Line2(hiddenGeometry as LineGeometry, hiddenMaterial)
+      hiddenLine.computeLineDistances()
+      hiddenLine.renderOrder = CLOSED_LOOP_RENDER_ORDER - 1
+      sceneRef.current?.add(hiddenLine)
+      boundaryLinesRef.current.push(hiddenLine)
+
+      const geometry = usesIndexedSegments ? new LineSegmentsGeometry() : new LineGeometry()
+      geometry.setPositions(positions)
+      const material = new LineMaterial({
+        color: lineColor,
+        linewidth: 3,
+        resolution,
+        transparent: true,
+        opacity: 0.95,
+        depthTest: true,
+        depthWrite: false,
+      })
+      const line = usesIndexedSegments
+        ? new LineSegments2(geometry as LineSegmentsGeometry, material)
+        : new Line2(geometry as LineGeometry, material)
+      line.computeLineDistances()
+      line.renderOrder = CLOSED_LOOP_RENDER_ORDER
+      sceneRef.current?.add(line)
+      boundaryLinesRef.current.push(line)
+    })
+
+    invalidate()
+  }, [clearSlopeBoundaryLines, gl, invalidate])
   const generateBoundaryLines = useCallback(async () => {
     const selectionState = useSelectionStore.getState()
     const sourceIndices =
@@ -1648,7 +2016,10 @@ export default function Canvas3D({ canvasRef = useRef<HTMLDivElement>(null), isA
           (data.data && typeof data.data === 'object' && !Array.isArray(data.data) ? data.data : null)
 
         if (backendParamValues) {
-          setParamValues(backendParamValues)
+          const layoutParamValues = { ...backendParamValues }
+          delete layoutParamValues.superDepth
+          delete layoutParamValues.super_depth
+          setParamValues(layoutParamValues)
           if (
             backendParamValues.holeSpacing === undefined &&
             backendParamValues.hole_spacing === undefined
@@ -1697,7 +2068,7 @@ const clearClosedLoop = useCallback(() => {
   })
   closedLoopRefs.current = []
   closedLoopPointsRef.current = []
-  needsUpdateRef.current = true
+  invalidate()
 }, [])
 
 const drawClosedLoopSegments = useCallback((
@@ -1714,20 +2085,38 @@ const drawClosedLoopSegments = useCallback((
   }
 
   const size = new THREE.Vector2()
-  if (rendererRef.current) {
-    rendererRef.current.getSize(size)
-  } else {
-    size.set(window.innerWidth, window.innerHeight)
-  }
+  gl.getSize(size)
 
   for (let i = 0; i < loopPoints.length - 1; i += 1) {
     const p1 = loopPoints[i]
     const p2 = loopPoints[i + 1]
     const segType = segmentTypes[i] || "VARIABLE"
+    const segmentColor = segmentTypeColorMap[segType]
+
+    const hiddenGeometry = new LineGeometry()
+    hiddenGeometry.setPositions([p1.x, p1.y, p1.z, p2.x, p2.y, p2.z])
+    const hiddenMaterial = new LineMaterial({
+      color: segmentColor,
+      linewidth: 2,
+      resolution: size,
+      dashed: true,
+      dashSize: 14,
+      gapSize: 7,
+      transparent: true,
+      opacity: 0.16,
+      depthTest: false,
+      depthWrite: false,
+    })
+    const hiddenLine = new Line2(hiddenGeometry, hiddenMaterial)
+    hiddenLine.computeLineDistances()
+    hiddenLine.renderOrder = CLOSED_LOOP_RENDER_ORDER - 1
+    sceneRef.current.add(hiddenLine)
+    closedLoopRefs.current.push(hiddenLine)
+
     const segGeometry = new LineGeometry()
     segGeometry.setPositions([p1.x, p1.y, p1.z, p2.x, p2.y, p2.z])
     const segMaterial = new LineMaterial({
-      color: segmentTypeColorMap[segType],
+      color: segmentColor,
       linewidth: CLOSED_LOOP_LINEWIDTH,
       resolution: size,
       dashed: true,
@@ -1735,7 +2124,7 @@ const drawClosedLoopSegments = useCallback((
       gapSize: 7,
       transparent: true,
       opacity: CLOSED_LOOP_OPACITY,
-      depthTest: false,
+      depthTest: true,
       depthWrite: false,
     })
     const segLine = new Line2(segGeometry, segMaterial)
@@ -1745,14 +2134,14 @@ const drawClosedLoopSegments = useCallback((
     closedLoopRefs.current.push(segLine)
   }
 
-  needsUpdateRef.current = true
+  invalidate()
 }, [])
 
 const setClosedLoopVisible = useCallback((visible: boolean) => {
   closedLoopRefs.current.forEach((line) => {
     line.visible = visible
   })
-  needsUpdateRef.current = true
+  invalidate()
 }, [])
 const clearSlopeLines = useCallback(() => {
   if (!sceneRef.current) return;
@@ -1764,13 +2153,13 @@ const clearSlopeLines = useCallback(() => {
     }
   });
   slopeLinesRef.current = [];
-  needsUpdateRef.current = true;
+  invalidate();
 }, []);
 const drawSlopeLines = useCallback((data: {
   topPoints: Array<{x: number, y: number, z: number}>,
   bottomPoints: Array<{x: number, y: number, z: number}>
 }) => {
-  if (!sceneRef.current || !rendererRef.current) {
+  if (!sceneRef.current) {
     console.warn('[Canvas3D] drawSlopeLines: sceneRef或rendererRef为空');
     return;
   }
@@ -1778,7 +2167,7 @@ const drawSlopeLines = useCallback((data: {
 
   const { topPoints, bottomPoints } = data;
   const size = new THREE.Vector2();
-  rendererRef.current.getSize(size);
+  gl.getSize(size);
   if (topPoints.length >= 2) {
     const topPositions: number[] = [];
     topPoints.forEach(p => {
@@ -1824,7 +2213,7 @@ const drawSlopeLines = useCallback((data: {
   } else if (bottomPoints.length === 1) {
   }
 
-  needsUpdateRef.current = true;
+  invalidate();
 }, [clearSlopeLines]);
 
 const clearMeshBoundaryLines = useCallback(() => {
@@ -1837,7 +2226,7 @@ const clearMeshBoundaryLines = useCallback(() => {
       }
     });
   meshBoundaryLinesRef.current = [];
-  needsUpdateRef.current = true;
+  invalidate();
 }, [])
 
 const displayMeshBoundaryLines = useCallback((meshBoundaryData: MeshBoundaryLineData[]) => {
@@ -1884,8 +2273,72 @@ const displayMeshBoundaryLines = useCallback((meshBoundaryData: MeshBoundaryLine
     meshBoundaryLinesRef.current.push(lineSegments);
   });
 
-  needsUpdateRef.current = true;
+          invalidate();
 }, [clearMeshBoundaryLines])
+
+useEffect(() => {
+  if (!modelCutResultId || !modelCutResultUrl || !modelCutOutline) {
+    appliedCutOutlineResultIdRef.current = null
+    return
+  }
+
+  const applyCutOutline = () => {
+    if (loadedModelUrlRef.current !== modelCutResultUrl) return
+    if (appliedCutOutlineResultIdRef.current === modelCutResultId) return
+
+    const meshBoundaryLines: MeshBoundaryLineData[] = modelCutOutline.meshBoundaryLines.map((group) => ({
+      points: group.points.map((point) => [...point]),
+      lines: group.lines.map((line) => [...line]),
+      color: [...group.color],
+    }))
+    const slopeBoundaryLines: BoundaryLineData[] = modelCutOutline.slopeBoundaryLines.map((group) => ({
+      type: group.type,
+      points: group.points.map((point) => [...point]),
+      lines: group.lines.map((line) => [...line]),
+      color: [...group.color],
+    }))
+
+    displayMeshBoundaryLines(meshBoundaryLines)
+    displaySlopeBoundaryLines(slopeBoundaryLines)
+    eventBus.setState("meshBoundaryLinesData", meshBoundaryLines)
+
+    const updateBoundaryStore = (type: "upper_boundary" | "lower_boundary") => {
+      const candidates = slopeBoundaryLines
+        .filter((boundary) => boundary.type === type)
+        .map(getOrderedBoundaryPoints)
+        .sort((left, right) => right.length - left.length)
+      const points = candidates[0] ?? []
+      return points.map((point, index) => ({
+        id: index + 1,
+        x: Number(point[0]),
+        y: Number(point[1]),
+        z: Number(point[2]),
+      }))
+    }
+
+    const upperBoundary = updateBoundaryStore("upper_boundary")
+    const lowerBoundary = updateBoundaryStore("lower_boundary")
+    const blastAreaStore = useBlastAreaStore.getState()
+    blastAreaStore.setUpperBoundaryData(upperBoundary)
+    blastAreaStore.setLowerBoundaryData(lowerBoundary)
+    blastAreaStore.setSlopeTopData(upperBoundary.map(({ id, x, y }) => ({ id, x, y })))
+    blastAreaStore.setSlopeBottomData(lowerBoundary.map(({ id, x, y }) => ({ id, x, y })))
+
+    appliedCutOutlineResultIdRef.current = modelCutResultId
+    invalidate()
+  }
+
+  applyCutOutline()
+  const unsubscribe = eventBus.on("modelLoadComplete", applyCutOutline)
+  return () => unsubscribe()
+}, [
+  displayMeshBoundaryLines,
+  displaySlopeBoundaryLines,
+  invalidate,
+  modelCutOutline,
+  modelCutResultId,
+  modelCutResultUrl,
+])
 
 const generateMeshBoundaryLines = useCallback(async () => {
   const selectionState = useSelectionStore.getState()
@@ -1939,8 +2392,8 @@ const generateMeshBoundaryLines = useCallback(async () => {
   }
 }, [clearMeshBoundaryLines, displayMeshBoundaryLines, generatePLYContent])
   const displayHoles = useCallback((data: { holes: Array<any>, color?: number[], is3D?: boolean, highlightIndex?: number | null }) => {
+    pendingHoleDisplayDataRef.current = data
     if (!isActive) {
-      pendingHoleDisplayDataRef.current = data
       return
     }
 
@@ -1967,7 +2420,8 @@ const generateMeshBoundaryLines = useCallback(async () => {
       }
       return ""
     }
-    const geometrySignature = incomingHoles.map((hole, index) => {
+    const depthSignature = designHoleDepth === null ? "source" : designHoleDepth.toFixed(3)
+    const geometrySignature = `${depthSignature}:` + incomingHoles.map((hole, index) => {
       const seq = getHoleSeq(hole, index)
       if (Array.isArray(hole)) return `${seq}:${pointSignature(hole)}`
       if (typeof hole === 'object' && hole !== null) {
@@ -1996,7 +2450,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
       })
       if (cylinders?.instanceColor) cylinders.instanceColor.needsUpdate = true
       if (caps?.instanceColor) caps.instanceColor.needsUpdate = true
-      needsUpdateRef.current = true
+      invalidate()
       return
     }
 
@@ -2021,14 +2475,22 @@ const generateMeshBoundaryLines = useCallback(async () => {
     let modelPositions: THREE.BufferAttribute | null = null
     const modelWorldMatrix = new THREE.Matrix4()
     let modelSourceUuid = ""
+    let modelBounds: THREE.Box3 | null = null
+    let modelMaxDimension = 1
     if (plyMeshRef.current) {
-      const boundingBox = new THREE.Box3().setFromObject(plyMeshRef.current)
+      plyMeshRef.current.updateMatrix()
       const geometry = ((plyMeshRef.current as any).originalGeometry || plyMeshRef.current.geometry) as THREE.BufferGeometry
+      geometry.computeBoundingBox()
+      const boundingBox = (geometry.boundingBox?.clone() ?? new THREE.Box3()).applyMatrix4(plyMeshRef.current.matrix)
+      const boundingSize = boundingBox.getSize(new THREE.Vector3())
       modelPositions = geometry.getAttribute('position') as THREE.BufferAttribute | null
-      modelWorldMatrix.copy(plyMeshRef.current.matrixWorld)
+      modelWorldMatrix.copy(plyMeshRef.current.matrix)
       modelSourceUuid = plyMeshRef.current.uuid
+      modelBounds = boundingBox
+      modelMaxDimension = Math.max(boundingSize.x, boundingSize.y, boundingSize.z, 1)
       defaultZ = boundingBox.max.z + 0.1
     }
+    const enhancedHoleRadius = THREE.MathUtils.clamp(modelMaxDimension * 0.0012, 0.12, 0.8)
     const holeColor = new THREE.Color(color[0], color[1], color[2])
     const highlightColor = new THREE.Color(1, 0, 0)
     const tempVertex = new THREE.Vector3()
@@ -2063,7 +2525,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
       const cached = holeSurfaceZIndexRef.current
       if (cached && cached.sourceUuid === modelSourceUuid) return cached
 
-      const boundingBox = new THREE.Box3().setFromObject(plyMeshRef.current)
+      const boundingBox = modelBounds ?? new THREE.Box3()
       const size = boundingBox.getSize(new THREE.Vector3())
       const cellSize = Math.max(Math.max(size.x, size.y, 1) / 160, 0.5)
       const buckets = new Map<string, SurfaceZGridPoint[]>()
@@ -2149,6 +2611,48 @@ const generateMeshBoundaryLines = useCallback(async () => {
       return bestZ
     }
 
+    const findModelSurfacePoint = (point: THREE.Vector3, drillVector: THREE.Vector3) => {
+      if (!is3D || !plyMeshRef.current) return point.clone()
+
+      if (plyMeshRef.current instanceof THREE.Mesh && modelBounds) {
+        const raycaster = new THREE.Raycaster()
+        const searchDistance = modelMaxDimension * 2 + drillVector.length() * 2
+        const candidates: THREE.Vector3[] = []
+        const castTowardModel = (direction: THREE.Vector3, origin: THREE.Vector3) => {
+          const worldOrigin = sceneRef.current!.localToWorld(origin.clone())
+          const worldDirection = direction.clone().transformDirection(sceneRef.current!.matrixWorld)
+          raycaster.set(worldOrigin, worldDirection.normalize())
+          raycaster.near = 0
+          raycaster.far = searchDistance * 2
+          raycaster.intersectObject(plyMeshRef.current!, false).forEach((intersection) => {
+            candidates.push(sceneRef.current!.worldToLocal(intersection.point.clone()))
+          })
+        }
+
+        if (drillVector.lengthSq() > 1e-8) {
+          const inwardDirection = drillVector.clone().normalize()
+          const origin = point.clone().addScaledVector(inwardDirection, -searchDistance)
+          castTowardModel(inwardDirection, origin)
+        }
+
+        const verticalOrigin = new THREE.Vector3(
+          point.x,
+          point.y,
+          modelBounds.max.z + searchDistance
+        )
+        castTowardModel(new THREE.Vector3(0, 0, -1), verticalOrigin)
+
+        if (candidates.length > 0) {
+          candidates.sort((a, b) => a.distanceToSquared(point) - b.distanceToSquared(point))
+          const nearest = candidates[0]
+          const maximumSnapDistance = Math.max(modelMaxDimension * 0.15, drillVector.length() * 2, 0.5)
+          if (nearest.distanceTo(point) <= maximumSnapDistance) return nearest
+        }
+      }
+
+      return new THREE.Vector3(point.x, point.y, findNearestModelZ(point.x, point.y, point.z))
+    }
+
     const cylinderGeometry = new THREE.CylinderGeometry(1, 1, 1, 18)
     const capGeometry = new THREE.CylinderGeometry(1, 1, 1, 18)
     const holeMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff })
@@ -2170,6 +2674,10 @@ const generateMeshBoundaryLines = useCallback(async () => {
         x = toFiniteNumber(hole[0])
         y = toFiniteNumber(hole[1])
         z = hole.length > 2 ? toFiniteNumber(hole[2], defaultZ) : defaultZ
+        if (designHoleDepth !== null) {
+          collar = new THREE.Vector3(x, y, z)
+          bottom = collar.clone().add(new THREE.Vector3(0, 0, -designHoleDepth))
+        }
       } else if (typeof hole === 'object' && hole !== null) {
 
         x = toFiniteNumber(hole.x ?? hole[0])
@@ -2184,16 +2692,25 @@ const generateMeshBoundaryLines = useCallback(async () => {
       const holeSeq = getHoleSeq(hole, index)
       const isHighlighted = highlightIndex !== null && holeSeq === highlightIndex
       const instanceColor = isHighlighted ? highlightColor : holeColor
-      if (collar && bottom && collar.distanceTo(bottom) > 0.001) {
-        const originalVector = bottom.clone().sub(collar)
-        const surfaceZ = findNearestModelZ(collar.x, collar.y, collar.z)
-        const adjustedCollar = new THREE.Vector3(collar.x, collar.y, surfaceZ + 0.08)
-        const adjustedBottom = adjustedCollar.clone().add(originalVector)
+      const sourceVector = collar && bottom ? bottom.clone().sub(collar) : null
+      const sourceLength = sourceVector?.length() ?? 0
+      if (collar && (designHoleDepth !== null || sourceLength > 0.001)) {
+        const drillDirection = sourceVector && sourceLength > 0.001
+          ? sourceVector.clone().normalize()
+          : new THREE.Vector3(0, 0, -1)
+        const renderedLength = designHoleDepth ?? sourceLength
+        const renderedVector = drillDirection.clone().multiplyScalar(renderedLength)
+        const surfacePoint = findModelSurfacePoint(collar, renderedVector)
+        const surfaceOffset = THREE.MathUtils.clamp(modelMaxDimension * 0.00008, 0.01, 0.08)
+        const adjustedCollar = surfacePoint.addScaledVector(drillDirection, -surfaceOffset)
+        const adjustedBottom = adjustedCollar.clone().add(renderedVector)
         const direction = adjustedBottom.clone().sub(adjustedCollar)
         const length = direction.length()
         if (length <= 0.001) return
 
-        const radius = 0.11
+        // Keep this display radius separate from the physical diameter; a future
+        // configurable hole diameter should become the source or upper bound here.
+        const radius = Math.max(0.11, enhancedHoleRadius)
         const cylinderIndex = cylinderTransforms.length
         const capIndex = capTransforms.length
         tempPosition.copy(adjustedCollar).add(adjustedBottom).multiplyScalar(0.5)
@@ -2218,7 +2735,8 @@ const generateMeshBoundaryLines = useCallback(async () => {
         nextRenderItems.push({ seq: holeSeq, cylinderIndex, capIndex })
         return
       }
-      const radius = 0.1
+      // Keep marker visibility enhanced for the default display mode.
+      const radius = Math.max(0.1, enhancedHoleRadius)
       const height = 0.2
       const cylinderIndex = cylinderTransforms.length
       tempPosition.set(x, y, z)
@@ -2276,8 +2794,8 @@ const generateMeshBoundaryLines = useCallback(async () => {
 
     holeRenderItemsRef.current = nextRenderItems
     holeGeometrySignatureRef.current = geometrySignature
-    needsUpdateRef.current = true
-  }, [isActive])
+    invalidate()
+  }, [designHoleDepth, invalidate, isActive])
 
   useEffect(() => {
     if (!isActive || !pendingHoleDisplayDataRef.current) return
@@ -2347,7 +2865,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
     eventBus.emit('displayBoundaryLines', [])
     eventBus.emit('markCoordinatePoints', [])
 
-    needsUpdateRef.current = true
+        invalidate()
   }, [clearClosedLoop, clearMeshBoundaryLines, clearSelectionData, clearSlopeLines, clearSlopeBoundaryLines, restoreOriginalVertexColors])
   useEffect(() => {
 
@@ -2433,8 +2951,6 @@ const generateMeshBoundaryLines = useCallback(async () => {
       upperBoundaryPoints: Array<{id: number, x: number, y: number, z: number}>,
       loopPoints?: BlastAreaLoopPoint[],
       segmentTypes?: Array<"FREE" | "FREE_FACE" | "VARIABLE" | "PERMANENT">,
-      projectToSurface?: boolean
-      selectionProjection?: "xy"
     }) => {
       if (!sceneRef.current) {
         console.warn('[Canvas3D] sceneRef为空，无法创建闭环');
@@ -2442,12 +2958,10 @@ const generateMeshBoundaryLines = useCallback(async () => {
       }
 
       const { slopeTopPoints, upperBoundaryPoints } = data;
+      // Imported boundary coordinates are authoritative. In particular, keep
+      // the supplied Z values instead of snapping them to the terrain surface.
       const importedLoopPoints =
-        data.loopPoints && data.loopPoints.length >= 3
-          ? (data.projectToSurface
-              ? projectImportedBoundaryToSurface(data.loopPoints)
-              : data.loopPoints)
-          : null
+        data.loopPoints && data.loopPoints.length >= 3 ? data.loopPoints : null
 
       if (importedLoopPoints) {
         const loopPoints = importedLoopPoints.map(
@@ -2468,7 +2982,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
         restoreOriginalVertexColors()
         closedLoopPointsRef.current = loopPoints.map((point) => point.clone())
         drawClosedLoopSegments(loopPoints, data.segmentTypes || [])
-        needsUpdateRef.current = true
+        invalidate()
         return
       }
 
@@ -2500,46 +3014,8 @@ const generateMeshBoundaryLines = useCallback(async () => {
       if (sortedTopPoints.length > 0) {
         loopPoints.push(new THREE.Vector3(sortedTopPoints[0].x, sortedTopPoints[0].y, sortedTopPoints[0].z));
       }
-      const segmentTypeColorMap: Record<"FREE" | "FREE_FACE" | "VARIABLE" | "PERMANENT", number> = {
-        FREE: 0x22c55e,
-        FREE_FACE: 0x22c55e,
-        VARIABLE: 0x3b82f6,
-        PERMANENT: 0xef4444
-      }
       const incomingSegmentTypes = data.segmentTypes || []
-      const size = new THREE.Vector2();
-      if (rendererRef.current) {
-        rendererRef.current.getSize(size);
-      } else {
-        size.set(window.innerWidth, window.innerHeight);
-      }
-
-      for (let i = 0; i < loopPoints.length - 1; i++) {
-        const p1 = loopPoints[i]
-        const p2 = loopPoints[i + 1]
-        const segType = incomingSegmentTypes[i] || "FREE_FACE"
-        const segColor = segmentTypeColorMap[segType]
-
-        const segGeometry = new LineGeometry()
-        segGeometry.setPositions([p1.x, p1.y, p1.z, p2.x, p2.y, p2.z])
-        const segMaterial = new LineMaterial({
-          color: segColor,
-          linewidth: CLOSED_LOOP_LINEWIDTH,
-          resolution: size,
-          dashed: true,
-          dashSize: 14,
-          gapSize: 7,
-          transparent: true,
-          opacity: CLOSED_LOOP_OPACITY,
-          depthTest: false,
-          depthWrite: false,
-        })
-        const segLine = new Line2(segGeometry, segMaterial)
-        segLine.computeLineDistances()
-        segLine.renderOrder = CLOSED_LOOP_RENDER_ORDER
-        sceneRef.current.add(segLine)
-        closedLoopRefs.current.push(segLine)
-      }
+      drawClosedLoopSegments(loopPoints, incomingSegmentTypes)
       closedLoopPointsRef.current = loopPoints.map((p) => p.clone())
       if (plyMeshRef.current && plyMeshRef.current.geometry) {
         const positions = plyMeshRef.current.geometry.getAttribute('position');
@@ -2551,7 +3027,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
             plyMeshRef.current.geometry.userData.originalColors = colors.clone();
           }
 
-          const matrixWorld = plyMeshRef.current.matrixWorld.clone();
+          const matrixWorld = plyMeshRef.current.matrix.clone();
           if (loopPoints.length >= 3) {
             const basePoint = loopPoints[0].clone();
             const v1 = new THREE.Vector3().subVectors(loopPoints[1], basePoint);
@@ -2591,7 +3067,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
                   return;
                 }
                 colors.needsUpdate = true;
-                needsUpdateRef.current = true;
+                invalidate();
               };
 
               paintChunk();
@@ -2600,7 +3076,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
         }
       }
 
-      needsUpdateRef.current = true;
+      invalidate();
     });
 
     const updateBlastAreaClosedLoopSegmentTypesSub = eventBus.on("updateBlastAreaClosedLoopSegmentTypes", (data: {
@@ -2669,18 +3145,23 @@ const generateMeshBoundaryLines = useCallback(async () => {
       disableSlopePointSelectionSub();
       displayHolesSub();
     };
-  }, [clearAllSceneArtifacts, clearClosedLoop, clearMeshBoundaryLines, clearSlopeLines, clearSlopeBoundaryLines, displayHoles, displayMeshBoundaryLines, displaySlopeBoundaryLines, drawSlopeLines, expandSelectionRegion, generateBoundaryLines, generateMeshBoundaryLines, generatePLYContent, markPointByCoordinates, restoreOriginalVertexColors, setClosedLoopVisible, setSelectionData]);
+  }, [clearAllSceneArtifacts, clearClosedLoop, clearMeshBoundaryLines, clearSlopeLines, clearSlopeBoundaryLines, displayHoles, displayMeshBoundaryLines, displaySlopeBoundaryLines, drawClosedLoopSegments, drawSlopeLines, expandSelectionRegion, generateBoundaryLines, generateMeshBoundaryLines, generatePLYContent, markPointByCoordinates, restoreOriginalVertexColors, setClosedLoopVisible, setSelectionData]);
   useEffect(() => {
-    if (!shouldRender || !canvasRef.current) return;
-
-    initThreeJS();
+    const canvas = gl.domElement
+    canvas.addEventListener('mousedown', onMouseDown)
+    canvas.addEventListener('click', onMouseClick)
+    canvas.addEventListener('mousemove', onMouseMove)
+    canvas.addEventListener('mouseup', onMouseUp)
 
     return () => {
-      disposeAxesOverlay();
-    };
-  }, [shouldRender, initThreeJS, disposeAxesOverlay]);
+      canvas.removeEventListener('mousedown', onMouseDown)
+      canvas.removeEventListener('click', onMouseClick)
+      canvas.removeEventListener('mousemove', onMouseMove)
+      canvas.removeEventListener('mouseup', onMouseUp)
+    }
+  }, [gl, onMouseClick, onMouseDown, onMouseMove, onMouseUp])
   useEffect(() => {
-    if (!shouldRender || !sceneRef.current) return
+    if (!sceneRef.current) return
 
     clearModelCutSample()
     const showModelCutSample =
@@ -2688,10 +3169,16 @@ const generateMeshBoundaryLines = useCallback(async () => {
       modelCutUploadStatus === "success" &&
       modelCutStatus !== "success" &&
       modelCutSample.length > 0
+    const isWaitingForCutResult =
+      modelCutStatus === "success" &&
+      Boolean(modelCutResultUrl) &&
+      loadedModelUrlRef.current !== modelCutResultUrl
 
-    if (plyMeshRef.current) plyMeshRef.current.visible = !showModelCutSample
+    if (plyMeshRef.current) {
+      plyMeshRef.current.visible = !showModelCutSample && !isWaitingForCutResult
+    }
     if (!showModelCutSample) {
-      needsUpdateRef.current = true
+      invalidate()
       return
     }
 
@@ -2706,103 +3193,240 @@ const generateMeshBoundaryLines = useCallback(async () => {
     geometry.computeBoundingBox()
     const bounds = geometry.boundingBox ?? new THREE.Box3().setFromBufferAttribute(geometry.getAttribute("position") as THREE.BufferAttribute)
     const size = bounds.getSize(new THREE.Vector3())
-    const center = bounds.getCenter(new THREE.Vector3())
     const maxDimension = Math.max(size.x, size.y, size.z, 1)
+    const sampleOpacity = getCurrentModelOpacity()
     const material = new THREE.PointsMaterial({
       color: 0x64748b,
       size: Math.max(maxDimension / 650, 0.03),
       sizeAttenuation: true,
-      transparent: true,
-      opacity: getCurrentModelOpacity(),
+      transparent: sampleOpacity < 1,
+      opacity: sampleOpacity,
+      depthWrite: sampleOpacity >= 1,
     })
     const sampleObject = new THREE.Points(geometry, material)
     sampleObject.renderOrder = 1100
     sceneRef.current.add(sampleObject)
     modelCutSampleRef.current = sampleObject
 
-    if (cameraRef.current && controlsRef.current) {
-      const fov = cameraRef.current.fov * (Math.PI / 180)
-      const distance = Math.max(maxDimension / Math.sin(fov / 2) / 2, 1)
-      cameraRef.current.position.set(
-        center.x + distance,
-        center.y + distance * 0.55,
-        center.z + distance * 0.35
-      )
-      cameraRef.current.lookAt(center)
-      controlsRef.current.target.copy(center)
-      controlsRef.current.update()
-    }
-    needsUpdateRef.current = true
+    fitCameraToObject(sampleObject)
 
     return () => {
       clearModelCutSample()
       if (plyMeshRef.current) plyMeshRef.current.visible = true
     }
   }, [
-    shouldRender,
     modelCutProjectEnabled,
     modelCutUploadStatus,
     modelCutStatus,
+    modelCutResultUrl,
     modelCutSample,
     clearModelCutSample,
+    fitCameraToObject,
   ])
   useEffect(() => {
-    if (!shouldRender || !sceneRef.current) return
+    if (!sceneRef.current) return
     renderModelCutSelection(modelCutSelectedPoints)
     return () => clearModelCutSelectionObjects()
   }, [
-    shouldRender,
     modelCutSelectedPoints,
     renderModelCutSelection,
     clearModelCutSelectionObjects,
   ])
   useEffect(() => {
-    if (!rendererRef.current) return
-    rendererRef.current.domElement.style.cursor = modelCutIsSelecting ? "crosshair" : "grab"
+    gl.domElement.style.cursor = modelCutIsSelecting ? "crosshair" : "grab"
     if (modelCutIsSelecting) slopePointSelectionModeRef.current.enabled = false
-  }, [modelCutIsSelecting, shouldRender])
+  }, [gl, modelCutIsSelecting])
   useEffect(() => {
-    if (shouldRender && sceneRef.current) {
+    if (sceneRef.current) {
       loadContent();
     }
-  }, [plyFileUrl, fileType, shouldRender, loadContent]);
+  }, [plyFileUrl, fileType, loadContent]);
+  return (
+    <>
+      <PerspectiveCamera
+        ref={perspectiveCameraRef}
+        fov={42}
+        near={0.05}
+        far={2000}
+        position={[5, 5, 2]}
+        up={[0, 0, 1]}
+      />
+      <OrthographicCamera
+        ref={orthographicCameraRef}
+        near={0.05}
+        far={2000}
+        position={[5, 5, 2]}
+        up={[0, 0, 1]}
+        left={-10}
+        right={10}
+        top={10}
+        bottom={-10}
+      />
+      <group ref={sceneRef} />
+      <color attach="background" args={[0xf5f7fa]} />
+      <ambientLight intensity={0.28} />
+      <hemisphereLight args={[0xffffff, 0x66736a, 0.72]} />
+      <directionalLight color={0xfff7e8} position={[6, -8, 10]} intensity={1.15} />
+      <directionalLight color={0xdbeafe} position={[-5, 4, 6]} intensity={0.28} />
+      <TerrainPostProcessing />
+      <OrbitControls
+        ref={controlsRef}
+        camera={camera}
+        makeDefault
+        enableDamping
+        dampingFactor={0.05}
+        enableRotate={projectionMode === "perspective"}
+        rotateSpeed={1}
+        minPolarAngle={projectionMode === "perspective" ? 0.02 : 0}
+        maxPolarAngle={projectionMode === "perspective" ? Math.PI / 2 - 0.01 : Math.PI}
+        minAzimuthAngle={-Infinity}
+        maxAzimuthAngle={Infinity}
+        screenSpacePanning
+        mouseButtons={projectionMode === "perspective"
+          ? {
+              LEFT: THREE.MOUSE.ROTATE,
+              MIDDLE: THREE.MOUSE.DOLLY,
+              RIGHT: THREE.MOUSE.PAN,
+            }
+          : {
+              LEFT: THREE.MOUSE.PAN,
+              MIDDLE: THREE.MOUSE.DOLLY,
+              RIGHT: THREE.MOUSE.PAN,
+            }}
+        touches={projectionMode === "perspective"
+          ? {
+              ONE: THREE.TOUCH.ROTATE,
+              TWO: THREE.TOUCH.DOLLY_PAN,
+            }
+          : {
+              ONE: THREE.TOUCH.PAN,
+              TWO: THREE.TOUCH.DOLLY_PAN,
+            }}
+        onStart={() => setRendererPixelRatio(true)}
+        onEnd={() => {
+          setRendererPixelRatio(false)
+          updateScaleBar()
+        }}
+        onChange={() => {
+          updateScaleBar()
+          invalidate()
+        }}
+      />
+      <GizmoHelper alignment="bottom-left" margin={[88, 88]}>
+        <CanvasOrientationGizmo onSelect={setCameraDirection} />
+      </GizmoHelper>
+    </>
+  )
+}
+
+const getOrderedBoundaryPoints = (boundary: { points: number[][]; lines?: number[][] }) => {
+  if (!boundary.lines?.length) return boundary.points
+
+  const adjacency = new Map<number, number[]>()
+  boundary.lines.forEach(([start, end]) => {
+    if (!Number.isInteger(start) || !Number.isInteger(end)) return
+    if (!boundary.points[start] || !boundary.points[end] || start === end) return
+    adjacency.set(start, [...(adjacency.get(start) ?? []), end])
+    adjacency.set(end, [...(adjacency.get(end) ?? []), start])
+  })
+  if (adjacency.size === 0) return boundary.points
+
+  const start = [...adjacency.entries()].find(([, neighbors]) => neighbors.length === 1)?.[0]
+    ?? boundary.lines[0][0]
+  const orderedIndices: number[] = []
+  const visitedEdges = new Set<string>()
+  let current: number | undefined = start
+
+  while (current !== undefined) {
+    orderedIndices.push(current)
+    const next = (adjacency.get(current) ?? []).find((candidate) => {
+      const edgeKey = current! < candidate ? `${current}-${candidate}` : `${candidate}-${current}`
+      return !visitedEdges.has(edgeKey)
+    })
+    if (next === undefined) break
+    const edgeKey = current < next ? `${current}-${next}` : `${next}-${current}`
+    visitedEdges.add(edgeKey)
+    current = next
+    if (current === start) break
+  }
+
+  return orderedIndices.map((index) => boundary.points[index]).filter(Boolean)
+}
+
+export default function Canvas3D({ canvasRef, isActive = true }: Canvas3DProps) {
+  const internalCanvasRef = useRef<HTMLDivElement>(null)
+  const hostRef = canvasRef ?? internalCanvasRef
+  const fileType = useModelStore((state) => state.fileType)
+  const [displayMode, setDisplayMode] = useState<TerrainDisplayMode>(() => {
+    const savedMode = eventBus.getState("terrainDisplayMode")
+    return savedMode === "elevation" || savedMode === "slope" ? savedMode : "source"
+  })
+  const [pointSizePreset, setPointSizePreset] = useState<PointSizePreset>("balanced")
+  const [terrainRepresentation, setTerrainRepresentation] = useState<TerrainLoadDetails["representation"] | null>(null)
+  const [projectionMode, setProjectionMode] = useState<ProjectionMode>(() => (
+    eventBus.getState("useOrthographicView") === true ? "orthographic" : "perspective"
+  ))
+  const [viewRequest, setViewRequest] = useState<ViewRequest>(() => {
+    const savedView = eventBus.getState("orthographicView")
+    const view: StandardView = savedView === "top" || savedView === "side" ? savedView : "front"
+    return eventBus.getState("useOrthographicView") === true
+      ? { id: 0, view }
+      : { id: 0, view: "isometric" }
+  })
+  const [scaleBar, setScaleBar] = useState<ScaleBarState>({ label: "1 m", width: 100 })
+  const [shouldRender, setShouldRender] = useState(() => {
+    return eventBus.getState('shouldRender') || false
+  })
+
   useEffect(() => {
-    if (!canvasRef.current || !rendererRef.current) return;
-
-    const checkVisibility = () => {
-      const rect = canvasRef.current?.getBoundingClientRect();
-      const isVisible = rect && rect.width > 0 && rect.height > 0;
-
-      if (isVisible && plyMeshRef.current && sceneRef.current && cameraRef.current) {
-
-        updateRendererSize();
-        needsUpdateRef.current = true;
-        requestAnimationFrame(() => {
-          renderSceneWithAxes();
-        });
-      }
-    };
-    const observer = new MutationObserver(checkVisibility);
-    if (canvasRef.current.parentElement) {
-      observer.observe(canvasRef.current.parentElement, {
-        attributes: true,
-        attributeFilter: ['style']
-      });
-    }
-    const resizeObserver = new ResizeObserver(checkVisibility);
-    resizeObserver.observe(canvasRef.current);
-    setTimeout(checkVisibility, 100);
+    const renderSubscription = eventBus.on('startCanvasRendering', () => {
+      setShouldRender(true)
+      eventBus.setState('shouldRender', true)
+    })
+    const stateSubscription = eventBus.on('shouldRenderChanged', (value) => {
+      setShouldRender(Boolean(value))
+    })
 
     return () => {
-      observer.disconnect();
-      resizeObserver.disconnect();
-    };
-  }, [renderSceneWithAxes, updateRendererSize]);
+      renderSubscription()
+      stateSubscription()
+    }
+  }, [])
+
+  useEffect(() => {
+    const off = eventBus.on("terrainDisplayModeChanged", (mode: TerrainDisplayMode) => {
+      if (["source", "elevation", "slope"].includes(mode)) setDisplayMode(mode)
+    })
+    return off
+  }, [])
+
+  useEffect(() => {
+    const off = eventBus.on("modelLoadComplete", (details?: TerrainLoadDetails) => {
+      setTerrainRepresentation(details?.representation ?? null)
+    })
+    const offClear = eventBus.on("clearModel", () => setTerrainRepresentation(null))
+    return () => {
+      off()
+      offClear()
+    }
+  }, [])
+
+  const requestStandardView = useCallback((view: StandardView) => {
+    setProjectionMode(view === "isometric" ? "perspective" : "orthographic")
+    setViewRequest((current) => ({ id: current.id + 1, view }))
+  }, [])
+
+  useEffect(() => {
+    const off = eventBus.on("standardViewRequested", (view: StandardView) => {
+      if (["isometric", "top", "front", "side"].includes(view)) requestStandardView(view)
+    })
+    return off
+  }, [requestStandardView])
 
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
       <div
-        ref={canvasRef}
+        ref={hostRef}
         style={{
           position: 'absolute',
           top: 0,
@@ -2812,7 +3436,37 @@ const generateMeshBoundaryLines = useCallback(async () => {
           background: "#f1f2f6",
           borderRadius: "8px",
         }}
-      />
+      >
+        {shouldRender && (
+          <Canvas
+            camera={{
+              fov: 42,
+              near: 0.05,
+              far: 2000,
+              position: [5, 5, 2],
+              up: [0, 0, 1],
+            }}
+            dpr={[1, MAX_RENDER_PIXEL_RATIO]}
+            frameloop="demand"
+            gl={{
+              antialias: true,
+              alpha: true,
+              powerPreference: 'high-performance',
+              preserveDrawingBuffer: false,
+            }}
+            style={{ width: '100%', height: '100%' }}
+          >
+            <Canvas3DScene
+              isActive={isActive}
+              displayMode={displayMode}
+              projectionMode={projectionMode}
+              pointSizePreset={pointSizePreset}
+              viewRequest={viewRequest}
+              onScaleBarChange={setScaleBar}
+            />
+          </Canvas>
+        )}
+      </div>
       {}
       <div style={{
         position: 'absolute',
@@ -2828,6 +3482,113 @@ const generateMeshBoundaryLines = useCallback(async () => {
         {fileType === FileType.POINT_CLOUD && '点云'}
         {fileType === FileType.IMAGE && '图像'}
       </div>
+      {terrainRepresentation === "points" && (
+        <div
+          role="group"
+          aria-label="点云密度"
+          style={{
+            position: "absolute",
+            top: "46px",
+            left: "108px",
+            zIndex: 2,
+            display: "flex",
+            gap: "2px",
+            padding: "3px",
+            borderRadius: "4px",
+            background: "rgba(255,255,255,0.92)",
+            boxShadow: "0 1px 4px rgba(15,23,42,0.16)",
+          }}
+        >
+          {([
+            ["fine", "精细"],
+            ["balanced", "平衡"],
+            ["dense", "致密"],
+          ] as Array<[PointSizePreset, string]>).map(([preset, label]) => {
+            const active = pointSizePreset === preset
+            return (
+              <button
+                key={preset}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setPointSizePreset(preset)}
+                style={{
+                  height: "24px",
+                  minWidth: "42px",
+                  padding: "0 8px",
+                  border: 0,
+                  borderRadius: "3px",
+                  background: active ? "#dbeafe" : "transparent",
+                  color: "#1f2937",
+                  fontSize: "11px",
+                  fontWeight: active ? 600 : 500,
+                  cursor: "pointer",
+                }}
+              >
+                {label}
+              </button>
+            )
+          })}
+        </div>
+      )}
+      <div
+        aria-label={`比例尺 ${scaleBar.label}`}
+        style={{
+          position: 'absolute',
+          bottom: '18px',
+          left: '50%',
+          zIndex: 2,
+          transform: 'translateX(-50%)',
+          color: '#111827',
+          fontSize: '12px',
+          fontWeight: 600,
+          textAlign: 'center',
+          pointerEvents: 'none',
+          textShadow: '0 1px 2px rgba(255,255,255,0.9)',
+        }}
+      >
+        <div style={{ marginBottom: '5px' }}>{scaleBar.label}</div>
+        <div
+          style={{
+            position: 'relative',
+            width: `${scaleBar.width}px`,
+            height: '8px',
+            borderTop: '2px solid #111827',
+          }}
+        >
+          <span style={{ position: 'absolute', top: '-5px', left: 0, width: '2px', height: '8px', background: '#111827' }} />
+          <span style={{ position: 'absolute', top: '-5px', right: 0, width: '2px', height: '8px', background: '#111827' }} />
+        </div>
+      </div>
+      {displayMode !== "source" && (
+        <div
+          aria-label={displayMode === "elevation" ? "高程图例" : "坡度图例"}
+          style={{
+            position: 'absolute',
+            right: '18px',
+            bottom: '18px',
+            zIndex: 2,
+            width: '132px',
+            padding: '7px 9px',
+            borderRadius: '4px',
+            background: 'rgba(255,255,255,0.88)',
+            boxShadow: '0 1px 4px rgba(15,23,42,0.16)',
+            pointerEvents: 'none',
+          }}
+        >
+          <div
+            style={{
+              height: '7px',
+              background: displayMode === "elevation"
+                ? 'linear-gradient(90deg, #315f53 0%, #87945a 50%, #c8b98d 100%)'
+                : 'linear-gradient(90deg, #3f7f5f 0%, #d1a64a 50%, #b9473f 100%)',
+            }}
+          />
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '4px', color: '#334155', fontSize: '11px' }}>
+            <span>{displayMode === "elevation" ? "低" : "0°"}</span>
+            <span>{displayMode === "elevation" ? "高" : "90°"}</span>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

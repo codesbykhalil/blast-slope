@@ -994,8 +994,6 @@ export default function BlastArea({
         z: point.z,
       })),
       segmentTypes: segmentTypesForLoop,
-      projectToSurface: true,
-      selectionProjection: "xy",
     })
     eventBus.emit("setBlastAreaClosedLoopVisible", true)
     showGlobalMessage("success", "爆区保存并绘制成功")
@@ -1136,7 +1134,10 @@ export default function BlastArea({
 
         if (backendParamValues) {
           console.log('[BlastArea] 收到默认参数:', backendParamValues);
-          setParamValues(backendParamValues);
+          const layoutParamValues = { ...backendParamValues };
+          delete layoutParamValues.superDepth;
+          delete layoutParamValues.super_depth;
+          setParamValues(layoutParamValues);
           if (
             backendParamValues.holeSpacing === undefined &&
             backendParamValues.hole_spacing === undefined
