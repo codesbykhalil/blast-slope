@@ -1,6 +1,7 @@
-import React, { useState, useCallback, useEffect } from "react"
+import React, { useState, useCallback, useEffect, useRef } from "react"
 import { Block } from "baseui/block"
 import { useStyletron } from "baseui"
+import { Input, SIZE } from "baseui/input"
 import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft"
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
 import Scrollable from "~/components/Scrollable"
@@ -40,11 +41,18 @@ import {
   tablePaginationTextStyle,
   tablePaginationInputStyle
 } from "~/styles/tableStyles"
+import {
+  propertyInputOverrides,
+  propertyLabelStyle,
+  propertyPanelStyle,
+  propertyRowStyle,
+} from "~/styles/paramInputStyles"
 
 const DATA_INSUFFICIENT_MSG =
   "数据不足：无法构成有效爆区闭环。闭环由「坡顶折线 + 上边界折线」拼接（与爆区面板一致）；多边形至少需 3 个顶点，例如坡顶 2 点 + 上边 1 点，或坡顶 1 点 + 上边 2 点。"
 
 const AUTO_HOLE_DEBUG = false
+const BLAST_HOLE_COLOR_RGB: [number, number, number] = [37 / 255, 99 / 255, 235 / 255]
 
 interface NormalizedPoint {
   x: number
@@ -54,9 +62,12 @@ interface NormalizedPoint {
 
 interface NormalizedHole {
   index: number
-  collar: NormalizedPoint   // 孔口
-  bottom: NormalizedPoint   // 孔底
-  height: number            // 炮孔高度（长度）
+  collar: NormalizedPoint
+  bottom: NormalizedPoint
+  height: number
+  rowIndex?: number
+  displayRow?: number
+  colInRow?: number
 }
 
 interface LayoutSpacingSnapshot {
@@ -64,8 +75,6 @@ interface LayoutSpacingSnapshot {
   rowSpacing: number
   source: "response" | "row-default" | "store" | "fallback"
 }
-
-// 安全格式化数字，默认保留1位小数
 const formatNumber = (value: number, digits: number = 1) =>
   Number.isFinite(value) ? Number(value).toFixed(digits) : ""
 
@@ -82,12 +91,13 @@ const firstFiniteNumber = (...values: unknown[]) => {
   return null
 }
 
-// 将后端返回的各种格式统一转换为标准的 NormalizedHole
+const preventWheelChange = (event: React.WheelEvent<HTMLInputElement>) => {
+  event.currentTarget.blur()
+}
+
 const normalizeHoleData = (hole: any, index: number): NormalizedHole => {
   let collar: NormalizedPoint = { x: 0, y: 0, z: 0 }
   let bottom: NormalizedPoint = { x: 0, y: 0, z: 0 }
-
-  // 对象格式优先：可能包含 x1,y1,z1,x2,y2,z2 或 collar/bottom
   if (typeof hole === "object" && hole !== null && !Array.isArray(hole)) {
     if ("x1" in hole || "y1" in hole || "z1" in hole || "x2" in hole || "y2" in hole || "z2" in hole) {
       collar = {
@@ -114,7 +124,7 @@ const normalizeHoleData = (hole: any, index: number): NormalizedHole => {
         z: Number(b.z ?? collar.z)
       }
     } else {
-      // 退化为单点
+
       const x = Number((hole as any).x ?? (hole as any)[0] ?? 0)
       const y = Number((hole as any).y ?? (hole as any)[1] ?? 0)
       const z = Number((hole as any).z ?? (hole as any)[2] ?? 0)
@@ -138,7 +148,10 @@ const normalizeHoleData = (hole: any, index: number): NormalizedHole => {
     index,
     collar,
     bottom,
-    height
+    height,
+    rowIndex: firstFiniteNumber(hole?.row_index, hole?.rowIndex, hole?.display_row, hole?.displayRow) ?? undefined,
+    displayRow: firstFiniteNumber(hole?.display_row, hole?.displayRow, hole?.row_index, hole?.rowIndex) ?? undefined,
+    colInRow: firstFiniteNumber(hole?.col_in_row, hole?.colInRow) ?? undefined,
   }
 }
 
@@ -150,22 +163,17 @@ export default function AutoHole() {
   const [holeTableData, setHoleTableData] = useState<NormalizedHole[]>([])
   const [hasRestoredHoleData, setHasRestoredHoleData] = useState(false)
   const [selectedHoleIndex, setSelectedHoleIndex] = useState<number | null>(null)
+  const holeTableRef = useRef<HTMLDivElement>(null)
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
   const [currentPage, setCurrentPage] = useState<number>(1)
   const pageSize = 10
-  
-  // 布孔方式状态
   const [holeMethod, setHoleMethod] = useState<'row' | 'adaptive' | null>('row')
   const [rowCount, setRowCount] = useState(0)
   const [toleranceThreshold, setToleranceThreshold] = useState(0.1)
   const [adjustmentThreshold, setAdjustmentThreshold] = useState(0)
   const [adaptiveType, setAdaptiveType] = useState<'rectangular' | 'plum' | null>(null)
-  
-  // 本地输入状态 - 用于显示用户输入的原始值
   const [localInputs, setLocalInputs] = useState<Record<string, string>>({})
   const [lastLayoutSpacing, setLastLayoutSpacing] = useState<LayoutSpacingSnapshot | null>(null)
-
-  // 从 store 获取数据和重置方法
   const upperBoundaryData = useBlastAreaStore((state) => state.upperBoundaryData)
   const coordTableData = useBlastAreaStore((state) => state.coordTableData)
   const blastBoundaryLoopSlopeTopPoints = useBlastAreaStore((state) => state.blastBoundaryLoopSlopeTopPoints)
@@ -174,6 +182,8 @@ export default function AutoHole() {
   )
   const boundaryConfigSignature = useBlastAreaStore((state) => state.boundaryConfigSignature)
   const boundarySegmentTypes = useBlastAreaStore((state) => state.boundarySegmentTypes)
+  const blastAreaPlaneAvailable = useBlastAreaStore((state) => state.blastAreaPlaneAvailable)
+  const blastAreaPlaneData = useBlastAreaStore((state) => state.blastAreaPlaneData)
   const paramValues = useBlastAreaStore((state) => state.paramValues)
   const setParamValues = useBlastAreaStore((state) => state.setParamValues)
   const resetBlastAreaState = useBlastAreaStore((state) => state.resetState)
@@ -183,8 +193,6 @@ export default function AutoHole() {
     rawHoleSpacing || (lastLayoutSpacing ? formatSpacingForDisplay(lastLayoutSpacing.holeSpacing) : "-")
   const displayRowSpacing =
     rawRowSpacing || (lastLayoutSpacing ? formatSpacingForDisplay(lastLayoutSpacing.rowSpacing) : "-")
-
-  // 与 buildBlastBoundaryLoopPolygon / BlastArea 同源：优先持久化闭环点，否则表格坡顶 + 上边界
   const nTopBoundary =
     blastBoundaryLoopSlopeTopPoints?.length > 0
       ? blastBoundaryLoopSlopeTopPoints.length
@@ -200,9 +208,11 @@ export default function AutoHole() {
     coordTableData,
     upperBoundaryData,
   })
-  /** 几何上只需闭环顶点数 ≥3（见 slopeLayoutBoundary 拼环逻辑），不要求「上坡面标记 ≥3」 */
+
+  const hasDrawableBlastAreaPlane =
+    blastAreaPlaneAvailable === true && (blastAreaPlaneData?.points.length ?? 0) >= 3
   const hasValidData =
-    loopPreview !== null && (loopPreview.polygonVertices?.length ?? 0) >= 3
+    hasDrawableBlastAreaPlane && loopPreview !== null && (loopPreview.polygonVertices?.length ?? 0) >= 3
 
   const getCurrentBoundarySignature = useCallback(() => {
     const sorted = getSortedTopUpperForBoundary({
@@ -241,13 +251,16 @@ export default function AutoHole() {
     rawHoleSpacing,
     rawRowSpacing,
   ])
-
-  // 监听一键清除事件，重置布孔结果状态和store数据
   useEffect(() => {
     try {
       const savedHoles = localStorage.getItem("slope-auto-holes")
       const currentSignature = getCurrentBoundarySignature()
       if (!currentSignature) {
+        localStorage.removeItem("slope-auto-holes")
+        eventBus.emit("autoHoleDataUpdated")
+        setHoleTableData([])
+        setSelectedHoleIndex(null)
+        setHasRestoredHoleData(true)
         return
       }
       if (!savedHoles) {
@@ -260,6 +273,7 @@ export default function AutoHole() {
       const parsed = JSON.parse(savedHoles)
       if (Array.isArray(parsed)) {
         localStorage.removeItem("slope-auto-holes")
+        eventBus.emit("autoHoleDataUpdated")
         setHoleTableData([])
         setSelectedHoleIndex(null)
         setHasRestoredHoleData(true)
@@ -271,6 +285,8 @@ export default function AutoHole() {
         !Array.isArray(parsed?.holes) ||
         parsed.holes.length === 0
       ) {
+        localStorage.removeItem("slope-auto-holes")
+        eventBus.emit("autoHoleDataUpdated")
         setHoleTableData([])
         setSelectedHoleIndex(null)
         setHasRestoredHoleData(true)
@@ -281,13 +297,22 @@ export default function AutoHole() {
         index: h.index ?? 0,
         collar: h.collar ?? { x: 0, y: 0, z: 0 },
         bottom: h.bottom ?? { x: 0, y: 0, z: 0 },
-        height: h.height ?? 0
+        height: h.height ?? 0,
+        rowIndex: h.rowIndex,
+        displayRow: h.displayRow,
+        colInRow: h.colInRow,
       }))
       setHoleTableData(normalized)
       setSelectedHoleIndex(null)
       setHasRestoredHoleData(true)
     } catch (err) {
       console.warn("[AutoHole] 从 localStorage 恢复布孔数据失败:", err)
+      try {
+        localStorage.removeItem("slope-auto-holes")
+      } catch (storageError) {
+        console.warn("[AutoHole] 删除无效布孔缓存失败:", storageError)
+      }
+      eventBus.emit("autoHoleDataUpdated")
       setHoleTableData([])
       setSelectedHoleIndex(null)
       setHasRestoredHoleData(true)
@@ -303,9 +328,9 @@ export default function AutoHole() {
       setSelectedHoleIndex(null)
       setHasUnsavedChanges(false)
       setLastLayoutSpacing(null)
-      // 重置 blastAreaStore 中的数据（包括 upperBoundaryData）
+
       resetBlastAreaState()
-      // 清除布孔参数持久化数据
+
       try {
         localStorage.removeItem("slope-auto-params")
         localStorage.removeItem("slope-auto-holes")
@@ -316,12 +341,8 @@ export default function AutoHole() {
     const unsubscribe = eventBus.on('clearAllSceneArtifacts', handleClearAll)
     return () => unsubscribe()
   }, [resetBlastAreaState])
-
-  // 页面初始化时从 localStorage 恢复持久化的布孔数据和参数
   useEffect(() => {
     try {
-      // 恢复炮孔表格数据
-      // 恢复布孔参数（模式和参数值）
       const savedParams = localStorage.getItem("slope-auto-params")
       if (savedParams) {
         const params = JSON.parse(savedParams)
@@ -338,9 +359,7 @@ export default function AutoHole() {
     } catch (err) {
       console.warn("[AutoHole] 从 localStorage 恢复布孔数据失败:", err)
     }
-  }, [])  // 仅在初始化时运行一次
-
-  // 根据当前表格数据刷新 Canvas 中的炮孔显示
+  }, [])
   const updateCanvasHoles = useCallback(
     (holes: NormalizedHole[], highlightIndex?: number | null) => {
       if (!holes || holes.length === 0) {
@@ -370,19 +389,21 @@ export default function AutoHole() {
           collar: { ...h.collar },
           bottom: { ...h.bottom },
           height: h.height,
+          rowIndex: h.rowIndex,
+          displayRow: h.displayRow,
+          colInRow: h.colInRow,
         })),
-        color: [0.376, 0.647, 0.98],
+        color: BLAST_HOLE_COLOR_RGB,
         is3D: true,
         highlightIndex: highlightIndex ?? null,
       })
     },
     []
   )
-
-  // 编辑表格单元格
   useEffect(() => {
     if (!hasRestoredHoleData) return
     updateCanvasHoles(holeTableData, selectedHoleIndex)
+    return () => updateCanvasHoles(holeTableData, null)
   }, [hasRestoredHoleData, holeTableData, selectedHoleIndex, updateCanvasHoles])
 
   const handleHoleFieldChange = useCallback(
@@ -397,7 +418,7 @@ export default function AutoHole() {
           if (!Number.isFinite(newHeight) || newHeight <= 0) {
             target.height = 0
           } else {
-            // 按原有方向缩放到底点
+
             const dx = target.bottom.x - target.collar.x
             const dy = target.bottom.y - target.collar.y
             const dz = target.bottom.z - target.collar.z
@@ -414,25 +435,17 @@ export default function AutoHole() {
           const num = Number(value)
           if (!Number.isFinite(num)) return prev
           target[field][axis] = num
-
-          // 重新计算高度
           const dx = target.bottom.x - target.collar.x
           const dy = target.bottom.y - target.collar.y
           const dz = target.bottom.z - target.collar.z
           target.height = Math.sqrt(dx * dx + dy * dy + dz * dz)
         }
-
-        // 标记有未保存修改
         setHasUnsavedChanges(true)
-        
-        // 同步更新 Canvas - 立即调用以确保Canvas显示最新数据
         return next
       })
     },
     []
   )
-
-  // 点击行，高亮对应炮孔
   const handleRowClick = useCallback(
     (index: number) => {
       eventBus.emit("pulseBlastBoundaryHole", { index })
@@ -440,8 +453,19 @@ export default function AutoHole() {
     },
     []
   )
+  useEffect(() => {
+    if (selectedHoleIndex === null) return
 
-  // 分页数据
+    const handleDocumentPointerDown = (event: PointerEvent) => {
+      const target = event.target
+      if (!(target instanceof Node)) return
+      if (holeTableRef.current?.contains(target)) return
+      setSelectedHoleIndex(null)
+    }
+
+    document.addEventListener("pointerdown", handleDocumentPointerDown, true)
+    return () => document.removeEventListener("pointerdown", handleDocumentPointerDown, true)
+  }, [selectedHoleIndex])
   useEffect(() => {
     const unsubscribe = eventBus.on("selectBlastBoundaryHole", (data?: { index?: number }) => {
       const index = Number(data?.index)
@@ -463,11 +487,9 @@ export default function AutoHole() {
   useEffect(() => {
     if (currentPage > totalPages) setCurrentPage(1)
   }, [currentPage, totalPages])
-
-  // 自动保存布孔参数到 localStorage
   useEffect(() => {
     try {
-      // 只有当设置了布孔方式时才保存
+
       if (holeMethod) {
         const params = {
           rowCount,
@@ -486,41 +508,33 @@ export default function AutoHole() {
     if (page > totalPages) page = totalPages
     setCurrentPage(page)
   }
-
-  // 创建数字输入处理器 - 参考BlastArea的逻辑
   const createNumberInputHandler = (updateFunction: (value: number) => void) => {
     return {
       handleInputChange: (value: string) => {
-        // 标记已编辑
-        // 只允许数字、负号、小数点
         if (value === '') {
           setLocalInputs(prev => ({ ...prev, temp: '' }))
           return
         }
-
-        // 特殊处理负号
         if (value.includes('-')) {
           if (value === '-') {
             setLocalInputs(prev => ({ ...prev, temp: '-' }))
             return
           }
           if (value.indexOf('-') > 0) {
-            // 负号不在开头，重置为负号
+
             setLocalInputs(prev => ({ ...prev, temp: '-' }))
             return
           }
         }
-
-        // 验证数字格式
         if (/^-?\d*\.?\d*$/.test(value)) {
           setLocalInputs(prev => ({ ...prev, temp: value }))
         }
       },
       handleInputComplete: (value: string) => {
-        // 转换为数字并更新
+
         const numValue = parseFloat(value) || 0
         updateFunction(numValue)
-        // 清除本地输入状态
+
         setLocalInputs(prev => {
           const newState = { ...prev }
           delete newState['temp']
@@ -529,20 +543,16 @@ export default function AutoHole() {
       }
     }
   }
-
-  // 创建表格坐标输入处理器
   const createCoordInputHandler = (holeIndex: number, field: 'collar' | 'bottom', axis: 'x' | 'y' | 'z') => {
     const key = `hole-${holeIndex}-${field}-${axis}`
     const rowIndex = holeTableData.findIndex(h => h.index === holeIndex)
-    
+
     return {
       handleInputChange: (value: string) => {
         if (value === '') {
           setLocalInputs(prev => ({ ...prev, [key]: '' }))
           return
         }
-
-        // 特殊处理负号
         if (value.includes('-')) {
           if (value === '-') {
             setLocalInputs(prev => ({ ...prev, [key]: '-' }))
@@ -553,8 +563,6 @@ export default function AutoHole() {
             return
           }
         }
-
-        // 验证数字格式
         if (/^-?\d*\.?\d*$/.test(value)) {
           setLocalInputs(prev => ({ ...prev, [key]: value }))
         }
@@ -562,11 +570,7 @@ export default function AutoHole() {
       handleInputComplete: (value: string) => {
         const numValue = parseFloat(value)
         if (!isFinite(numValue)) return
-        
-        // 更新表格数据
         handleHoleFieldChange(rowIndex, field, axis, value)
-        
-        // 清除本地输入状态
         setLocalInputs(prev => {
           const newState = { ...prev }
           delete newState[key]
@@ -575,8 +579,60 @@ export default function AutoHole() {
       }
     }
   }
+  const renderHoleParamInput = (
+    label: string,
+    key: "rowCount" | "toleranceThreshold" | "adjustmentThreshold",
+    value: number,
+    updateFunction: (value: number) => void,
+    placeholder: string,
+    unit: string,
+    displayMultiplier = 1
+  ) => {
+    const displayValue = Number((value * displayMultiplier).toFixed(10))
+    const inputValue = localInputs[key] !== undefined ? localInputs[key] : displayValue.toString()
+    const handler = createNumberInputHandler((nextDisplayValue) => {
+      updateFunction(nextDisplayValue / displayMultiplier)
+    })
 
-  // 手动修改后保存到 localStorage
+    return (
+      <Block $style={propertyRowStyle}>
+        <span style={propertyLabelStyle}>{label}</span>
+        <Input
+          value={inputValue}
+          placeholder={placeholder}
+          onChange={(event) => {
+            const nextValue = event.currentTarget.value
+            handler.handleInputChange(nextValue)
+            setLocalInputs(prev => ({ ...prev, [key]: nextValue }))
+          }}
+          onBlur={(event) => {
+            handler.handleInputComplete(event.currentTarget.value)
+            setLocalInputs(prev => {
+              const newState = { ...prev }
+              delete newState[key]
+              return newState
+            })
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              handler.handleInputComplete(event.currentTarget.value)
+              setLocalInputs(prev => {
+                const newState = { ...prev }
+                delete newState[key]
+                return newState
+              })
+              event.currentTarget.blur()
+            }
+          }}
+          onWheel={preventWheelChange}
+          size={SIZE.compact}
+          type="number"
+          endEnhancer={unit}
+          overrides={propertyInputOverrides}
+        />
+      </Block>
+    )
+  }
   const handleSaveToLocalStorage = useCallback(() => {
     if (!hasUnsavedChanges || holeTableData.length === 0) return
 
@@ -587,19 +643,21 @@ export default function AutoHole() {
         index: h.index,
         collar: h.collar,
         bottom: h.bottom,
-        height: h.height
+        height: h.height,
+        rowIndex: h.rowIndex,
+        displayRow: h.displayRow,
+        colInRow: h.colInRow,
       }))
       localStorage.setItem("slope-auto-holes", JSON.stringify({
         boundarySignature: currentSignature,
         holes: payload,
       }))
+      eventBus.emit("autoHoleDataUpdated")
       setHasUnsavedChanges(false)
     } catch (err) {
       console.warn("[AutoHole] 保存炮孔信息到 localStorage 失败:", err)
     }
   }, [getCurrentBoundarySignature, hasUnsavedChanges, holeTableData])
-
-  // 一键布孔处理函数
   const handleAutoHole = useCallback(async (adaptiveTypeOverride?: 'rectangular' | 'plum') => {
     const selectedAdaptiveType = adaptiveTypeOverride ?? adaptiveType
 
@@ -607,7 +665,7 @@ export default function AutoHole() {
       setResult(DATA_INSUFFICIENT_MSG)
       return
     }
-    
+
     if (!holeMethod) {
       setResult("请先选择布孔方式")
       return
@@ -767,6 +825,9 @@ export default function AutoHole() {
             x2: h.x,
             y2: h.y,
             z2: zCollar - depth,
+            row_index: h.row_index,
+            display_row: h.display_row,
+            col_in_row: h.col_in_row,
           },
           h.seq ?? idx + 1
         )
@@ -791,11 +852,15 @@ export default function AutoHole() {
           collar: h.collar,
           bottom: h.bottom,
           height: h.height,
+          rowIndex: h.rowIndex,
+          displayRow: h.displayRow,
+          colInRow: h.colInRow,
         }))
         localStorage.setItem("slope-auto-holes", JSON.stringify({
           boundarySignature: currentBoundarySignature,
           holes: persistedData,
         }))
+        eventBus.emit("autoHoleDataUpdated")
       } catch (err) {
         console.warn("[AutoHole] 持久化布孔数据失败:", err)
       }
@@ -904,12 +969,12 @@ export default function AutoHole() {
             ))}
           </Block>
 
-          {/* 布孔方式选择 */}
-          <Block marginBottom="1.5rem">
+          {}
+          <Block marginBottom="0.75rem">
             <Block
               $style={{
                 ...sectionTitleContainerStyle,
-                marginBottom: "12px",
+                marginBottom: "8px",
                 display: "flex",
                 alignItems: "center",
                 gap: "6px"
@@ -994,107 +1059,23 @@ export default function AutoHole() {
             </Block>
           </Block>
 
-          {/* 按排布孔参数 */}
+          {}
           {holeMethod === 'row' && (
-            <Block marginBottom="1rem">
-              <Block marginBottom="8px">
-                <Block $style={{ fontSize: "12px", fontWeight: 600, marginBottom: "4px", color: "#333333" }}>
-                  布孔排数
-                </Block>
-                <input
-                  type="text"
-                  value={localInputs['rowCount'] !== undefined ? localInputs['rowCount'] : rowCount.toString()}
-                  onChange={(e) => {
-                    const handler = createNumberInputHandler((val) => setRowCount(val))
-                    handler.handleInputChange(e.target.value)
-                    setLocalInputs(prev => ({ ...prev, rowCount: e.target.value }))
-                  }}
-                  onBlur={(e) => {
-                    const handler = createNumberInputHandler((val) => setRowCount(val))
-                    handler.handleInputComplete(e.target.value)
-                    setLocalInputs(prev => {
-                      const newState = { ...prev }
-                      delete newState['rowCount']
-                      return newState
-                    })
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      const handler = createNumberInputHandler((val) => setRowCount(val))
-                      handler.handleInputComplete(e.currentTarget.value)
-                      setLocalInputs(prev => {
-                        const newState = { ...prev }
-                        delete newState['rowCount']
-                        return newState
-                      })
-                      e.currentTarget.blur()
-                    }
-                  }}
-                  placeholder="默认为0"
-                  style={{
-                    width: "100%",
-                    padding: "8px",
-                    border: "1px solid #d9d9d9",
-                    borderRadius: "4px",
-                    fontSize: "12px",
-                    boxSizing: "border-box"
-                  }}
-                />
-              </Block>
-              <Block>
-                <Block $style={{ fontSize: "12px", fontWeight: 600, marginBottom: "4px", color: "#333333" }}>
-                  容差阈值
-                </Block>
-                <input
-                  type="text"
-                  value={localInputs['toleranceThreshold'] !== undefined ? localInputs['toleranceThreshold'] : toleranceThreshold.toString()}
-                  onChange={(e) => {
-                    const handler = createNumberInputHandler((val) => setToleranceThreshold(val))
-                    handler.handleInputChange(e.target.value)
-                    setLocalInputs(prev => ({ ...prev, toleranceThreshold: e.target.value }))
-                  }}
-                  onBlur={(e) => {
-                    const handler = createNumberInputHandler((val) => setToleranceThreshold(val))
-                    handler.handleInputComplete(e.target.value)
-                    setLocalInputs(prev => {
-                      const newState = { ...prev }
-                      delete newState['toleranceThreshold']
-                      return newState
-                    })
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      const handler = createNumberInputHandler((val) => setToleranceThreshold(val))
-                      handler.handleInputComplete(e.currentTarget.value)
-                      setLocalInputs(prev => {
-                        const newState = { ...prev }
-                        delete newState['toleranceThreshold']
-                        return newState
-                      })
-                      e.currentTarget.blur()
-                    }
-                  }}
-                  placeholder="默认为0.1"
-                  style={{
-                    width: "100%",
-                    padding: "8px",
-                    border: "1px solid #d9d9d9",
-                    borderRadius: "4px",
-                    fontSize: "12px",
-                    boxSizing: "border-box"
-                  }}
-                />
+            <Block marginBottom="0.75rem">
+              <Block $style={propertyPanelStyle}>
+                {renderHoleParamInput("布孔排数", "rowCount", rowCount, setRowCount, "0", "排")}
+                {renderHoleParamInput("容差阈值", "toleranceThreshold", toleranceThreshold, setToleranceThreshold, "10", "%", 100)}
               </Block>
             </Block>
           )}
 
-          {/* 自适应布孔参数 */}
+          {}
           {holeMethod === 'adaptive' && (
-            <Block marginBottom="1rem">
+            <Block marginBottom="0.75rem">
               <Block
                 $style={{
                   ...sectionTitleContainerStyle,
-                  marginBottom: "12px",
+                  marginBottom: "8px",
                   display: "flex",
                   alignItems: "center",
                   gap: "6px"
@@ -1112,7 +1093,7 @@ export default function AutoHole() {
                   boxShadow: "0 2px 8px rgba(0, 0, 0, 0.12)",
                   padding: "2px",
                   overflow: "hidden",
-                  marginBottom: "12px"
+                  marginBottom: "8px"
                 }}
               >
                 <Block
@@ -1178,49 +1159,8 @@ export default function AutoHole() {
                   梅花形布孔
                 </Block>
               </Block>
-              <Block>
-                <Block $style={{ fontSize: "12px", fontWeight: 600, marginBottom: "4px", color: "#333333" }}>
-                  永久边自适应孔距
-                </Block>
-                <input
-                  type="text"
-                  value={localInputs['adjustmentThreshold'] !== undefined ? localInputs['adjustmentThreshold'] : adjustmentThreshold.toString()}
-                  onChange={(e) => {
-                    const handler = createNumberInputHandler((val) => setAdjustmentThreshold(val))
-                    handler.handleInputChange(e.target.value)
-                    setLocalInputs(prev => ({ ...prev, adjustmentThreshold: e.target.value }))
-                  }}
-                  onBlur={(e) => {
-                    const handler = createNumberInputHandler((val) => setAdjustmentThreshold(val))
-                    handler.handleInputComplete(e.target.value)
-                    setLocalInputs(prev => {
-                      const newState = { ...prev }
-                      delete newState['adjustmentThreshold']
-                      return newState
-                    })
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      const handler = createNumberInputHandler((val) => setAdjustmentThreshold(val))
-                      handler.handleInputComplete(e.currentTarget.value)
-                      setLocalInputs(prev => {
-                        const newState = { ...prev }
-                        delete newState['adjustmentThreshold']
-                        return newState
-                      })
-                      e.currentTarget.blur()
-                    }
-                  }}
-                  placeholder="0 表示自动使用孔距一半"
-                  style={{
-                    width: "100%",
-                    padding: "8px",
-                    border: "1px solid #d9d9d9",
-                    borderRadius: "4px",
-                    fontSize: "12px",
-                    boxSizing: "border-box"
-                  }}
-                />
+              <Block $style={propertyPanelStyle}>
+                {renderHoleParamInput("永久边自适应孔距", "adjustmentThreshold", adjustmentThreshold, setAdjustmentThreshold, "0", "m")}
               </Block>
             </Block>
           )}
@@ -1234,7 +1174,7 @@ export default function AutoHole() {
             </div>
           </div>
 
-          {/* 结果显示 */}
+          {}
           {result && (
             <Block
               marginTop="1rem"
@@ -1244,7 +1184,7 @@ export default function AutoHole() {
             </Block>
           )}
 
-          {/* 炮孔结果表格 */}
+          {}
           {holeTableData.length > 0 && (
             <Block marginTop="1rem" marginBottom="0.75rem">
               <Block
@@ -1259,7 +1199,7 @@ export default function AutoHole() {
                 <div style={sectionTitleBarStyle} />
                 <span style={sectionTitleStyle}>炮孔坐标</span>
               </Block>
-              <div style={{ ...tableContainerStyle, maxHeight: "260px", overflowY: "auto" }}>
+              <div ref={holeTableRef} style={{ ...tableContainerStyle, maxHeight: "260px", overflowY: "auto" }}>
                 <table style={tableStyle}>
                   <thead>
                     <tr>
@@ -1446,7 +1386,7 @@ export default function AutoHole() {
                               onFocus={() => handleRowClick(hole.index)}
                             />
                           </td>
-                          {/* 删除炮孔高度列 */}
+                          {}
                         </tr>
                       )
                     })}
@@ -1503,7 +1443,7 @@ export default function AutoHole() {
                 </div>
               )}
 
-              {/* 手动保存按钮 */}
+              {}
               <Block marginTop="0.75rem">
                 <div
                   className={css(hasUnsavedChanges ? primaryButtonStyle : primaryDisabledStyle)}

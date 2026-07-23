@@ -931,7 +931,18 @@ export default function Canvas2D() {
             transition: `${getFloatingSnapTransitionWithShadow(isLegendDragging, hasLegendSnapEdge)}, transform 260ms cubic-bezier(0.22, 1.12, 0.34, 1), opacity 220ms ease`,
           }}
         >
-          <div style={{ fontSize: 12, fontWeight: 600, color: "#374151", marginBottom: 2 }}>{UI_TEXT.legend}</div>
+          <div
+            style={{
+              fontSize: 12,
+              fontWeight: 600,
+              color: "#374151",
+              marginBottom: 2,
+              paddingBottom: 4,
+              borderBottom: "1px solid rgba(0,0,0,0.05)",
+            }}
+          >
+            {UI_TEXT.legend}
+          </div>
           {segmentTypeOptions.map((type) => (
             <div key={type} style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: 12, color: "#374151" }}>
               <span

@@ -512,7 +512,7 @@ export default function BlastArea({
     flex: "1 1 0",
     backgroundColor: "#ffffff",
     color: "#334155",
-    borderColor: "rgba(148, 163, 184, 0.32)",
+    border: "1px solid rgba(148, 163, 184, 0.32)",
     ":hover": {
       backgroundColor: "#f8fafc",
       borderColor: "rgba(148, 163, 184, 0.42)",

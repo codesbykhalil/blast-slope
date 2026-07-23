@@ -1,7 +1,6 @@
 import React from "react";
 import { useStyletron } from "baseui";
 import { Block } from "baseui/block";
-import { StatefulTooltip } from "baseui/tooltip";
 import Scrollbars from "@layerhub-io/react-custom-scrollbar";
 import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft";
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen";
@@ -13,6 +12,8 @@ import {
   sectionTitleStyle,
   sectionTitleContainerStyle,
   sectionTitleBarStyle,
+  listItemTitleStyle,
+  hintStyle,
   resultBoxStyle,
   containerSpacingStyle
 } from "~/styles/typographyStyles";
@@ -115,17 +116,10 @@ const calculateScoreRange = (valueRange: string) => {
   return { min, max, count: max - min + 1 }
 }
 
-// 辅助函数：生成分值按钮数据
-const generateScoreButtons = (valueRange: string) => {
-  const { min, max } = calculateScoreRange(valueRange)
-  return Array.from({ length: max - min + 1 }, (_, i) => max - i)
-}
-
 export default function () {
-  const [css, theme] = useStyletron()
+  const [css] = useStyletron()
   const setIsSidebarOpen = useSetIsSidebarOpen()
 
-  const activeType = useRockStructureStore(state => state.activeType)
   const selectedScore = useRockStructureStore(state => state.selectedScore)
   const setStructure = useRockStructureStore(state => state.setStructure)
 
@@ -171,114 +165,82 @@ export default function () {
             <span style={sectionTitleStyle}>根据岩体结构选择合适分值</span>
           </Block>
 
-          {/* 左右分栏布局 */}
+          {/* 图片、说明和分值三列布局 */}
           <Block $style={{
             display: "flex",
-            gap: "1.5rem",
+            gap: "8px",
             alignItems: "stretch",
             marginBottom: "8px",
           }}>
             
-            {/* 左侧：所有图片 */}
+            {/* 左侧：图片和说明组合 */}
             <Block $style={{
               flex: 1,
+              minWidth: 0,
               display: "flex",
               flexDirection: "column",
-              gap: "4px",
+              gap: "6px",
             }}>
-              {rockStructures.map((structure, index) => (
+              {rockStructures.map((structure) => (
                 <Block
-                  key={`image-${index}`}
+                  key={structure.label}
                   $style={{
-                    display: "flex",
-                    flexDirection: "column",
+                    flex: "1 1 0",
+                    minHeight: "106px",
+                    display: "grid",
+                    gridTemplateColumns: "96px minmax(0, 1fr)",
+                    alignItems: "start",
+                    gap: "8px",
+                    padding: "5px",
+                    borderRadius: "6px",
+                    overflow: "hidden",
+                    border: "1px solid rgba(148, 163, 184, 0.24)",
+                    backgroundColor: "#ffffff",
+                    boxShadow: "0 2px 8px rgba(15, 23, 42, 0.08)",
+                    boxSizing: "border-box",
                   }}
                 >
-                  {/* 图片容器 */}
                   <Block
                     $style={{
-                      borderRadius: "16px",
-                      overflow: "visible",
-                      border: "none",
-                      backgroundColor: "#ffffff",
-                      boxShadow: "0 2px 8px rgba(0, 0, 0, 0.12)",
-                      padding: "4px",
+                      position: "relative",
+                      width: "96px",
+                      aspectRatio: "1 / 1",
+                      overflow: "hidden",
+                      borderRadius: "4px",
+                      backgroundColor: "#f1f5f9",
                     }}
                   >
+                    <img
+                      src={structure.image}
+                      className={css({
+                        position: "absolute",
+                        inset: 0,
+                        width: structure.cropRightWhitespace ? "135.6%" : "100%",
+                        maxWidth: structure.cropRightWhitespace ? "none" : "100%",
+                        height: "100%",
+                        objectFit: "cover",
+                        objectPosition: "left center",
+                      })}
+                      alt={structure.label}
+                    />
+                  </Block>
+
+                  <Block $style={{ minWidth: 0, paddingRight: "2px" }}>
                     <Block
                       $style={{
-                        position: "relative",
-                        width: "100%",
-                        paddingBottom: "45%",
-                        overflow: "hidden",
-                        borderRadius: "12px",
+                        ...listItemTitleStyle,
+                        marginBottom: "4px",
                       }}
                     >
-                      <StatefulTooltip
-                        content={structure.description}
-                        placement="right"
-                        overrides={{
-                          Body: {
-                            style: {
-                              backgroundColor: "rgba(120, 120, 120, 0.85)",
-                              color: "#ffffff",
-                              padding: "4px 8px",
-                              borderRadius: "8px",
-                              maxWidth: "140px",
-                              fontSize: "15px",
-                              lineHeight: "1.5",
-                              whiteSpace: "normal",
-                              wordBreak: "break-word",
-                              textAlign: "left",
-                              boxShadow: "0 4px 12px rgba(0, 0, 0, 0.3)",
-                              zIndex: 1000,
-                              border: "none",
-                            }
-                          },
-                          Inner: {
-                            style: {
-                              backgroundColor: "transparent",
-                              color: "#ffffff",
-                              padding: "0",
-                            }
-                          },
-                          Arrow: {
-                            style: {
-                              fill: "rgba(120, 120, 120, 0.85)",
-                            }
-                          }
-                        }}
-                      >
-                        <img
-                          src={structure.image}
-                          className={css({
-                            position: "absolute",
-                            top: 0,
-                            left: 0,
-                            width: structure.cropRightWhitespace
-                              ? "135.6%"
-                              : "100%",
-                            maxWidth: structure.cropRightWhitespace ? "none" : "100%",
-                            height: "100%",
-                            objectFit: "cover",
-                            objectPosition: "left center",
-                            borderRadius: "12px",
-                            cursor: "pointer",
-                          })}
-                          alt={structure.label}
-                        />
-                      </StatefulTooltip>
-                    </Block>
-                    
-                    {/* 标题 */}
-                    <Block $style={{
-                      padding: "2px",
-                      textAlign: "center",
-                      fontSize: "12px",
-                      fontWeight: 500,
-                      color: "#666666",
-                    }}>
                       {structure.label}
+                    </Block>
+                    <Block
+                      $style={{
+                        ...hintStyle,
+                        overflowWrap: "anywhere",
+                      }}
+                    >
+                      {structure.description}
                     </Block>
                   </Block>
                 </Block>
@@ -287,7 +249,7 @@ export default function () {
 
             {/* 右侧：独立按钮区域 */}
             <Block $style={{
-              flex: "0 0 80px",
+              flex: "0 0 52px",
               display: "flex",
               flexDirection: "column",
               gap: "4px",
@@ -311,7 +273,7 @@ export default function () {
                   <Block
                     key={value}
                     $style={{
-                      width: "68px",
+                      width: "52px",
                       flex: 1,
                       display: "flex",
                       alignItems: "center",

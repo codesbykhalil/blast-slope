@@ -20,6 +20,7 @@ import CreateProjectModel from './CreateProjectModel'
 import { usePanelStore } from "~/store/panelStore"
 import { useBlastAreaStore } from "~/store/blastAreaStore"
 import { useModelStore } from "~/store/modelStore"
+import { useModelCutStore } from "~/store/modelCutStore"
 import CloudFileModal from './CloudFileModal'
 import SaveFileModal from './SaveFileModal'
 import { mockSaveToCloudApi, saveToLocalFile, getCurrentProjectData } from '~/api/saveFile'
@@ -331,11 +332,12 @@ function UserMenu({ onClose, onLogout }: { onClose: () => void; onLogout: () => 
         resetValues()
         resetStructure()
         resetBlastAreaState()
-        const currentPlyFileUrl = useModelStore.getState().plyFileUrl
-        if (currentPlyFileUrl) {
-          URL.revokeObjectURL(currentPlyFileUrl)
-        }
+        const currentModelState = useModelStore.getState()
+        new Set([currentModelState.plyFileUrl, currentModelState.sourceModelUrl]).forEach((url) => {
+          if (url?.startsWith("blob:")) URL.revokeObjectURL(url)
+        })
         resetModelState()
+        useModelCutStore.getState().reset()
         eventBus.emit('clearModel')
         eventBus.emit('clearAllSceneArtifacts')
         eventBus.emit('startCanvasRendering')

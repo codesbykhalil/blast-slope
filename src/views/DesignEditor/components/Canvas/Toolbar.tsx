@@ -4,12 +4,8 @@ import { useStyletron } from "baseui"
 import { Download, Eye, EyeOff, Trash2 } from "lucide-react"
 import eventBus from "~/utils/eventBus"
 import { useBlastAreaStore } from "~/store/blastAreaStore"
-import {
-  buttonColors,
-  buttonEffects,
-  buttonSizes,
-  buttonTypography,
-} from "~/styles/buttonStyles"
+import { useModelCutStore } from "~/store/modelCutStore"
+import ConfirmDialog from "~/views/DesignEditor/components/ConfirmDialog"
 import {
   FloatingSnapDockLine,
   FloatingSnapOverlay,
@@ -60,12 +56,9 @@ const PinIcon = ({ active }: { active: boolean }) => (
 
 export default function Toolbar({ is3D }: ToolbarProps) {
   const [css] = useStyletron()
-  const [modelOpacity, setModelOpacity] = useState([1.0])
-  const [isOpacityExpanded, setIsOpacityExpanded] = useState(false)
   const [showHoleLabels, setShowHoleLabels] = useState(true)
   const [showClearConfirm, setShowClearConfirm] = useState(false)
   const toolbarRef = useRef<HTMLDivElement | null>(null)
-  const clearCancelButtonRef = useRef<HTMLButtonElement | null>(null)
   const toolbarDragRef = useRef<FloatingSnapDragState | null>(null)
   const [position, setPosition] = useState(() => ({
     x: typeof window === 'undefined' ? 16 : window.innerWidth - 150,
@@ -164,12 +157,6 @@ export default function Toolbar({ is3D }: ToolbarProps) {
   }, [clampPosition, getToolbarBounds])
 
   React.useEffect(() => {
-    if (!is3D) {
-      setIsOpacityExpanded(false)
-    }
-  }, [is3D])
-
-  React.useEffect(() => {
     return () => {
       if (toolbarDockTimerRef.current !== null) {
         window.clearTimeout(toolbarDockTimerRef.current)
@@ -179,7 +166,7 @@ export default function Toolbar({ is3D }: ToolbarProps) {
 
   React.useEffect(() => {
     setPosition((prev) => clampPosition(prev.x, prev.y))
-  }, [clampPosition, is3D, isOpacityExpanded])
+  }, [clampPosition, is3D])
 
   const handleDragHandlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (isPinned || (event.pointerType === "mouse" && event.button !== 0)) return
@@ -287,27 +274,9 @@ export default function Toolbar({ is3D }: ToolbarProps) {
       console.warn("[Toolbar] 清除持久化布孔/爆区数据失败:", error)
     }
     resetBlastAreaState()
+    useModelCutStore.getState().setSelecting(false)
+    useModelCutStore.getState().clearPoints()
     eventBus.emit('clearAllSceneArtifacts')
-  }
-
-  React.useEffect(() => {
-    if (!showClearConfirm) return
-    const frame = requestAnimationFrame(() => {
-      clearCancelButtonRef.current?.focus()
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [showClearConfirm])
-
-  React.useEffect(() => {
-    const initialOpacityPercent = Math.round(modelOpacity[0] * 100)
-    eventBus.emit('modelOpacityChanged', initialOpacityPercent)
-  }, [])
-
-  const handleOpacityChange = (value: number[]) => {
-    const opacityValue = value[0]
-    const opacityPercent = Math.round(opacityValue * 100)
-    setModelOpacity(value)
-    eventBus.emit('modelOpacityChanged', opacityPercent)
   }
 
   const handleToggleHoleLabels = () => {
@@ -356,40 +325,6 @@ export default function Toolbar({ is3D }: ToolbarProps) {
             color: '#374151',
           },
     })
-
-  const confirmDialogButtonStyle = (variant: 'cancel' | 'danger') =>
-    css({
-      minWidth: '96px',
-      padding: buttonSizes.padding,
-      border: variant === 'danger' ? `1px solid ${buttonColors.danger}` : '1px solid #111827',
-      backgroundColor: variant === 'danger' ? buttonColors.danger : '#ffffff',
-      borderRadius: buttonSizes.borderRadius,
-      color: variant === 'danger' ? '#ffffff' : '#111827',
-      cursor: 'pointer',
-      fontSize: buttonTypography.fontSize,
-      fontWeight: buttonTypography.fontWeight,
-      transition: buttonEffects.transition,
-      position: 'relative',
-      zIndex: buttonEffects.zIndexNormal,
-      ':hover': {
-        backgroundColor: variant === 'danger' ? '#d9363e' : '#f9fafb',
-        borderColor: variant === 'danger' ? '#d9363e' : '#111827',
-        transform: buttonEffects.hoverTransform,
-        boxShadow: buttonEffects.hoverShadowNeutral,
-        zIndex: buttonEffects.zIndexHover,
-      },
-      ':active': {
-        transform: buttonEffects.activeTransform,
-        backgroundColor: variant === 'danger' ? '#b91c1c' : '#f3f4f6',
-        borderColor: variant === 'danger' ? '#b91c1c' : '#111827',
-        zIndex: buttonEffects.zIndexHover,
-      },
-      ':focus-visible': {
-        outline: '2px solid rgba(40, 85, 252, 0.36)',
-        outlineOffset: '2px',
-      },
-    })
-
 
   return (
     <>
@@ -494,163 +429,14 @@ export default function Toolbar({ is3D }: ToolbarProps) {
         </>
       )}
 
-      <button
-        onClick={handleClearAll}
-        className={toolbarButtonStyle()}
-      >
-        <Trash2 size={13} />
-        <span>一键清除</span>
-      </button>
-
-      {is3D && (
-        <>
-      <div 
-        onClick={() => setIsOpacityExpanded(!isOpacityExpanded)}
-        className={css({
-          fontSize: "11px",
-          color: "#333",
-          fontWeight: "500",
-          textAlign: "center",
-          padding: "2px",
-          borderRadius: "4px",
-          cursor: "pointer",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: "4px",
-          ':hover': {
-            backgroundColor: 'rgba(0, 0, 0, 0.03)'
-          }
-        })}
-      >
-        <span>透明度</span>
-        <svg 
-          width="10" 
-          height="10" 
-          viewBox="0 0 10 10" 
-          style={{
-            transform: isOpacityExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
-            transition: 'transform 0.2s ease'
-          }}
+      {!is3D && (
+        <button
+          onClick={handleClearAll}
+          className={toolbarButtonStyle()}
         >
-          <path 
-            d="M2 3.5L5 6.5L8 3.5" 
-            stroke="#666" 
-            strokeWidth="1.5" 
-            fill="none" 
-            strokeLinecap="round" 
-            strokeLinejoin="round"
-          />
-        </svg>
-      </div>
-      
-      {/* 透明度数值和滑块 - 可展开/收起 */}
-      {isOpacityExpanded && (
-        <>
-          <div className={css({
-            fontSize: "11px",
-            color: "#333",
-            fontWeight: "500",
-            textAlign: "center",
-            padding: "2px",
-            borderRadius: "4px"
-          })}>
-            {Math.round(modelOpacity[0] * 100)}%
-          </div>
-          
-          {/* 竖直滑块控制区域 */}
-          <div className={css({
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            gap: "6px",
-            height: "150px"
-          })}>
-            {/* 竖直滑块容器 */}
-            <div className={css({
-              flex: 1,
-              width: "100%",
-              display: "flex",
-              justifyContent: "center",
-              alignItems: "center",
-              position: "relative"
-            })}>
-              {/* 自定义竖直滑块 */}
-              <div className={css({
-                position: "relative",
-                width: "6px",
-                height: "140px",
-                backgroundColor: "#2855fc",
-                borderRadius: "3px",
-                cursor: "pointer"
-              })}>
-                {/* 手柄以上部分用浅蓝覆盖 */}
-                <div className={css({
-                  position: "absolute",
-                  top: 0,
-                  left: 0,
-                  width: "100%",
-                  height: `${(1 - modelOpacity[0]) * 100}%`,
-                  backgroundColor: "#d0d8ff",
-                  borderTopLeftRadius: "3px",
-                  borderTopRightRadius: "3px",
-                  transition: "height 0.1s ease"
-                })} />
-                
-                {/* 滑块手柄 */}
-                <div 
-                  className={css({
-                    position: "absolute",
-                    left: "-5px",
-                    top: `${(1 - modelOpacity[0]) * 100}%`,
-                    transform: "translateY(-50%)",
-                    width: "16px",
-                    height: "16px",
-                    backgroundColor: "#2855fc",
-                    border: "2px solid #fff",
-                    borderRadius: "50%",
-                    boxShadow: "0 2px 4px rgba(0,0,0,0.15)",
-                    cursor: "grab",
-                    transition: "top 0.1s ease",
-                    ":active": {
-                      cursor: "grabbing"
-                    }
-                  })}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    const sliderBar = e.currentTarget.parentElement;
-                    if (!sliderBar) return;
-                    const rect = sliderBar.getBoundingClientRect();
-                    const sliderHeight = rect.height;
-                    
-                    const handleMouseMove = (moveEvent: MouseEvent) => {
-                      const y = moveEvent.clientY - rect.top;
-                      const percentage = Math.max(0, Math.min(1, y / sliderHeight));
-                      const newValue = 1 - percentage;
-                      handleOpacityChange([newValue]);
-                    };
-                    
-                    const handleMouseUp = () => {
-                      document.removeEventListener('mousemove', handleMouseMove);
-                      document.removeEventListener('mouseup', handleMouseUp);
-                    };
-                    
-                    const initialY = e.clientY - rect.top;
-                    const initialPercentage = Math.max(0, Math.min(1, initialY / sliderHeight));
-                    const initialValue = 1 - initialPercentage;
-                    handleOpacityChange([initialValue]);
-                    
-                    document.addEventListener('mousemove', handleMouseMove);
-                    document.addEventListener('mouseup', handleMouseUp);
-                  }}
-                />
-              </div>
-            </div>
-          </div>
-        </>
-      )}
-        </>
+          <Trash2 size={13} />
+          <span>一键清除</span>
+        </button>
       )}
       </div>
 
@@ -667,89 +453,14 @@ export default function Toolbar({ is3D }: ToolbarProps) {
           document.body
         )}
 
-      {showClearConfirm &&
-        createPortal(
-          <div
-            style={{
-              position: "fixed",
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              backgroundColor: "rgba(0, 0, 0, 0.6)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              zIndex: 10000,
-              backdropFilter: "blur(4px)",
-            }}
-            onClick={(event) => {
-              if (event.target === event.currentTarget) {
-                handleCancelClear()
-              }
-            }}
-          >
-            <div
-              style={{
-                backgroundColor: "white",
-                borderRadius: "16px",
-                padding: "28px 36px",
-                minWidth: "320px",
-                maxWidth: "400px",
-                boxShadow: "0 8px 32px rgba(0, 0, 0, 0.3)",
-                textAlign: "center",
-              }}
-              onClick={(event) => event.stopPropagation()}
-            >
-              <div
-                style={{
-                  fontSize: "18px",
-                  fontWeight: 700,
-                  color: "#1a1a1a",
-                  marginBottom: "10px",
-                  lineHeight: 1.5,
-                }}
-              >
-                确认清除所有数据？
-              </div>
-              <div
-                style={{
-                  fontSize: "14px",
-                  fontWeight: 500,
-                  color: "#4b5563",
-                  marginBottom: "24px",
-                  lineHeight: 1.6,
-                }}
-              >
-                点击确定会清除所有数据，此操作不可撤销。
-              </div>
-              <div
-                style={{
-                  display: "flex",
-                  gap: "12px",
-                  justifyContent: "center",
-                }}
-              >
-                <button
-                  ref={clearCancelButtonRef}
-                  type="button"
-                  onClick={handleCancelClear}
-                  className={confirmDialogButtonStyle('cancel')}
-                >
-                  取消
-                </button>
-                <button
-                  type="button"
-                  onClick={handleConfirmClear}
-                  className={confirmDialogButtonStyle('danger')}
-                >
-                  确定清除
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+      <ConfirmDialog
+        open={showClearConfirm}
+        title="确认清除所有数据？"
+        description="清除后将移除爆区边界、炮孔等数据，此操作不可撤销。"
+        confirmLabel="确认清除"
+        onCancel={handleCancelClear}
+        onConfirm={handleConfirmClear}
+      />
       </div>
 
       {toolbarDockedEdge &&
