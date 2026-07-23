@@ -44,6 +44,11 @@ type SegmentPopover = {
   length: number
 }
 
+type HoleHighlightPulse = {
+  seq: number
+  key: number
+}
+
 const UI_TEXT = {
   legend: "\u56fe\u4f8b",
   freeFace: "\u81ea\u7531\u8fb9\u754c",
@@ -108,11 +113,13 @@ const pointToSegmentDistance = (
 export default function Canvas2D() {
   const wrapRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const highlightPulseRef = useRef<HTMLSpanElement | null>(null)
   const popoverRef = useRef<HTMLDivElement | null>(null)
   const legendRef = useRef<HTMLDivElement | null>(null)
   const legendDragRef = useRef<FloatingSnapDragState | null>(null)
   const screenSegmentsRef = useRef<ScreenSegment[]>([])
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 })
+  const [highlightPulse, setHighlightPulse] = useState<HoleHighlightPulse | null>(null)
   const [selectedSegmentIndex, setSelectedSegmentIndex] = useState<number | null>(null)
   const [segmentPopover, setSegmentPopover] = useState<SegmentPopover | null>(null)
   const [showHoleLabels, setShowHoleLabels] = useState(true)
@@ -205,6 +212,91 @@ export default function Canvas2D() {
 
     return () => unsubscribe()
   }, [])
+
+  useEffect(() => {
+    const unsubscribe = eventBus.on("pulseBlastBoundaryHole", (data?: { index?: number }) => {
+      const seq = Number(data?.index)
+      if (!Number.isFinite(seq)) return
+
+      setHighlightPulse((current) => ({
+        seq,
+        key: (current?.key ?? 0) + 1,
+      }))
+    })
+
+    return () => unsubscribe()
+  }, [])
+
+  const highlightPulsePosition = useMemo(() => {
+    if (
+      !highlightPulse ||
+      !blastAreaPlaneOpen ||
+      !blastAreaPlaneAvailable ||
+      !blastAreaPlaneData ||
+      viewportSize.width <= 0 ||
+      viewportSize.height <= 0
+    ) {
+      return null
+    }
+
+    const points = blastAreaPlaneData.points.filter(
+      (point) => Number.isFinite(point.x) && Number.isFinite(point.y)
+    )
+    const hole = blastAreaPlaneData.holes.find((item) => item.seq === highlightPulse.seq)
+    if (points.length < 3 || !hole) return null
+
+    const xs = points.map((point) => point.x)
+    const ys = points.map((point) => point.y)
+    const minX = Math.min(...xs)
+    const maxX = Math.max(...xs)
+    const minY = Math.min(...ys)
+    const maxY = Math.max(...ys)
+    const rangeX = maxX - minX || 1
+    const rangeY = maxY - minY || 1
+    const padX = Math.min(44, Math.max(24, Math.round(viewportSize.width * 0.04)))
+    const padTop = Math.min(64, Math.max(34, Math.round(viewportSize.height * 0.08)))
+    const padBottom = Math.min(70, Math.max(42, Math.round(viewportSize.height * 0.1)))
+    const drawableWidth = Math.max(1, viewportSize.width - padX * 2)
+    const drawableHeight = Math.max(1, viewportSize.height - padTop - padBottom)
+    const scale = Math.min(drawableWidth / rangeX, drawableHeight / rangeY)
+    const drawWidth = rangeX * scale
+    const drawHeight = rangeY * scale
+    const offsetX = padX + (drawableWidth - drawWidth) / 2
+    const offsetY = padTop + (drawableHeight - drawHeight) / 2
+
+    return {
+      x: (hole.x - minX) * scale + offsetX,
+      y: (maxY - hole.y) * scale + offsetY,
+    }
+  }, [
+    blastAreaPlaneAvailable,
+    blastAreaPlaneData,
+    blastAreaPlaneOpen,
+    highlightPulse,
+    viewportSize.height,
+    viewportSize.width,
+  ])
+
+  useEffect(() => {
+    const marker = highlightPulseRef.current
+    if (!marker || !highlightPulsePosition || !highlightPulse) return
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
+
+    const animation = marker.animate(
+      [
+        { opacity: 0, transform: "translate(-50%, -50%) scale(0.55)" },
+        { opacity: 0.9, offset: 0.16, transform: "translate(-50%, -50%) scale(0.72)" },
+        { opacity: 0.45, offset: 0.68, transform: "translate(-50%, -50%) scale(1.55)" },
+        { opacity: 0, transform: "translate(-50%, -50%) scale(2.05)" },
+      ],
+      {
+        duration: 760,
+        easing: "cubic-bezier(0.16, 1, 0.3, 1)",
+      }
+    )
+
+    return () => animation.cancel()
+  }, [highlightPulse?.key, highlightPulsePosition?.x, highlightPulsePosition?.y])
 
   const getLegendPositionState = useCallback((x: number, y: number, options?: FloatingSnapBehaviorOptions) => {
     const wrap = wrapRef.current
@@ -754,6 +846,27 @@ export default function Canvas2D() {
           display: "block",
         }}
       />
+
+      {highlightPulsePosition && (
+        <span
+          ref={highlightPulseRef}
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            left: highlightPulsePosition.x,
+            top: highlightPulsePosition.y,
+            width: 22,
+            height: 22,
+            border: "2px solid rgba(239, 68, 68, 0.9)",
+            borderRadius: "50%",
+            boxShadow: "0 0 0 5px rgba(239, 68, 68, 0.16)",
+            opacity: 0,
+            pointerEvents: "none",
+            transform: "translate(-50%, -50%)",
+            zIndex: 1,
+          }}
+        />
+      )}
 
       {isLegendDragging && hasLegendSnapEdge && (
         <FloatingSnapOverlay

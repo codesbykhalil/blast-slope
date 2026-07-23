@@ -435,6 +435,7 @@ export default function AutoHole() {
   // 点击行，高亮对应炮孔
   const handleRowClick = useCallback(
     (index: number) => {
+      eventBus.emit("pulseBlastBoundaryHole", { index })
       setSelectedHoleIndex(index)
     },
     []
