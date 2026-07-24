@@ -19,7 +19,7 @@ export default function Reference({ size = 24, isActive = false }: ReferenceProp
         filter: isActive ? 'drop-shadow(0 4px 8px rgba(40, 85, 252, 0.3))' : 'none'
       }}
     >
-      {/* 药量预估 - 带雷管的炸药卷堆叠 */}
+      {/* 药量调整  - 带雷管的炸药卷堆叠 */}
       {/* 左侧炸药卷 */}
       <ellipse
         cx="7"

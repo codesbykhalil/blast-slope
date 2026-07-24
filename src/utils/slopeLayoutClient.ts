@@ -15,6 +15,8 @@ export interface SlopeLayoutHoleItem {
   seq: number
   x: number
   y: number
+  chargeAmount?: number | string
+  charge_amount?: number | string
   label?: string
   display_row?: number
   col_in_row?: number

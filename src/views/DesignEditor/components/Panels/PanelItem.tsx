@@ -3,13 +3,11 @@ import useAppContext from "~/hooks/useAppContext"
 import panelItems from "./panelItems"
 import useIsSidebarOpen from "~/hooks/useIsSidebarOpen"
 import { Block } from "baseui/block"
+import { PANEL_NAV_WIDTH, SIDEBAR_PANEL_WIDTH } from "./layout"
 
 interface State {
   panel: string
 }
-
-// 侧边栏宽度常量
-const SIDEBAR_WIDTH = 364
 
 function PanelsList() {
   const [state, setState] = React.useState<State>({ panel: "Text" })
@@ -36,10 +34,10 @@ function PanelsList() {
       id="EditorPanelItemViewport"
       $style={{
         position: "absolute",
-        left: "80px",
+        left: `${PANEL_NAV_WIDTH}px`,
         top: 0,
         bottom: 0,
-        width: `${SIDEBAR_WIDTH}px`,
+        width: `${SIDEBAR_PANEL_WIDTH}px`,
         flex: "0 0 auto",
         overflow: "hidden",
         pointerEvents: isSidebarOpen ? "auto" : "none",
@@ -54,8 +52,8 @@ function PanelsList() {
           top: 0,
           bottom: 0,
           background: "#FFFFFF",
-          width: `${SIDEBAR_WIDTH}px`,
-          minWidth: `${SIDEBAR_WIDTH}px`,
+          width: `${SIDEBAR_PANEL_WIDTH}px`,
+          minWidth: `${SIDEBAR_PANEL_WIDTH}px`,
           borderRight: "1px solid #d7d8e3",
           borderLeft: "1px solid #d7d8e3",
           display: "flex",

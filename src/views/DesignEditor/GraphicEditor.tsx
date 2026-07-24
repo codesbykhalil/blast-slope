@@ -11,8 +11,8 @@ import { SITE_LOGO_URL } from "~/constants/siteLogo"
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
 import useIsSidebarOpen from "~/hooks/useIsSidebarOpen"
 import { CanvasOverlayHost } from "./components/Canvas/CanvasOverlayPanel"
+import { SIDEBAR_PANEL_WIDTH } from "./components/Panels/layout"
 
-const SIDEBAR_PANEL_WIDTH = 364
 const SIDEBAR_ANIMATION_MS = 280
 
 /**

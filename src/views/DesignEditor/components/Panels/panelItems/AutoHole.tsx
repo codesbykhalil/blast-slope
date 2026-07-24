@@ -53,6 +53,8 @@ const DATA_INSUFFICIENT_MSG =
 
 const AUTO_HOLE_DEBUG = false
 const BLAST_HOLE_COLOR_RGB: [number, number, number] = [37 / 255, 99 / 255, 235 / 255]
+const RECOMMENDED_HOLE_SPACING = 2.5 //推荐孔距值
+const RECOMMENDED_ROW_SPACING = 3.0  //推荐排距值
 
 interface NormalizedPoint {
   x: number
@@ -65,6 +67,7 @@ interface NormalizedHole {
   collar: NormalizedPoint
   bottom: NormalizedPoint
   height: number
+  chargeAmount?: number
   rowIndex?: number
   displayRow?: number
   colInRow?: number
@@ -143,12 +146,23 @@ const normalizeHoleData = (hole: any, index: number): NormalizedHole => {
   const dy = bottom.y - collar.y
   const dz = bottom.z - collar.z
   const height = Math.sqrt(dx * dx + dy * dy + dz * dz)
+  const chargeAmount =
+    typeof hole === "object" && hole !== null
+      ? firstFiniteNumber(
+          hole.chargeAmount,
+          hole.charge_amount,
+          hole.explosiveAmount,
+          hole.explosive_amount,
+          hole.amount
+        ) ?? undefined
+      : undefined
 
   return {
     index,
     collar,
     bottom,
     height,
+    chargeAmount,
     rowIndex: firstFiniteNumber(hole?.row_index, hole?.rowIndex, hole?.display_row, hole?.displayRow) ?? undefined,
     displayRow: firstFiniteNumber(hole?.display_row, hole?.displayRow, hole?.row_index, hole?.rowIndex) ?? undefined,
     colInRow: firstFiniteNumber(hole?.col_in_row, hole?.colInRow) ?? undefined,
@@ -189,10 +203,8 @@ export default function AutoHole() {
   const resetBlastAreaState = useBlastAreaStore((state) => state.resetState)
   const rawHoleSpacing = String(paramValues.holeSpacing || "").trim()
   const rawRowSpacing = String(paramValues.rowSpacing || "").trim()
-  const displayHoleSpacing =
-    rawHoleSpacing || (lastLayoutSpacing ? formatSpacingForDisplay(lastLayoutSpacing.holeSpacing) : "-")
-  const displayRowSpacing =
-    rawRowSpacing || (lastLayoutSpacing ? formatSpacingForDisplay(lastLayoutSpacing.rowSpacing) : "-")
+  const recommendedHoleSpacing = formatSpacingForDisplay(RECOMMENDED_HOLE_SPACING)
+  const recommendedRowSpacing = formatSpacingForDisplay(RECOMMENDED_ROW_SPACING)
   const nTopBoundary =
     blastBoundaryLoopSlopeTopPoints?.length > 0
       ? blastBoundaryLoopSlopeTopPoints.length
@@ -235,18 +247,20 @@ export default function AutoHole() {
 
   useEffect(() => {
     if (!AUTO_HOLE_DEBUG) return
+    //打印台打印出当前爆破参数，便于调试
     console.info("[AutoHole] 当前爆破参数", {
       paramValues,
-      displayHoleSpacing,
-      displayRowSpacing,
+      recommendedHoleSpacing,
+      recommendedRowSpacing,
       lastLayoutSpacing,
+      // 后端算法返回
       hasBackendHoleSpacing: rawHoleSpacing !== "",
       hasBackendRowSpacing: rawRowSpacing !== "",
     })
   }, [
     paramValues,
-    displayHoleSpacing,
-    displayRowSpacing,
+    recommendedHoleSpacing,
+    recommendedRowSpacing,
     lastLayoutSpacing,
     rawHoleSpacing,
     rawRowSpacing,
@@ -298,6 +312,7 @@ export default function AutoHole() {
         collar: h.collar ?? { x: 0, y: 0, z: 0 },
         bottom: h.bottom ?? { x: 0, y: 0, z: 0 },
         height: h.height ?? 0,
+        chargeAmount: firstFiniteNumber(h.chargeAmount, h.charge_amount) ?? undefined,
         rowIndex: h.rowIndex,
         displayRow: h.displayRow,
         colInRow: h.colInRow,
@@ -389,6 +404,7 @@ export default function AutoHole() {
           collar: { ...h.collar },
           bottom: { ...h.bottom },
           height: h.height,
+          chargeAmount: h.chargeAmount,
           rowIndex: h.rowIndex,
           displayRow: h.displayRow,
           colInRow: h.colInRow,
@@ -508,6 +524,16 @@ export default function AutoHole() {
     if (page > totalPages) page = totalPages
     setCurrentPage(page)
   }
+  const isValidSpacingText = (value: string) => value === "" || /^\d*\.?\d*$/.test(value)
+
+  const handleSpacingParamChange = (key: "holeSpacing" | "rowSpacing", value: string) => {
+    if (!isValidSpacingText(value)) return
+    setParamValues({
+      ...paramValues,
+      [key]: value
+    })
+  }
+
   const createNumberInputHandler = (updateFunction: (value: number) => void) => {
     return {
       handleInputChange: (value: string) => {
@@ -644,6 +670,7 @@ export default function AutoHole() {
         collar: h.collar,
         bottom: h.bottom,
         height: h.height,
+        chargeAmount: h.chargeAmount,
         rowIndex: h.rowIndex,
         displayRow: h.displayRow,
         colInRow: h.colInRow,
@@ -694,17 +721,23 @@ export default function AutoHole() {
             )
           : "0"
 
-      const holeSpacing =
-        holeMethod === "row" ? 2.5 : Math.max(1e-6, parseFloat(paramValues.holeSpacing) || 5)
-      const rowSpacing =
-        holeMethod === "row" ? 3.0 : Math.max(1e-6, parseFloat(paramValues.rowSpacing) || 4)
+      const holeSpacing = Math.max(
+        1e-6,
+        parseFloat(paramValues.holeSpacing) || RECOMMENDED_HOLE_SPACING
+      )
+      const rowSpacing = Math.max(
+        1e-6,
+        parseFloat(paramValues.rowSpacing) || RECOMMENDED_ROW_SPACING
+      )
       const minResistanceLine =
         holeMethod === "row" ? 3.0 : Math.max(1e-6, parseFloat(paramValues.minResistanceLine) || 3)
       const maxRows =
         holeMethod === "row" && rowCount > 0 ? Math.min(500, Math.floor(rowCount)) : 200
       const spacingSource: LayoutSpacingSnapshot["source"] =
         holeMethod === "row"
-          ? "row-default"
+          ? rawHoleSpacing && rawRowSpacing
+            ? "store"
+            : "row-default"
           : rawHoleSpacing && rawRowSpacing
             ? "store"
             : "fallback"
@@ -828,6 +861,7 @@ export default function AutoHole() {
             row_index: h.row_index,
             display_row: h.display_row,
             col_in_row: h.col_in_row,
+            chargeAmount: h.chargeAmount ?? h.charge_amount,
           },
           h.seq ?? idx + 1
         )
@@ -852,6 +886,7 @@ export default function AutoHole() {
           collar: h.collar,
           bottom: h.bottom,
           height: h.height,
+          chargeAmount: h.chargeAmount,
           rowIndex: h.rowIndex,
           displayRow: h.displayRow,
           colInRow: h.colInRow,
@@ -886,8 +921,8 @@ export default function AutoHole() {
     setParamValues,
     rawHoleSpacing,
     rawRowSpacing,
-    displayHoleSpacing,
-    displayRowSpacing,
+    recommendedHoleSpacing,
+    recommendedRowSpacing,
     loopPreview,
     nTopBoundary,
     nUpperBoundary,
@@ -922,51 +957,125 @@ export default function AutoHole() {
       </Block>
       <Scrollable>
         <Block padding="0 1.5rem">
-          <Block
-            marginBottom="1rem"
-            $style={{
-              display: "flex",
-              alignItems: "stretch",
-              border: "1px solid #e5e7eb",
-              borderRadius: "8px",
-              backgroundColor: "#ffffff",
-              boxShadow: "0 1px 3px rgba(15, 23, 42, 0.06)",
-              overflow: "hidden",
-            }}
-          >
-            {[
-              { label: "孔距", value: displayHoleSpacing },
-              { label: "排距", value: displayRowSpacing },
-            ].map((item, index) => (
+          <Block marginBottom="0.75rem">
+            <Block
+              $style={{
+                ...sectionTitleContainerStyle,
+                marginBottom: "8px",
+                display: "flex",
+                alignItems: "center",
+                gap: "6px"
+              }}
+            >
+              <div style={sectionTitleBarStyle} />
+              <span style={sectionTitleStyle}>孔/排距取值</span>
+            </Block>
+            <Block
+              $style={{
+                display: "grid",
+                gridTemplateRows: "repeat(2, 32px)",
+                gap: "8px"
+              }}
+            >
               <Block
-                key={item.label}
                 $style={{
-                  flex: 1,
-                  minWidth: 0,
-                  padding: "9px 10px",
-                  borderLeft: index === 0 ? "none" : "1px solid #eef2f7",
+                  display: "grid",
+                  gridTemplateColumns: "72px 44px minmax(0, 1fr) 44px minmax(0, 1fr)",
+                  alignItems: "center",
+                  columnGap: "8px",
+                  fontSize: "12px",
+                  color: "#596579"
                 }}
               >
-                <Block $style={{ fontSize: "11px", color: "#64748b", marginBottom: "3px", lineHeight: 1.1 }}>
-                  {item.label}
-                </Block>
-                <Block
-                  $style={{
-                    display: "flex",
-                    alignItems: "baseline",
-                    gap: "3px",
-                    color: item.value === "-" ? "#94a3b8" : "#111827",
+                <span style={{ fontWeight: 600, color: "#2f3b4c" }}>推荐取值</span>
+                <span>孔距:</span>
+                <input
+                  type="text"
+                  readOnly
+                  value={recommendedHoleSpacing}
+                  style={{
+                    width: "100%",
+                    height: "32px",
+                    padding: "0 10px",
+                    border: "1px solid #edf0f5",
+                    borderRadius: "4px",
+                    backgroundColor: "#f6f8fb",
+                    color: "#2f3b4c",
+                    fontSize: "12px",
+                    fontWeight: 600,
+                    boxSizing: "border-box"
                   }}
-                >
-                  <span style={{ fontSize: "18px", fontWeight: 700, lineHeight: 1 }}>
-                    {item.value}
-                  </span>
-                  {item.value !== "-" && (
-                    <span style={{ fontSize: "11px", color: "#64748b", fontWeight: 600 }}>m</span>
-                  )}
-                </Block>
+                />
+                <span>排距:</span>
+                <input
+                  type="text"
+                  readOnly
+                  value={recommendedRowSpacing}
+                  style={{
+                    width: "100%",
+                    height: "32px",
+                    padding: "0 10px",
+                    border: "1px solid #edf0f5",
+                    borderRadius: "4px",
+                    backgroundColor: "#f6f8fb",
+                    color: "#2f3b4c",
+                    fontSize: "12px",
+                    fontWeight: 600,
+                    boxSizing: "border-box"
+                  }}
+                />
               </Block>
-            ))}
+              <Block
+                $style={{
+                  display: "grid",
+                  gridTemplateColumns: "72px 44px minmax(0, 1fr) 44px minmax(0, 1fr)",
+                  alignItems: "center",
+                  columnGap: "8px",
+                  fontSize: "12px",
+                  color: "#596579"
+                }}
+              >
+                <span style={{ fontWeight: 600, color: "#2f3b4c" }}>用户取值</span>
+                <span>孔距:</span>
+                <input
+                  type="text"
+                  value={paramValues.holeSpacing}
+                  onChange={(e) => handleSpacingParamChange("holeSpacing", e.target.value)}
+                  placeholder="请输入"
+                  style={{
+                    width: "100%",
+                    height: "32px",
+                    padding: "0 10px",
+                    border: "1px solid #d9dfe8",
+                    borderRadius: "4px",
+                    backgroundColor: "#ffffff",
+                    color: "#1f2937",
+                    fontSize: "12px",
+                    fontWeight: 600,
+                    boxSizing: "border-box"
+                  }}
+                />
+                <span>排距:</span>
+                <input
+                  type="text"
+                  value={paramValues.rowSpacing}
+                  onChange={(e) => handleSpacingParamChange("rowSpacing", e.target.value)}
+                  placeholder="请输入"
+                  style={{
+                    width: "100%",
+                    height: "32px",
+                    padding: "0 10px",
+                    border: "1px solid #d9dfe8",
+                    borderRadius: "4px",
+                    backgroundColor: "#ffffff",
+                    color: "#1f2937",
+                    fontSize: "12px",
+                    fontWeight: 600,
+                    boxSizing: "border-box"
+                  }}
+                />
+              </Block>
+            </Block>
           </Block>
 
           {}
@@ -1197,23 +1306,25 @@ export default function AutoHole() {
                 }}
               >
                 <div style={sectionTitleBarStyle} />
-                <span style={sectionTitleStyle}>炮孔坐标</span>
+                <span style={sectionTitleStyle}>炮孔坐标及药量</span>
               </Block>
               <div ref={holeTableRef} style={{ ...tableContainerStyle, maxHeight: "260px", overflowY: "auto" }}>
                 <table style={tableStyle}>
                   <thead>
                     <tr>
                       <th style={{ ...tableHeaderStyle, width: '45px' }} rowSpan={2}>序号</th>
-                      <th style={{ ...tableHeaderStyle, width: '55px' }} colSpan={3}>孔口坐标(m)</th>
-                      <th style={{ ...tableHeaderStyle, width: '55px' }} colSpan={3}>孔底坐标(m)</th>
+                      <th style={{ ...tableHeaderStyle, width: '55px' }} colSpan={3}>孔口坐标/m</th>
+                      <th style={{ ...tableHeaderStyle, width: '55px' }} colSpan={3}>孔底坐标/m</th>
+                      <th style={{ ...tableHeaderStyle, width: '55px' }} rowSpan={2}>孔深</th>
+                      <th style={{ ...tableHeaderStyle, width: '70px' }} rowSpan={2}>装药量(g)</th>
                     </tr>
                     <tr>
-                      <th style={{ ...tableHeaderStyle, width: '55px' }}>x1</th>
-                      <th style={{ ...tableHeaderStyle, width: '55px' }}>y1</th>
-                      <th style={{ ...tableHeaderStyle, width: '55px' }}>z1</th>
-                      <th style={{ ...tableHeaderStyle, width: '55px' }}>x2</th>
-                      <th style={{ ...tableHeaderStyle, width: '55px' }}>y2</th>
-                      <th style={{ ...tableHeaderStyle, width: '55px' }}>z2</th>
+                      <th style={{ ...tableHeaderStyle, width: '55px' }}>x</th>
+                      <th style={{ ...tableHeaderStyle, width: '55px' }}>y</th>
+                      <th style={{ ...tableHeaderStyle, width: '55px' }}>z</th>
+                      <th style={{ ...tableHeaderStyle, width: '55px' }}>x</th>
+                      <th style={{ ...tableHeaderStyle, width: '55px' }}>y</th>
+                      <th style={{ ...tableHeaderStyle, width: '55px' }}>z</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1385,6 +1496,10 @@ export default function AutoHole() {
                               onClick={(e) => e.stopPropagation()}
                               onFocus={() => handleRowClick(hole.index)}
                             />
+                          </td>
+                          <td style={activeCellStyle}>{formatNumber(hole.height)}</td>
+                          <td style={activeCellStyle}>
+                            {hole.chargeAmount === undefined ? "" : formatNumber(hole.chargeAmount)}
                           </td>
                           {}
                         </tr>

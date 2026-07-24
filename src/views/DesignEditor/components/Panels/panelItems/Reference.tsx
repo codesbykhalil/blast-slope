@@ -217,7 +217,7 @@ export default function Reference() {
     }
 
     // 如果指纹变化了，说明参数发生了变化
-    console.log('[药量预估] 检测到参数变化，更新基础数据', {
+    console.log('[药量调整 ] 检测到参数变化，更新基础数据', {
       oldFingerprint: lastFingerprintRef.current,
       newFingerprint: currentFingerprint,
       holesCount: blastHoles.length
@@ -256,7 +256,7 @@ export default function Reference() {
     // 如果之前有上传数据，清除上传标记
     if (hasUploaded) {
       sessionStorage.setItem('dosage-estimation-has-uploaded', 'false')
-      console.log('[药量预估] 参数已变化，已清空上传相关数据，请重新上传文件')
+      console.log('[药量调整 ] 参数已变化，已清空上传相关数据，请重新上传文件')
     }
 
     // 更新指纹
@@ -291,7 +291,7 @@ export default function Reference() {
       // 如果数量不匹配，或者指纹不匹配，说明炮孔数据已经变化，需要更新
       if (tableHolesCount !== currentHolesCount || 
           (lastFingerprintRef.current && lastFingerprintRef.current !== currentFingerprint)) {
-        console.log('[药量预估] 初始化时检测到炮孔数据已变化，更新数据', {
+        console.log('[药量调整 ] 初始化时检测到炮孔数据已变化，更新数据', {
           tableCount: tableHolesCount,
           currentCount: currentHolesCount,
           fingerprintMatch: lastFingerprintRef.current === currentFingerprint
@@ -807,7 +807,7 @@ export default function Reference() {
           marginBottom: "0px"
         }}>
           <span style={panelTitleNumberStyle}>12</span>
-          <span style={panelTitleStyle}>药量预估</span>
+          <span style={panelTitleStyle}>药量调整 </span>
         </Block>
         <Block onClick={() => setIsSidebarOpen(false)} $style={{ cursor: "pointer", display: "flex" }}>
           <AngleDoubleLeft size={18} />

@@ -24,6 +24,7 @@ import costIcon from "~/assets/logs/cost.png"
 import planoutIcon from "~/assets/logs/Planout.png"
 import feedbackIcon from "~/assets/logs/Feedback.png"
 import DrillPathIcon from "~/assets/logs/drilllingPlan.png"
+import { PANEL_NAV_WIDTH } from "./layout"
 
 interface PanelIconAsset {
   src: string
@@ -46,7 +47,7 @@ const panelIconAssets: Record<string, PanelIconAsset> = {
   Cost: { src: costIcon },
   Export: { src: planoutIcon },
   Optimization: { src: feedbackIcon },
-  DrillPath: { src: DrillPathIcon , removeWhiteBackground: true},
+  // DrillPath: { src: DrillPathIcon , removeWhiteBackground: true},
 }
 
 function MaskedPanelIcon({ asset, name, isActive }: { asset: PanelIconAsset; name: string; isActive: boolean }) {
@@ -101,7 +102,7 @@ function MaskedPanelIcon({ asset, name, isActive }: { asset: PanelIconAsset; nam
 }
 
 const Container = styled("div", (props) => ({
-  width: "80px",
+  width: `${PANEL_NAV_WIDTH}px`,
   backgroundColor: "#ffffff",
   display: "flex",
   padding: "6px 0",
@@ -148,7 +149,7 @@ function PanelListItem({ label, icon, activePanel, name }: any) {
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       $style={{
-        width: "80px",
+        width: `${PANEL_NAV_WIDTH}px`,
         height: "75px",
         backgroundColor: "transparent",
         display: "flex",
