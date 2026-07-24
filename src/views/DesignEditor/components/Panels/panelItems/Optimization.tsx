@@ -31,7 +31,7 @@ export default function SchemeOptimization() {
           marginBottom: "0px"
         }}>
           <span style={panelTitleNumberStyle}>16</span>
-          <span style={panelTitleStyle}>爆破方案优化</span>
+          <span style={panelTitleStyle}>爆破爆破效果评估</span>
         </Block>
         <Block onClick={() => setIsSidebarOpen(false)} $style={{ cursor: "pointer", display: "flex" }}>
           <AngleDoubleLeft size={18} />

@@ -67,9 +67,9 @@ export interface ProjectData {
   totalAmountDetonators?: number; // 雷管总用量，来自爆破成本计算的"雷管"的"工作量或消耗量"
   cost?: number; // 成本，来自爆破成本计算模块的成本合计
 
-  // 爆破方案优化相关
-  actualHolelength?: number; // 实际进尺，来自爆破方案优化模块的实际现场情况
-  actualExplosiveAmount?: number; // 实际药量，来自爆破方案优化模块的实际现场情况
+  // 爆破爆破效果评估相关
+  actualHolelength?: number; // 实际进尺，来自爆破爆破效果评估模块的实际现场情况
+  actualExplosiveAmount?: number; // 实际药量，来自爆破爆破效果评估模块的实际现场情况
 
   // 保存云端文件相关
   workfaceId?: string | number; // 保存云端文件得到（即 workFace 的值）

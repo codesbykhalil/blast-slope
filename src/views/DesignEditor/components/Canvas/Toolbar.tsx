@@ -1,259 +1,33 @@
-import React, { useState, useRef } from "react"
-import { createPortal } from "react-dom"
+import React, { useState } from "react"
 import { useStyletron } from "baseui"
-import { Download, Eye, EyeOff, Trash2 } from "lucide-react"
+import { Trash2 } from "lucide-react"
 import eventBus from "~/utils/eventBus"
 import { useBlastAreaStore } from "~/store/blastAreaStore"
 import { useModelCutStore } from "~/store/modelCutStore"
 import ConfirmDialog from "~/views/DesignEditor/components/ConfirmDialog"
-import {
-  FloatingSnapDockLine,
-  FloatingSnapOverlay,
-  emptyFloatingSnapEdges,
-  getFloatingSnapCollapseOrigin,
-  getFloatingSnapCollapseTransform,
-  getFloatingSnapPositionState,
-  getFloatingSnapTransition,
-  hasFloatingSnapEdge,
-  getPrimaryFloatingSnapEdge,
-  type FloatingSnapBehaviorOptions,
-  type FloatingSnapBounds,
-  type FloatingSnapDragState,
-  type FloatingSnapEdge,
-  type FloatingSnapEdges,
-} from "./floatingSnap"
+import { Z_INDEX } from "~/constants/zIndex"
 
 interface ToolbarProps {
   is3D: boolean
+  activeView: "3D" | "2D"
+  onViewChange: (viewType: "3D" | "2D") => void
 }
 
-const PinIcon = ({ active }: { active: boolean }) => (
-  <svg
-    width="14"
-    height="14"
-    viewBox="0 0 24 24"
-    xmlns="http://www.w3.org/2000/svg"
-    style={{ display: 'block' }}
-  >
-    <g transform="rotate(-45 12 12)">
-      <path
-        d="M10 3h4l1 6 3 3v2h-6v7h-2v-7H6v-2l3-3z"
-        fill={active ? '#ffffff' : '#4b5563'}
-        stroke="none"
-      />
-    </g>
-    <line
-      x1="4"
-      y1="20"
-      x2="20"
-      y2="4"
-      stroke={active ? '#ffffff' : '#4b5563'}
-      strokeWidth="2"
-      strokeLinecap="round"
-    />
-  </svg>
-)
+const boundaryLegendItems = [
+  { label: "自由边界", color: "#16a34a" },
+  { label: "可变边界", color: "#2563eb" },
+  { label: "永久边界", color: "#dc2626" },
+]
 
-export default function Toolbar({ is3D }: ToolbarProps) {
+export default function Toolbar({ is3D, activeView, onViewChange }: ToolbarProps) {
   const [css] = useStyletron()
-  const [showHoleLabels, setShowHoleLabels] = useState(true)
   const [showClearConfirm, setShowClearConfirm] = useState(false)
-  const toolbarRef = useRef<HTMLDivElement | null>(null)
-  const toolbarDragRef = useRef<FloatingSnapDragState | null>(null)
-  const [position, setPosition] = useState(() => ({
-    x: typeof window === 'undefined' ? 16 : window.innerWidth - 150,
-    y: typeof window === 'undefined' ? 180 : window.innerHeight / 2 - 120
-  }))
-  const [isDragging, setIsDragging] = useState(false)
-  const [isPinned, setIsPinned] = useState(false)
-  const [isHovering, setIsHovering] = useState(false)
-  const [toolbarSnapEdges, setToolbarSnapEdges] = useState<FloatingSnapEdges>(emptyFloatingSnapEdges)
-  const [toolbarSnapBounds, setToolbarSnapBounds] = useState<FloatingSnapBounds | null>(null)
-  const [toolbarDockedEdge, setToolbarDockedEdge] = useState<FloatingSnapEdge | null>(null)
-  const [toolbarDockAnchor, setToolbarDockAnchor] = useState<number | null>(null)
-  const [toolbarCollapsingEdge, setToolbarCollapsingEdge] = useState<FloatingSnapEdge | null>(null)
-  const toolbarDockTimerRef = useRef<number | null>(null)
   const blastAreaPlaneOpen = useBlastAreaStore((state) => state.blastAreaPlaneOpen)
   const blastAreaPlaneAvailable = useBlastAreaStore((state) => state.blastAreaPlaneAvailable)
   const blastAreaPlaneData = useBlastAreaStore((state) => state.blastAreaPlaneData)
   const resetBlastAreaState = useBlastAreaStore((state) => state.resetState)
-  const canUseBlastAreaPlaneTools =
+  const shouldShowPlaneControls =
     !is3D && blastAreaPlaneOpen && blastAreaPlaneAvailable && Boolean(blastAreaPlaneData)
-
-  const getToolbarBounds = React.useCallback((): FloatingSnapBounds | null => {
-    if (typeof window === 'undefined') return null
-
-    const rect = toolbarRef.current?.parentElement?.getBoundingClientRect()
-    if (rect && rect.width > 0 && rect.height > 0) {
-      return {
-        left: rect.left,
-        top: rect.top,
-        right: rect.right,
-        bottom: rect.bottom,
-        width: rect.width,
-        height: rect.height,
-      }
-    }
-
-    return {
-      left: 0,
-      top: 0,
-      right: window.innerWidth,
-      bottom: window.innerHeight,
-      width: window.innerWidth,
-      height: window.innerHeight,
-    }
-  }, [])
-
-  const getToolbarPositionState = React.useCallback((x: number, y: number, options?: FloatingSnapBehaviorOptions) => {
-    const bounds = getToolbarBounds()
-    if (!bounds) {
-      return { position: { x, y }, snapEdges: emptyFloatingSnapEdges }
-    }
-
-    const nextState = getFloatingSnapPositionState(x - bounds.left, y - bounds.top, {
-      containerWidth: bounds.width,
-      containerHeight: bounds.height,
-      itemWidth: toolbarRef.current?.offsetWidth || 0,
-      itemHeight: toolbarRef.current?.offsetHeight || 0,
-      ...options,
-    })
-
-    return {
-      position: {
-        x: nextState.position.x + bounds.left,
-        y: nextState.position.y + bounds.top,
-      },
-      snapEdges: nextState.snapEdges,
-    }
-  }, [getToolbarBounds])
-
-  const clampPosition = React.useCallback((x: number, y: number) => {
-    return getToolbarPositionState(x, y).position
-  }, [getToolbarPositionState])
-
-  const hasToolbarSnapEdge = hasFloatingSnapEdge(toolbarSnapEdges)
-  const shouldHideToolbarContent = Boolean(toolbarCollapsingEdge || toolbarDockedEdge)
-
-  React.useEffect(() => {
-    setPosition((prev) => clampPosition(prev.x, prev.y))
-  }, [clampPosition])
-
-  React.useEffect(() => {
-    if (typeof window === 'undefined') return
-    const handleResize = () => {
-      setPosition((prev) => clampPosition(prev.x, prev.y))
-      setToolbarSnapBounds(getToolbarBounds())
-    }
-    const toolbarParent = toolbarRef.current?.parentElement
-    const resizeObserver =
-      typeof ResizeObserver !== 'undefined' && toolbarParent ? new ResizeObserver(handleResize) : null
-    resizeObserver?.observe(toolbarParent)
-    window.addEventListener('resize', handleResize)
-    return () => {
-      resizeObserver?.disconnect()
-      window.removeEventListener('resize', handleResize)
-    }
-  }, [clampPosition, getToolbarBounds])
-
-  React.useEffect(() => {
-    return () => {
-      if (toolbarDockTimerRef.current !== null) {
-        window.clearTimeout(toolbarDockTimerRef.current)
-      }
-    }
-  }, [])
-
-  React.useEffect(() => {
-    setPosition((prev) => clampPosition(prev.x, prev.y))
-  }, [clampPosition, is3D])
-
-  const handleDragHandlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (isPinned || (event.pointerType === "mouse" && event.button !== 0)) return
-
-    event.preventDefault()
-    event.stopPropagation()
-    toolbarDragRef.current = {
-      pointerId: event.pointerId,
-      startClientX: event.clientX,
-      startClientY: event.clientY,
-      startX: position.x,
-      startY: position.y,
-    }
-    setIsDragging(true)
-    setToolbarSnapEdges(emptyFloatingSnapEdges)
-    setToolbarDockedEdge(null)
-    setToolbarDockAnchor(null)
-    setToolbarCollapsingEdge(null)
-    if (toolbarDockTimerRef.current !== null) {
-      window.clearTimeout(toolbarDockTimerRef.current)
-      toolbarDockTimerRef.current = null
-    }
-    setToolbarSnapBounds(getToolbarBounds())
-    event.currentTarget.setPointerCapture(event.pointerId)
-  }
-
-  const handleDragHandlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
-    const dragState = toolbarDragRef.current
-    if (!dragState || dragState.pointerId !== event.pointerId) return
-
-    event.preventDefault()
-    event.stopPropagation()
-    const nextState = getToolbarPositionState(
-      dragState.startX + event.clientX - dragState.startClientX,
-      dragState.startY + event.clientY - dragState.startClientY,
-      { magnetize: true }
-    )
-    setPosition(nextState.position)
-    setToolbarSnapEdges(nextState.snapEdges)
-    setToolbarSnapBounds(getToolbarBounds())
-  }
-
-  const handleDragHandlePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
-    const dragState = toolbarDragRef.current
-    if (!dragState || dragState.pointerId !== event.pointerId) return
-
-    event.preventDefault()
-    event.stopPropagation()
-    toolbarDragRef.current = null
-    setIsDragging(false)
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId)
-    }
-    const nextState = getToolbarPositionState(
-      dragState.startX + event.clientX - dragState.startClientX,
-      dragState.startY + event.clientY - dragState.startClientY,
-      { snapToEdge: true }
-    )
-    const nextDockedEdge = getPrimaryFloatingSnapEdge(nextState.snapEdges)
-    const toolbarWidth = toolbarRef.current?.offsetWidth || 0
-    const toolbarHeight = toolbarRef.current?.offsetHeight || 0
-    const nextDockAnchor =
-      nextDockedEdge === "left" || nextDockedEdge === "right"
-        ? nextState.position.y + toolbarHeight / 2
-        : nextState.position.x + toolbarWidth / 2
-
-    setPosition(nextState.position)
-    setToolbarDockAnchor(nextDockedEdge ? nextDockAnchor : null)
-    setToolbarCollapsingEdge(nextDockedEdge)
-    setToolbarSnapEdges(emptyFloatingSnapEdges)
-    setToolbarSnapBounds(nextDockedEdge ? getToolbarBounds() : null)
-    if (toolbarDockTimerRef.current !== null) {
-      window.clearTimeout(toolbarDockTimerRef.current)
-    }
-    toolbarDockTimerRef.current = window.setTimeout(() => {
-      setToolbarDockedEdge(nextDockedEdge)
-      setToolbarCollapsingEdge(null)
-      toolbarDockTimerRef.current = null
-    }, 260)
-  }
-
-  const shouldShowPinButton = isPinned || isHovering || isDragging
-
-  const handleTogglePin = (event: React.MouseEvent<HTMLButtonElement>) => {
-    event.stopPropagation()
-    setIsPinned((prev) => !prev)
-  }
 
   const handleClearAll = () => {
     setShowClearConfirm(true)
@@ -276,182 +50,171 @@ export default function Toolbar({ is3D }: ToolbarProps) {
     resetBlastAreaState()
     useModelCutStore.getState().setSelecting(false)
     useModelCutStore.getState().clearPoints()
-    eventBus.emit('clearAllSceneArtifacts')
+    eventBus.emit("clearAllSceneArtifacts")
   }
 
-  const handleToggleHoleLabels = () => {
-    if (!canUseBlastAreaPlaneTools) return
-
-    const nextVisible = !showHoleLabels
-    setShowHoleLabels(nextVisible)
-    eventBus.emit('setBlastAreaPlaneHoleLabelsVisible', nextVisible)
-  }
-
-  const handleDownloadPlane = () => {
-    if (!canUseBlastAreaPlaneTools) return
-
-    eventBus.emit('downloadBlastAreaPlaneImage')
-  }
-
-  const toolbarButtonStyle = (disabled = false) =>
-    css({
-      padding: '6px 4px',
-      fontSize: '10px',
-      fontWeight: '500',
-      color: disabled ? '#9ca3af' : '#4b5563',
-      backgroundColor: 'transparent',
-      border: `1px solid ${disabled ? '#d1d5db' : '#d1d5db'}`,
-      borderRadius: '6px',
-      cursor: disabled ? 'not-allowed' : 'pointer',
-      transition: 'all 0.2s ease',
-      textAlign: 'center',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: '4px',
-      whiteSpace: 'nowrap',
-      ':hover': disabled
-        ? {}
-        : {
-            backgroundColor: 'rgba(75, 85, 99, 0.06)',
-            borderColor: '#9ca3af',
-            color: '#374151',
-          },
-      ':active': disabled
-        ? {}
-        : {
-            backgroundColor: 'rgba(75, 85, 99, 0.10)',
-            borderColor: '#6b7280',
-            color: '#374151',
-          },
+  const viewButtonStyle = (viewType: "3D" | "2D") => {
+    const active = activeView === viewType
+    return css({
+      flex: "1 1 0",
+      minWidth: 0,
+      height: "34px",
+      padding: "0",
+      border: "none",
+      borderRadius: "8px",
+      backgroundColor: active ? "#2855fc" : "transparent",
+      color: active ? "#ffffff" : "#2855fc",
+      fontSize: "13px",
+      fontWeight: 700,
+      cursor: "pointer",
+      transition: "background-color 0.2s ease, color 0.2s ease",
+      ":hover": {
+        backgroundColor: active ? "#3b82f6" : "rgba(96, 165, 250, 0.12)",
+      },
     })
+  }
+
+  const clearButtonStyle = css({
+    flex: "0 0 auto",
+    width: "96px",
+    height: "34px",
+    padding: "0 12px",
+    color: "#dc2626",
+    backgroundColor: "rgba(254, 242, 242, 0.92)",
+    border: "1px solid rgba(252, 165, 165, 0.88)",
+    borderRadius: "10px",
+    cursor: "pointer",
+    transition: "all 0.18s ease",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "5px",
+    fontSize: "12px",
+    fontWeight: 700,
+    whiteSpace: "nowrap",
+    ":hover": {
+      color: "#ffffff",
+      backgroundColor: "#ef4444",
+      borderColor: "#ef4444",
+      boxShadow: "0 8px 18px rgba(239, 68, 68, 0.22)",
+    },
+    ":active": {
+      transform: "translateY(1px)",
+    },
+  })
+
+  const legendItemStyle = css({
+    display: "flex",
+    alignItems: "center",
+    gap: "6px",
+    minWidth: 0,
+    fontSize: "11px",
+    fontWeight: 600,
+    color: "#475569",
+    whiteSpace: "nowrap",
+  })
 
   return (
     <>
       <div
-        ref={toolbarRef}
-        onMouseEnter={() => setIsHovering(true)}
-        onMouseLeave={() => setIsHovering(false)}
         className={css({
-        position: 'fixed',
-        top: `${position.y}px`,
-        left: `${position.x}px`,
-        width: '100px',
-        backgroundColor: 'rgba(255, 255, 255, 0.9)',
-        backdropFilter: 'blur(20px) saturate(150%)',
-        WebkitBackdropFilter: 'blur(20px) saturate(150%)',
-        borderRadius: '12px',
-        border: '1px solid rgba(255, 255, 255, 0.3)',
-        boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)',
-        padding: '14px 8px 12px',
-        zIndex: 1000,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '10px',
-        userSelect: 'none',
-        overflow: shouldHideToolbarContent ? 'hidden' : 'visible',
-        visibility: toolbarDockedEdge ? 'hidden' : 'visible',
-        pointerEvents: toolbarDockedEdge ? 'none' : 'auto',
-        opacity: toolbarCollapsingEdge ? 0 : 1,
-        transform: getFloatingSnapCollapseTransform(toolbarCollapsingEdge),
-        transformOrigin: getFloatingSnapCollapseOrigin(toolbarCollapsingEdge),
-        transition: `${getFloatingSnapTransition(isDragging, hasToolbarSnapEdge)}, transform 260ms cubic-bezier(0.22, 1.12, 0.34, 1), opacity 220ms ease`
-      })}
-      >
-      <div style={{ display: 'contents', visibility: shouldHideToolbarContent ? 'hidden' : 'visible' }}>
-      <button
-        onClick={handleTogglePin}
-        onMouseDown={(e) => e.stopPropagation()}
-        className={css({
-          position: 'absolute',
-          top: '-10px',
-          right: '-10px',
-          width: '26px',
-          height: '26px',
-          borderRadius: '50%',
-          border: 'none',
-          backgroundColor: isPinned ? 'rgba(75, 85, 99, 0.95)' : 'rgba(243, 244, 246, 0.95)',
-          display: shouldShowPinButton ? 'flex' : 'none',
-          alignItems: 'center',
-          justifyContent: 'center',
-          cursor: 'pointer',
-          boxShadow: '0 2px 8px rgba(0,0,0,0.18)',
-          transition: 'background-color 0.2s ease, opacity 0.2s ease'
-        })}
-        title={isPinned ? '取消固定' : '固定工具栏'}
-      >
-        <PinIcon active={isPinned} />
-      </button>
-      {/* 标题 / 拖拽手柄 */}
-      <div 
-        onPointerDown={handleDragHandlePointerDown}
-        onPointerMove={handleDragHandlePointerMove}
-        onPointerUp={handleDragHandlePointerUp}
-        onPointerCancel={handleDragHandlePointerUp}
-        className={css({
-          fontSize: '11px',
-          fontWeight: '600',
-          color: '#1a1a1a',
-          textAlign: 'center',
-          marginBottom: '2px',
-          cursor: isPinned ? 'default' : isDragging ? 'grabbing' : 'grab',
-          paddingBottom: '4px',
-          borderBottom: '1px solid rgba(0,0,0,0.05)',
-          touchAction: 'none'
+          position: "absolute",
+          top: "10px",
+          right: "10px",
+          width: "max-content",
+          maxWidth: "calc(100% - 20px)",
+          zIndex: Z_INDEX.blastAreaPlaneChild + 100,
+          display: "flex",
+          flexDirection: "column",
+          gap: "6px",
+          padding: "6px",
+          backgroundColor: "rgba(255, 255, 255, 0.72)",
+          backdropFilter: "blur(18px) saturate(150%)",
+          WebkitBackdropFilter: "blur(18px) saturate(150%)",
+          border: "1px solid rgba(203, 213, 225, 0.62)",
+          borderRadius: "14px",
+          boxShadow: "0 10px 28px rgba(15, 23, 42, 0.10)",
+          userSelect: "none",
         })}
       >
-        工具栏
-      </div>
-
-      {!is3D && (
-        <>
-          <button
-            type="button"
-            disabled={!canUseBlastAreaPlaneTools}
-            onClick={handleToggleHoleLabels}
-            className={toolbarButtonStyle(!canUseBlastAreaPlaneTools)}
-            title={showHoleLabels ? '隐藏序号' : '显示序号'}
-          >
-            {showHoleLabels ? <EyeOff size={13} /> : <Eye size={13} />}
-            <span>{showHoleLabels ? '隐藏序号' : '显示序号'}</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={!canUseBlastAreaPlaneTools}
-            onClick={handleDownloadPlane}
-            className={toolbarButtonStyle(!canUseBlastAreaPlaneTools)}
-            title="下载"
-          >
-            <Download size={13} />
-            <span>下载</span>
-          </button>
-        </>
-      )}
-
-      {!is3D && (
-        <button
-          onClick={handleClearAll}
-          className={toolbarButtonStyle()}
+        <div
+          className={css({
+            display: "flex",
+            alignItems: "center",
+            gap: "6px",
+          })}
         >
-          <Trash2 size={13} />
-          <span>一键清除</span>
-        </button>
-      )}
-      </div>
+          <div
+            className={css({
+              display: "flex",
+              gap: "3px",
+              width: "146px",
+              padding: "3px",
+              borderRadius: "12px",
+              backgroundColor: "rgba(239, 246, 255, 0.72)",
+              border: "1px solid rgba(191, 219, 254, 0.72)",
+            })}
+          >
+            <button
+              type="button"
+              onClick={() => onViewChange("3D")}
+              className={viewButtonStyle("3D")}
+              title="切换到3D视图"
+            >
+              3D
+            </button>
+            <button
+              type="button"
+              onClick={() => onViewChange("2D")}
+              className={viewButtonStyle("2D")}
+              title="切换到2D视图"
+            >
+              2D
+            </button>
+          </div>
 
-      {isDragging && hasToolbarSnapEdge &&
-        createPortal(
-          <FloatingSnapOverlay
-            edges={toolbarSnapEdges}
-            mode="fixed"
-            inset={12}
-            edgeZIndex={999}
-            promptZIndex={1001}
-            bounds={toolbarSnapBounds}
-          />,
-          document.body
+          {!is3D && (
+            <button
+              type="button"
+              onClick={handleClearAll}
+              className={clearButtonStyle}
+              title="一键清除"
+              aria-label="一键清除"
+            >
+              <Trash2 size={15} />
+              <span>一键清除</span>
+            </button>
+          )}
+        </div>
+
+        {shouldShowPlaneControls && (
+          <div
+            className={css({
+              display: "flex",
+              alignItems: "center",
+              gap: "14px",
+              padding: "3px 4px 1px",
+              minHeight: "20px",
+            })}
+          >
+            {boundaryLegendItems.map((item) => (
+              <div key={item.label} className={legendItemStyle}>
+                <span
+                  className={css({
+                    flex: "0 0 auto",
+                    width: "20px",
+                    height: "3px",
+                    borderRadius: "2px",
+                    backgroundColor: item.color,
+                    boxShadow: "0 0 0 1px rgba(255,255,255,0.55)",
+                  })}
+                />
+                <span>{item.label}</span>
+              </div>
+            ))}
+          </div>
         )}
+      </div>
 
       <ConfirmDialog
         open={showClearConfirm}
@@ -461,28 +224,6 @@ export default function Toolbar({ is3D }: ToolbarProps) {
         onCancel={handleCancelClear}
         onConfirm={handleConfirmClear}
       />
-      </div>
-
-      {toolbarDockedEdge &&
-        createPortal(
-          <FloatingSnapDockLine
-            edge={toolbarDockedEdge}
-            mode="fixed"
-            anchor={toolbarDockAnchor}
-            inset={12}
-            zIndex={1000}
-            bounds={toolbarSnapBounds}
-            label={"\u5de5\u5177\u680f"}
-            onClick={() => {
-              setToolbarDockedEdge(null)
-              setToolbarDockAnchor(null)
-              setToolbarCollapsingEdge(null)
-              setToolbarSnapBounds(null)
-            }}
-          />,
-          document.body
-        )}
     </>
   )
 }
-

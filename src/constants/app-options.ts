@@ -14,7 +14,7 @@ export const BASE_ITEMS = [
   { id: "safetyCheck", name: "SafetyCheck" },    // 安全校核
   { id: "cost", name: "Cost" },                  // 爆破成本计算
   { id: "export", name: "Export" },              // 爆破方案导出
-  { id: "optimization", name: "Optimization" },  // 爆破方案优化
+  { id: "optimization", name: "Optimization" },  // 爆破爆破效果评估
 ]
 
 export enum PanelType {

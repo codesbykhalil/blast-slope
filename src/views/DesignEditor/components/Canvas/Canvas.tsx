@@ -1,11 +1,9 @@
 import React, { useEffect, useState } from "react"
 import useDesignEditorContext from "~/hooks/useDesignEditorContext"
-import { Button } from "baseui/button"
 import Canvas2D from "./Canvas2D"
 import Canvas3D from "./Canvas3D"
 import Toolbar from "./Toolbar"
 import { useBlastAreaStore } from "~/store/blastAreaStore"
-import { Z_INDEX } from "~/constants/zIndex"
 import eventBus from "~/utils/eventBus"
 
 /**
@@ -56,65 +54,6 @@ export default function () {
 
   return (
     <div style={{ flex: "1 1 auto", minWidth: 0, minHeight: 0, display: "flex", position: "relative", overflow: "hidden" }}>
-      {/* 3D/2D 切换按钮组 */}
-      <div style={{
-        position: "absolute",
-        top: "10px",
-        right: "10px",
-        zIndex: Z_INDEX.blastAreaPlaneChild + 100,
-        display: "flex",
-        gap: "4px",
-        background: "rgba(255, 255, 255, 0.9)",
-        padding: "4px",
-        borderRadius: "8px",
-        boxShadow: "0 2px 6px rgba(0,0,0,0.1)"
-      }}>
-        <Button
-          onClick={() => handleViewChange('3D')}
-          size="compact"
-          overrides={{
-            Root: {
-              style: {
-                backgroundColor: is3D ? "#2855fc" : "#ffffff",
-                color: is3D ? "#ffffff" : "#2855fc",
-                borderRadius: "6px",
-                marginLeft: "2px",
-                transition: "all 0.3s ease",
-                fontSize: "12px",
-                fontWeight: "600",
-                ':hover': {
-                  backgroundColor: is3D ? "#3b82f6" : "rgba(96, 165, 250, 0.1)"
-                }
-              }
-            }
-          }}
-        >
-          3D
-        </Button>        
-        <Button
-          onClick={() => handleViewChange('2D')}
-          size="compact"
-          overrides={{
-            Root: {
-              style: {
-                backgroundColor: is2D ? "#2855fc" : "#ffffff",
-                color: is2D ? "#ffffff" : "#2855fc",
-                borderRadius: "6px",
-                marginRight: "2px",
-                transition: "all 0.3s ease",
-                fontSize: "12px",
-                fontWeight: "600",
-                ':hover': {
-                  backgroundColor: is2D ? "#3b82f6" : "rgba(96, 165, 250, 0.1)"
-                }
-              }
-            }
-          }}
-        >
-          2D
-        </Button>
-      </div>
-
                   {/* 渲染区域 */}
                   <div style={{ 
                     position: 'relative',
@@ -160,7 +99,7 @@ export default function () {
                     </div>
                     
                     {/* 3D 视图的模型控制已迁移至导入地形面板 */}
-                    {!is3D && <Toolbar is3D={false} />}
+                    <Toolbar is3D={is3D} activeView={is3D ? "3D" : "2D"} onViewChange={handleViewChange} />
                   </div>
     </div>
   )

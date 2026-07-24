@@ -6,23 +6,6 @@ import {
   type BlastAreaPlaneSegmentType,
 } from "~/store/blastAreaStore"
 import { Z_INDEX } from "~/constants/zIndex"
-import {
-  FloatingSnapDockLine,
-  FloatingSnapOverlay,
-  emptyFloatingSnapEdges,
-  getFloatingSnapCollapseOrigin,
-  getFloatingSnapCollapseTransform,
-  getFloatingSnapPositionState,
-  getFloatingSnapTransitionWithShadow,
-  hasFloatingSnapEdge,
-  getPrimaryFloatingSnapEdge,
-  type FloatingSnapBehaviorOptions,
-  type FloatingSnapBounds,
-  type FloatingSnapDragState,
-  type FloatingSnapEdge,
-  type FloatingSnapEdges,
-  type FloatingSnapPosition,
-} from "./floatingSnap"
 
 type SegmentType = BlastAreaPlaneSegmentType
 
@@ -50,18 +33,15 @@ type HoleHighlightPulse = {
 }
 
 const UI_TEXT = {
-  legend: "\u56fe\u4f8b",
-  freeFace: "\u81ea\u7531\u8fb9\u754c",
-  variable: "\u53ef\u53d8\u8fb9\u754c",
-  permanent: "\u6c38\u4e45\u8fb9\u754c",
-  line: "\u8fb9\u754c\u7ebf",
-  type: "\u7c7b\u578b\uff1a",
-  lengthPrefix: "\u957f\u5ea6\uff1a\u7ea6",
+  freeFace: "自由边界",
+  variable: "可变边界",
+  permanent: "永久边界",
+  line: "边界线",
+  type: "类型：",
+  lengthPrefix: "长度：约",
   meter: "m",
-  holes: "\u70ae\u5b54",
-  holeNumberEvery: "\u7f16\u53f7\u6bcf",
-  holeNumberVisible: "\u4e2a\u663e\u793a",
-  canvasLabel: "\u7206\u533a\u5e73\u9762\u56fe",
+  holes: "炮孔",
+  canvasLabel: "爆区平面图",
 }
 
 const segmentTypeLabelMap: Record<SegmentType, string> = {
@@ -115,36 +95,17 @@ export default function Canvas2D() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const highlightPulseRef = useRef<HTMLSpanElement | null>(null)
   const popoverRef = useRef<HTMLDivElement | null>(null)
-  const legendRef = useRef<HTMLDivElement | null>(null)
-  const legendDragRef = useRef<FloatingSnapDragState | null>(null)
   const screenSegmentsRef = useRef<ScreenSegment[]>([])
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 })
   const [highlightPulse, setHighlightPulse] = useState<HoleHighlightPulse | null>(null)
   const [selectedSegmentIndex, setSelectedSegmentIndex] = useState<number | null>(null)
   const [segmentPopover, setSegmentPopover] = useState<SegmentPopover | null>(null)
-  const [showHoleLabels, setShowHoleLabels] = useState(true)
-  const [legendPosition, setLegendPosition] = useState<FloatingSnapPosition>({ x: 0, y: 92 })
-  const [legendPositionReady, setLegendPositionReady] = useState(false)
-  const [legendSnapEdges, setLegendSnapEdges] = useState<FloatingSnapEdges>(emptyFloatingSnapEdges)
-  const [isLegendDragging, setIsLegendDragging] = useState(false)
-  const [legendDockedEdge, setLegendDockedEdge] = useState<FloatingSnapEdge | null>(null)
-  const [legendDockAnchor, setLegendDockAnchor] = useState<number | null>(null)
-  const [legendCollapsingEdge, setLegendCollapsingEdge] = useState<FloatingSnapEdge | null>(null)
-  const legendDockTimerRef = useRef<number | null>(null)
 
   const blastAreaPlaneOpen = useBlastAreaStore((state) => state.blastAreaPlaneOpen)
   const blastAreaPlaneAvailable = useBlastAreaStore((state) => state.blastAreaPlaneAvailable)
   const blastAreaPlaneData = useBlastAreaStore((state) => state.blastAreaPlaneData)
   const setBlastAreaPlaneHoles = useBlastAreaStore((state) => state.setBlastAreaPlaneHoles)
   const setBlastAreaPlaneSegmentType = useBlastAreaStore((state) => state.setBlastAreaPlaneSegmentType)
-
-  const holeLabelStep = useMemo(() => {
-    const count = blastAreaPlaneData?.holes.length ?? 0
-    if (count <= 80) return 1
-    if (count <= 180) return 5
-    if (count <= 420) return 10
-    return 20
-  }, [blastAreaPlaneData?.holes.length])
 
   const syncSelectedSegmentPopover = useCallback((index: number) => {
     const canvas = canvasRef.current
@@ -204,14 +165,6 @@ export default function Canvas2D() {
 
     return () => unsubscribe()
   }, [setBlastAreaPlaneHoles])
-
-  useEffect(() => {
-    const unsubscribe = eventBus.on("setBlastAreaPlaneHoleLabelsVisible", (visible: boolean) => {
-      setShowHoleLabels(visible)
-    })
-
-    return () => unsubscribe()
-  }, [])
 
   useEffect(() => {
     const unsubscribe = eventBus.on("pulseBlastBoundaryHole", (data?: { index?: number }) => {
@@ -297,73 +250,6 @@ export default function Canvas2D() {
 
     return () => animation.cancel()
   }, [highlightPulse?.key, highlightPulsePosition?.x, highlightPulsePosition?.y])
-
-  const getLegendPositionState = useCallback((x: number, y: number, options?: FloatingSnapBehaviorOptions) => {
-    const wrap = wrapRef.current
-    const legend = legendRef.current
-    const width = viewportSize.width || wrap?.clientWidth || 1
-    const height = viewportSize.height || wrap?.clientHeight || 1
-    const legendWidth = legend?.offsetWidth || 132
-    const legendHeight = legend?.offsetHeight || 112
-
-    return getFloatingSnapPositionState(x, y, {
-      containerWidth: width,
-      containerHeight: height,
-      itemWidth: legendWidth,
-      itemHeight: legendHeight,
-      ...options,
-    })
-  }, [viewportSize.height, viewportSize.width])
-
-  const getConstrainedLegendPosition = useCallback(
-    (x: number, y: number, snapToEdge = false) =>
-      getLegendPositionState(x, y, { snapToEdge }).position,
-    [getLegendPositionState]
-  )
-
-  const getLegendDockBounds = useCallback((): FloatingSnapBounds => {
-    const width = viewportSize.width || wrapRef.current?.clientWidth || 1
-    const height = viewportSize.height || wrapRef.current?.clientHeight || 1
-    return {
-      left: 0,
-      top: 0,
-      right: width,
-      bottom: height,
-      width,
-      height,
-    }
-  }, [viewportSize.height, viewportSize.width])
-
-  useEffect(() => {
-    return () => {
-      if (legendDockTimerRef.current !== null) {
-        window.clearTimeout(legendDockTimerRef.current)
-      }
-    }
-  }, [])
-
-  useEffect(() => {
-    const unsubscribe = eventBus.on("downloadBlastAreaPlaneImage", () => {
-      const canvas = canvasRef.current
-      if (!canvas || !blastAreaPlaneOpen || !blastAreaPlaneAvailable || !blastAreaPlaneData) return
-
-      canvas.toBlob((blob) => {
-        if (!blob) return
-
-        const url = URL.createObjectURL(blob)
-        const link = document.createElement("a")
-        const timestamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")
-        link.href = url
-        link.download = `blast-area-plane-${timestamp}.png`
-        document.body.appendChild(link)
-        link.click()
-        link.remove()
-        URL.revokeObjectURL(url)
-      }, "image/png")
-    })
-
-    return () => unsubscribe()
-  }, [blastAreaPlaneAvailable, blastAreaPlaneData, blastAreaPlaneOpen])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -491,14 +377,18 @@ export default function Canvas2D() {
 
     const holes = blastAreaPlaneData.holes
     if (holes.length > 0) {
-      const statText = `${UI_TEXT.holes} ${holes.length} ${UI_TEXT.holeNumberEvery} ${holeLabelStep} ${UI_TEXT.holeNumberVisible}`
+      const statLabel = UI_TEXT.holes
+      const statCount = `${holes.length} 个`
       ctx.save()
       ctx.font = "600 12px system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial"
-      const statWidth = Math.max(208, ctx.measureText(statText).width + 28)
-      const statHeight = 30
-      const statX = Math.max(12, drawingLeftX - 48)
-      const statY = Math.max(10, offsetY - statHeight - 10)
-      const statRadius = 15
+      const labelWidth = ctx.measureText(statLabel).width
+      ctx.font = "750 12px system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial"
+      const countWidth = ctx.measureText(statCount).width
+      const statWidth = Math.ceil(labelWidth + countWidth + 48)
+      const statHeight = 24
+      const statX = Math.max(12, drawingLeftX - 22)
+      const statY = Math.max(8, offsetY - statHeight - 20)
+      const statRadius = 12
 
       ctx.beginPath()
       ctx.moveTo(statX + statRadius, statY)
@@ -511,16 +401,31 @@ export default function Canvas2D() {
       ctx.lineTo(statX, statY + statRadius)
       ctx.quadraticCurveTo(statX, statY, statX + statRadius, statY)
       ctx.closePath()
-      ctx.fillStyle = "rgba(255, 255, 255, 0.86)"
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.28)"
-      ctx.lineWidth = 1
+      ctx.shadowColor = "rgba(15, 23, 42, 0.10)"
+      ctx.shadowBlur = 12
+      ctx.shadowOffsetY = 4
+      ctx.fillStyle = "rgba(255, 255, 255, 0.78)"
       ctx.fill()
+
+      ctx.shadowColor = "transparent"
+      ctx.strokeStyle = "rgba(191, 219, 254, 0.78)"
+      ctx.lineWidth = 1
       ctx.stroke()
 
-      ctx.fillStyle = "#334155"
+      ctx.beginPath()
+      ctx.arc(statX + 14, statY + statHeight / 2, 3.5, 0, Math.PI * 2)
+      ctx.fillStyle = "#2563eb"
+      ctx.fill()
+
       ctx.textAlign = "left"
       ctx.textBaseline = "middle"
-      ctx.fillText(statText, statX + 14, statY + statHeight / 2)
+      ctx.font = "600 12px system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial"
+      ctx.fillStyle = "#64748b"
+      ctx.fillText(statLabel, statX + 24, statY + statHeight / 2)
+
+      ctx.font = "750 12px system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial"
+      ctx.fillStyle = "#334155"
+      ctx.fillText(statCount, statX + 24 + labelWidth + 6, statY + statHeight / 2)
       ctx.restore()
     }
 
@@ -529,10 +434,6 @@ export default function Canvas2D() {
       if (!Number.isFinite(hole.x) || !Number.isFinite(hole.y)) return
       const point = toScreen(hole)
       const isHighlighted = blastAreaPlaneData.highlightedHoleSeq === hole.seq
-      const shouldShowLabel =
-        showHoleLabels &&
-        !isHighlighted &&
-        (hole.seq === 1 || hole.seq === holes.length || hole.seq % holeLabelStep === 0)
 
       ctx.save()
       ctx.beginPath()
@@ -548,34 +449,6 @@ export default function Canvas2D() {
       ctx.strokeStyle = "#ffffff"
       ctx.stroke()
 
-      if (shouldShowLabel) {
-        const label = String(hole.seq)
-        ctx.font = "650 11px system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial"
-        const textWidth = Math.max(22, ctx.measureText(label).width + 12)
-        const labelHeight = 18
-        const labelX = Math.min(width - textWidth - 10, Math.max(10, point.x + 8))
-        const labelY = Math.min(height - labelHeight - 10, Math.max(10, point.y - 20))
-        const radius = 9
-
-        ctx.beginPath()
-        ctx.moveTo(labelX + radius, labelY)
-        ctx.lineTo(labelX + textWidth - radius, labelY)
-        ctx.quadraticCurveTo(labelX + textWidth, labelY, labelX + textWidth, labelY + radius)
-        ctx.lineTo(labelX + textWidth, labelY + labelHeight - radius)
-        ctx.quadraticCurveTo(labelX + textWidth, labelY + labelHeight, labelX + textWidth - radius, labelY + labelHeight)
-        ctx.lineTo(labelX + radius, labelY + labelHeight)
-        ctx.quadraticCurveTo(labelX, labelY + labelHeight, labelX, labelY + labelHeight - radius)
-        ctx.lineTo(labelX, labelY + radius)
-        ctx.quadraticCurveTo(labelX, labelY, labelX + radius, labelY)
-        ctx.closePath()
-        ctx.fillStyle = "rgba(30, 64, 175, 0.88)"
-        ctx.fill()
-
-        ctx.fillStyle = "#ffffff"
-        ctx.textAlign = "center"
-        ctx.textBaseline = "middle"
-        ctx.fillText(label, labelX + textWidth / 2, labelY + labelHeight / 2 + 0.5)
-      }
       ctx.restore()
     })
 
@@ -617,9 +490,7 @@ export default function Canvas2D() {
     blastAreaPlaneOpen,
     blastAreaPlaneAvailable,
     blastAreaPlaneData,
-    holeLabelStep,
     selectedSegmentIndex,
-    showHoleLabels,
   ])
 
   useEffect(() => {
@@ -633,37 +504,6 @@ export default function Canvas2D() {
       setSegmentPopover(null)
     }
   }, [blastAreaPlaneOpen, blastAreaPlaneAvailable])
-
-  useEffect(() => {
-    if (!blastAreaPlaneOpen || !blastAreaPlaneAvailable || !blastAreaPlaneData) {
-      setLegendPositionReady(false)
-      setLegendSnapEdges(emptyFloatingSnapEdges)
-      setLegendDockedEdge(null)
-      setLegendDockAnchor(null)
-      setLegendCollapsingEdge(null)
-      return
-    }
-
-    const wrap = wrapRef.current
-    const legend = legendRef.current
-    if (!wrap || !legend) return
-
-    if (!legendPositionReady) {
-      const width = viewportSize.width || wrap.clientWidth || 1
-      setLegendPosition(getConstrainedLegendPosition(width - legend.offsetWidth - 48, 92))
-      setLegendPositionReady(true)
-      return
-    }
-
-    setLegendPosition((prev) => getConstrainedLegendPosition(prev.x, prev.y))
-  }, [
-    blastAreaPlaneAvailable,
-    blastAreaPlaneData,
-    blastAreaPlaneOpen,
-    getConstrainedLegendPosition,
-    legendPositionReady,
-    viewportSize.width,
-  ])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -740,90 +580,6 @@ export default function Canvas2D() {
     setSegmentPopover((prev) => (prev ? { ...prev, type: nextType } : prev))
   }
 
-  const handleLegendPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return
-
-    event.preventDefault()
-    event.stopPropagation()
-    const currentPosition = legendPositionReady
-      ? legendPosition
-      : getConstrainedLegendPosition(legendPosition.x, legendPosition.y)
-
-    legendDragRef.current = {
-      pointerId: event.pointerId,
-      startClientX: event.clientX,
-      startClientY: event.clientY,
-      startX: currentPosition.x,
-      startY: currentPosition.y,
-    }
-    setLegendPositionReady(true)
-    setIsLegendDragging(true)
-    setLegendSnapEdges(emptyFloatingSnapEdges)
-    setLegendDockedEdge(null)
-    setLegendDockAnchor(null)
-    setLegendCollapsingEdge(null)
-    if (legendDockTimerRef.current !== null) {
-      window.clearTimeout(legendDockTimerRef.current)
-      legendDockTimerRef.current = null
-    }
-    event.currentTarget.setPointerCapture(event.pointerId)
-  }
-
-  const handleLegendPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
-    const dragState = legendDragRef.current
-    if (!dragState || dragState.pointerId !== event.pointerId) return
-
-    event.preventDefault()
-    event.stopPropagation()
-    const nextState = getLegendPositionState(
-        dragState.startX + event.clientX - dragState.startClientX,
-        dragState.startY + event.clientY - dragState.startClientY,
-        { magnetize: true }
-    )
-    setLegendPosition(nextState.position)
-    setLegendSnapEdges(nextState.snapEdges)
-  }
-
-  const handleLegendPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
-    const dragState = legendDragRef.current
-    if (!dragState || dragState.pointerId !== event.pointerId) return
-
-    event.preventDefault()
-    event.stopPropagation()
-    legendDragRef.current = null
-    setIsLegendDragging(false)
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId)
-    }
-    const nextState = getLegendPositionState(
-      dragState.startX + event.clientX - dragState.startClientX,
-      dragState.startY + event.clientY - dragState.startClientY,
-      { snapToEdge: true }
-    )
-    const nextDockedEdge = getPrimaryFloatingSnapEdge(nextState.snapEdges)
-    const legendWidth = legendRef.current?.offsetWidth || 132
-    const legendHeight = legendRef.current?.offsetHeight || 112
-    const nextDockAnchor =
-      nextDockedEdge === "left" || nextDockedEdge === "right"
-        ? nextState.position.y + legendHeight / 2
-        : nextState.position.x + legendWidth / 2
-
-    setLegendPosition(nextState.position)
-    setLegendDockAnchor(nextDockedEdge ? nextDockAnchor : null)
-    setLegendCollapsingEdge(nextDockedEdge)
-    setLegendSnapEdges(emptyFloatingSnapEdges)
-    if (legendDockTimerRef.current !== null) {
-      window.clearTimeout(legendDockTimerRef.current)
-    }
-    legendDockTimerRef.current = window.setTimeout(() => {
-      setLegendDockedEdge(nextDockedEdge)
-      setLegendCollapsingEdge(null)
-      legendDockTimerRef.current = null
-    }, 260)
-  }
-
-  const hasLegendSnapEdge = hasFloatingSnapEdge(legendSnapEdges)
-
   return (
     <div
       ref={wrapRef}
@@ -866,98 +622,6 @@ export default function Canvas2D() {
             zIndex: 1,
           }}
         />
-      )}
-
-      {isLegendDragging && hasLegendSnapEdge && (
-        <FloatingSnapOverlay
-          edges={legendSnapEdges}
-          mode="absolute"
-          inset={12}
-          edgeZIndex={1}
-          promptZIndex={3}
-        />
-      )}
-
-      {legendDockedEdge && blastAreaPlaneOpen && blastAreaPlaneAvailable && blastAreaPlaneData && (
-        <FloatingSnapDockLine
-          edge={legendDockedEdge}
-          mode="absolute"
-          anchor={legendDockAnchor}
-          inset={12}
-          zIndex={2}
-          bounds={getLegendDockBounds()}
-          label={UI_TEXT.legend}
-          onClick={() => {
-            setLegendPosition((prev) => getConstrainedLegendPosition(prev.x, prev.y, true))
-            setLegendDockedEdge(null)
-            setLegendDockAnchor(null)
-            setLegendCollapsingEdge(null)
-          }}
-        />
-      )}
-
-      {blastAreaPlaneOpen && blastAreaPlaneAvailable && blastAreaPlaneData && !legendDockedEdge && (
-        <div
-          ref={legendRef}
-          onPointerDown={handleLegendPointerDown}
-          onPointerMove={handleLegendPointerMove}
-          onPointerUp={handleLegendPointerUp}
-          onPointerCancel={handleLegendPointerUp}
-          style={{
-            position: "absolute",
-            top: `${legendPosition.y}px`,
-            left: `${legendPosition.x}px`,
-            zIndex: 2,
-            visibility: legendPositionReady ? "visible" : "hidden",
-            background: "rgba(255,255,255,0.86)",
-            border: "1px solid rgba(148, 163, 184, 0.26)",
-            borderRadius: "10px",
-            padding: "10px",
-            display: "flex",
-            flexDirection: "column",
-            gap: "7px",
-            width: "max-content",
-            boxShadow:
-              isLegendDragging && hasLegendSnapEdge
-                ? "0 16px 38px rgba(37, 99, 235, 0.20)"
-                : "0 14px 36px rgba(15, 23, 42, 0.10)",
-            pointerEvents: "auto",
-            cursor: isLegendDragging ? "grabbing" : "grab",
-            touchAction: "none",
-            userSelect: "none",
-            opacity: legendCollapsingEdge ? 0 : 1,
-            transform: getFloatingSnapCollapseTransform(legendCollapsingEdge),
-            transformOrigin: getFloatingSnapCollapseOrigin(legendCollapsingEdge),
-            transition: `${getFloatingSnapTransitionWithShadow(isLegendDragging, hasLegendSnapEdge)}, transform 260ms cubic-bezier(0.22, 1.12, 0.34, 1), opacity 220ms ease`,
-          }}
-        >
-          <div
-            style={{
-              fontSize: 12,
-              fontWeight: 600,
-              color: "#374151",
-              marginBottom: 2,
-              paddingBottom: 4,
-              borderBottom: "1px solid rgba(0,0,0,0.05)",
-            }}
-          >
-            {UI_TEXT.legend}
-          </div>
-          {segmentTypeOptions.map((type) => (
-            <div key={type} style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: 12, color: "#374151" }}>
-              <span
-                style={{
-                  width: "18px",
-                  height: "3px",
-                  borderRadius: "2px",
-                  background: segmentTypeColorMap[type],
-                  display: "inline-block",
-                }}
-              />
-              <span>{segmentTypeLabelMap[type]}</span>
-            </div>
-          ))}
-        </div>
       )}
 
       {segmentPopover && (

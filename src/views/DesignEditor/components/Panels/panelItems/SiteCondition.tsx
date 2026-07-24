@@ -6,6 +6,7 @@ import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft"
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
 import Scrollable from "~/components/Scrollable"
 import eventBus from "~/utils/eventBus"
+import { showGlobalMessage } from "~/components/GlobalMessage/messageBus"
 import siteConditionApi, { SaveSiteConditionRequest } from "~/api/siteCondition"
 import { useUserStore } from "~/store/userStore"
 import ProjectManager from "~/utils/projectManager"
@@ -401,27 +402,34 @@ export default function SiteCondition() {
   }
 
   const { explosive, mainHole, perimeterHole, bufferHole } = params
-  const requiredValues = [
-    explosive.type,
-    explosive.density,
-    explosive.velocity,
-    explosive.heat,
-    mainHole.diameter,
-    mainHole.chargeDiameter,
-    mainHole.densityCoefficient,
-    perimeterHole.diameter,
-    perimeterHole.chargeDiameter,
-    perimeterHole.overDepthCoefficient,
-    perimeterHole.type,
-    bufferHole.diameter,
-    bufferHole.chargeDiameter,
-    bufferHole.overDepthCoefficient,
+  const requiredFields = [
+    { label: "炸药类型", value: explosive.type },
+    { label: "炸药密度", value: explosive.density },
+    { label: "炸药爆速", value: explosive.velocity },
+    { label: "炸药爆热", value: explosive.heat },
+    { label: "主爆孔炮孔直径", value: mainHole.diameter },
+    { label: "主爆孔装药直径", value: mainHole.chargeDiameter },
+    { label: "主爆孔炸药单耗", value: mainHole.unitConsumption },
+    { label: "主爆孔炮孔密集系数", value: mainHole.densityCoefficient },
+    { label: "周边孔炮孔直径", value: perimeterHole.diameter },
+    { label: "周边孔炸药直径", value: perimeterHole.chargeDiameter },
+    { label: "周边孔超深系数", value: perimeterHole.overDepthCoefficient },
+    { label: "周边孔类型", value: perimeterHole.type },
+    { label: "缓冲孔炮孔直径", value: bufferHole.diameter },
+    { label: "缓冲孔炸药直径", value: bufferHole.chargeDiameter },
+    { label: "缓冲孔超深系数", value: bufferHole.overDepthCoefficient },
   ]
+  const missingRequiredFields = requiredFields.filter((field) => field.value.trim() === "")
 
-  const hasValidParamData = requiredValues.every((value) => value.trim() !== "")
+  const hasValidParamData = missingRequiredFields.length === 0
 
   const handleCalculate = async () => {
-    if (!hasValidParamData || isCalculating) return
+    if (isCalculating) return
+
+    if (!hasValidParamData) {
+      setCalculationText(`请完善以下必填参数：${missingRequiredFields.map((field) => field.label).join("、")}`)
+      return
+    }
 
     setIsCalculating(true)
     try {
@@ -494,6 +502,7 @@ export default function SiteCondition() {
       })
 
       setCalculationText("")
+      showGlobalMessage("success", "参数提交成功", 3000)
     } catch (error: any) {
       console.error("保存现场工况失败:", error)
       setCalculationText(error?.message || "保存现场工况失败，请稍后重试。")

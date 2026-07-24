@@ -16,7 +16,7 @@
             "safetyCheck": "安全校核",
             "cost": "爆破成本计算",
             "export": "方案导出",
-            "optimization": "方案优化"
+            "optimization": "爆破效果评估"
         }
     }
 }
