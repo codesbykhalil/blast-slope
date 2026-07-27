@@ -6,7 +6,7 @@ import * as echarts from "echarts"
 import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft"
 import Scrollable from "~/components/Scrollable"
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
-import request from "~/utils/request"
+import { getBlastEffectAnalysis } from "~/api/blastEffectAnalysis"
 import {
   panelTitleStyle,
   panelTitleContainerStyle,
@@ -339,6 +339,11 @@ export default function SchemeOptimization() {
 
   const getEvaluationResult = (itemName: string) => scoreMapping[selectedValues[itemName] || "value1"]?.label || ""
 
+  const getSelectedOptionLabel = (item: EvaluationItem) => {
+    const selectedValue = selectedValues[item.name] || "value1"
+    return item.options.find((option) => option.value === selectedValue)?.label || ""
+  }
+
   const getRadarData = () => evaluationItems.map((item) => scoreMapping[selectedValues[item.name] || "value1"]?.score || 100)
 
   const calculateTotalScore = () => {
@@ -437,22 +442,17 @@ export default function SchemeOptimization() {
     setImprovementSuggestionsText("")
 
     try {
-      const payload = {
-        overbreak: getEvaluationResult("superExcavation"),
-        underbreak: getEvaluationResult("underExcavation"),
-        lumpiness: getEvaluationResult("blockSize"),
-        half_hole: getEvaluationResult("halfHoleRate"),
-        excavation: getEvaluationResult("holeUtilization"),
-        safe: getEvaluationResult("vibrationSpeed"),
-      }
-      const response = await request({
-        url: "/feedBack/returnAdvice",
-        method: "post",
-        data: payload,
+      const response = await getBlastEffectAnalysis({
+        totalScore: calculateTotalScore(),
+        metrics: evaluationItems.map((item) => ({
+          name: item.title,
+          value: getSelectedOptionLabel(item),
+          result: getEvaluationResult(item.name),
+          score: scoreMapping[selectedValues[item.name] || "value1"]?.score || 100,
+        })),
       })
-      const list = Array.isArray(response?.data?.data) ? response.data.data : []
-      setPotentialIssuesText(list[0] || "爆破方案合理，施工标准。")
-      setImprovementSuggestionsText(list[1] || "继续保持当前参数组合，并结合现场反馈动态微调。")
+      setPotentialIssuesText(response.potentialIssues)
+      setImprovementSuggestionsText(response.improvementSuggestions)
     } catch (err: any) {
       console.error("调用爆破效果分析接口失败:", err)
       setError(err?.message ? `错误: ${err.message}` : "连接服务器失败，请检查网络连接后重试")
@@ -493,7 +493,7 @@ export default function SchemeOptimization() {
 
       <Scrollable>
         <Block padding="0 1.5rem 1rem">
-          <Block
+          {/* <Block
             $style={{
               display: "flex",
               alignItems: "center",
@@ -512,7 +512,7 @@ export default function SchemeOptimization() {
               }}
             />
             爆破方案优化
-          </Block>
+          </Block> */}
 
           {evaluationItems.map((item, index) => {
             const result = getEvaluationResult(item.name)

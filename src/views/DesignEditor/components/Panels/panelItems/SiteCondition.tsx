@@ -38,13 +38,14 @@ import {
   parameterDesignValueCellStyle,
 } from "~/styles/paramInputStyles"
 
-type SectionKey = "explosive" | "mainHole" | "perimeterHole" | "bufferHole"
+type SectionKey = "step" | "explosive" | "mainHole" | "perimeterHole" | "bufferHole"
 type ExplosiveKey = "type" | "density" | "velocity" | "heat"
 type MainHoleKey = "diameter" | "chargeDiameter" | "unitConsumption" | "densityCoefficient"
 type PerimeterHoleKey = "diameter" | "chargeDiameter" | "overDepthCoefficient" | "type"
 type BufferHoleKey = "diameter" | "chargeDiameter" | "overDepthCoefficient"
 
 interface ParameterDesignState {
+  stepHeight: string
   explosive: Record<ExplosiveKey, string>
   mainHole: Record<MainHoleKey, string>
   perimeterHole: Record<PerimeterHoleKey, string>
@@ -69,7 +70,9 @@ interface NativeTableSelectProps {
   displayLeft?: string
 }
 
+//默认参数设计
 const initialParameterState: ParameterDesignState = {
+  stepHeight: "1.5",
   explosive: {
     type: "emulsion",
     density: "1100",
@@ -96,6 +99,7 @@ const initialParameterState: ParameterDesignState = {
 }
 
 const emptyParameterState: ParameterDesignState = {
+  stepHeight: "",
   explosive: {
     type: "",
     density: "",
@@ -127,6 +131,7 @@ const preventWheelChange = (event: React.WheelEvent<HTMLInputElement>) => {
 
 function cloneParameterState(state: ParameterDesignState) {
   return {
+    stepHeight: state.stepHeight,
     explosive: { ...state.explosive },
     mainHole: { ...state.mainHole },
     perimeterHole: { ...state.perimeterHole },
@@ -369,6 +374,14 @@ export default function SiteCondition() {
   const [calculationText, setCalculationText] = useState("")
   const [isCalculating, setIsCalculating] = useState(false)
 
+  const setStepHeight = (stepHeight: string) => {
+    setParams((current) => ({
+      ...current,
+      stepHeight,
+    }))
+    setCalculationText("")
+  }
+
   const setExplosive = (nextExplosive: ParameterDesignState["explosive"]) => {
     setParams((current) => ({
       ...current,
@@ -401,8 +414,9 @@ export default function SiteCondition() {
     setCalculationText("")
   }
 
-  const { explosive, mainHole, perimeterHole, bufferHole } = params
+  const { stepHeight, explosive, mainHole, perimeterHole, bufferHole } = params
   const requiredFields = [
+    { label: "台阶高度", value: stepHeight },
     { label: "炸药类型", value: explosive.type },
     { label: "炸药密度", value: explosive.density },
     { label: "炸药爆速", value: explosive.velocity },
@@ -470,6 +484,7 @@ export default function SiteCondition() {
         work_area_name: workAreaName,
         stake_number: stakeNumber,
         blast_area_id: getBlastAreaId(),
+        step_height: toNumber(stepHeight),
         explosive_type: explosiveTypeLabels[explosive.type] || explosive.type,
         explosive_density: toNumber(explosive.density),
         detonation_velocity: toNumber(explosive.velocity),
@@ -496,6 +511,7 @@ export default function SiteCondition() {
       console.log("保存好的工况信息:", result)
 
       updateProjectData({
+        stepHeight: payload.step_height,
         holeDiameter: payload.main_hole_diameter / 1000,
         explosiveDensity: payload.explosive_density,
         d: payload.detonation_velocity,
@@ -560,6 +576,11 @@ export default function SiteCondition() {
 
       <Scrollable>
         <Block padding="0 1.5rem 0">
+          <CollapsibleSection title="台阶参数" sectionKey="step" stepNumber={1}>
+            <TableShell>
+              <InputRow label="台阶高度" value={stepHeight} onChange={setStepHeight} unit="m" />
+            </TableShell>
+          </CollapsibleSection>
           <CollapsibleSection title="炸药" sectionKey="explosive" stepNumber={2}>
             <TableShell>
               <NativeTableSelect

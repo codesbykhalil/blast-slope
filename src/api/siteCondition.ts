@@ -11,6 +11,7 @@ export interface SaveSiteConditionRequest {
   work_area_name: string
   stake_number: string
   blast_area_id: number | string
+  step_height: number
   explosive_type: string
   explosive_density: number
   detonation_velocity: number
