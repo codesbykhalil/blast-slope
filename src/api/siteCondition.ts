@@ -19,6 +19,7 @@ export interface SaveSiteConditionRequest {
   main_hole_diameter: number
   main_charge_diameter: number
   main_specific_consumption: number | null
+  clear_main_specific_consumption?: boolean
   main_hole_spacing_ratio: number
   perimeter_hole_diameter: number
   perimeter_charge_diameter: number
@@ -29,6 +30,7 @@ export interface SaveSiteConditionRequest {
   buffer_overdrill_coeff: number
   throw_strength_type: string
   blast_level: string
+  rock_type_id: number | string | null
   rock_species: number | null
   rock_strength: number | null
   rock_structure: number | null
@@ -42,10 +44,57 @@ export interface SaveSiteConditionResponse {
   map?: Record<string, any>
 }
 
+export interface RowSpacingCalculateRequest {
+  project_id?: number | string
+  step_height: number
+  main_hole_diameter: number
+  main_charge_diameter?: number
+  main_hole_spacing_ratio: number
+  main_specific_consumption?: number | null
+  ignore_project_powder_factor?: boolean
+  explosive_density?: number
+  detonation_velocity?: number
+  explosion_heat?: number
+  rock_blastability?: string
+  blast_type?: string
+  rock_type_id?: number | string | null
+  structure_score?: number | null
+  structural_plane_score?: number | null
+  ucs?: number | null
+  rock_cohesion?: number | null
+  internal_friction_angle?: number | null
+}
+
+export interface RowSpacingCalculateResponse {
+  code: number
+  msg: string
+  data: {
+    rowSpacing?: number
+    holeSpacing?: number
+    row_spacing?: number
+    hole_spacing?: number
+    burden?: number
+    spacing?: number
+    method?: string
+    source?: string
+    internalFrictionAngle?: number
+    rockCohesion?: number
+    parameters_used?: Record<string, any>
+    parametersUsed?: Record<string, any>
+  } | null
+}
+
 export const siteConditionApi = {
   saveProjects(data: SaveSiteConditionRequest): Promise<{ data: SaveSiteConditionResponse }> {
     return request({
       url: "/api/user/saveProjects",
+      method: "post",
+      data,
+    })
+  },
+  calculateRowSpacing(data: RowSpacingCalculateRequest): Promise<{ data: RowSpacingCalculateResponse }> {
+    return request({
+      url: "/api/blast/parameters/calculate",
       method: "post",
       data,
     })

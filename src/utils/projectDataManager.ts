@@ -20,6 +20,8 @@ export interface ProjectData {
   structureScore?: number; // 岩体结构分值，来自岩体结构模块
   rockClassification?: number; // 围岩等级，来自岩体结构模块
   structuralPlaneScore?: number; // 岩体结构面分值，来自岩石结构面模块
+  internalFrictionAngle?: number; // 内摩擦角（度），来自岩石可爆性模块
+  cohesion?: number; // 粘聚力（MPa），来自岩石可爆性模块
 
   // 地应力相关
   buriedDeep?: number; // 隧道埋深（米），来自隧道地应力模块
@@ -31,6 +33,8 @@ export interface ProjectData {
   throwStrengthType?: string; // 抛掷强度类型
   unitConsumption?: number | null; // 炸药单耗（kg/m³）
   holeDiameter?: number; // 炮孔直径（米）
+  holeSpacing?: number; // 孔距（米）
+  rowSpacing?: number; // 排距（米）
   holeLength?: number; // 循环进尺（米），来自设计进尺
   explosiveDensity?: number; // 炸药密度（kg/m³）
   d?: number; // 炸药爆速（m/s）
