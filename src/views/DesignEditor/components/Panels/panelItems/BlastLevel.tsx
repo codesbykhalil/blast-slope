@@ -35,11 +35,88 @@ import {
   primaryButtonStyle,
   primaryButtonTextStyle
 } from "~/styles/buttonStyles";
-import { readStoredBlastLevel, saveBlastLevel } from "~/utils/projectDataManager";
+import { readStoredBlastLevel, saveBlastLevel, updateProjectData } from "~/utils/projectDataManager";
 
 interface ImageState {
   imageList: string[];
 }
+
+interface BlastGeotechnicalParams {
+  internalFrictionAngle: string;
+  cohesion: string;
+}
+
+const BLAST_GEOTECHNICAL_STORAGE_KEY = 'blast-geotechnical-params';
+
+const BLAST_GEOTECHNICAL_PARAMS_MAP: Record<string, BlastGeotechnicalParams> = {
+  "非常易爆破": { internalFrictionAngle: "27", cohesion: "0.2" },
+  "易爆破": { internalFrictionAngle: "27", cohesion: "0.2" },
+  "较易爆破": { internalFrictionAngle: "32", cohesion: "0.5" },
+  "一般": { internalFrictionAngle: "46", cohesion: "1.2" },
+  "较难爆破": { internalFrictionAngle: "55", cohesion: "1.7" },
+  "难爆破": { internalFrictionAngle: "55", cohesion: "1.7" },
+  "非常难爆破": { internalFrictionAngle: "60", cohesion: "2.1" },
+};
+
+const normalizeBlastLevel = (level: string) => level.replace(/\s/g, "");
+
+const getBlastGeotechnicalParams = (level: string): BlastGeotechnicalParams => {
+  return BLAST_GEOTECHNICAL_PARAMS_MAP[normalizeBlastLevel(level)] || {
+    internalFrictionAngle: "",
+    cohesion: "",
+  };
+};
+
+const syncBlastGeotechnicalParams = (params: BlastGeotechnicalParams) => {
+  try {
+    sessionStorage.setItem(BLAST_GEOTECHNICAL_STORAGE_KEY, JSON.stringify(params));
+
+    const internalFrictionAngle = Number(params.internalFrictionAngle);
+    const cohesion = Number(params.cohesion);
+    updateProjectData({
+      internalFrictionAngle: Number.isNaN(internalFrictionAngle) ? undefined : internalFrictionAngle,
+      cohesion: Number.isNaN(cohesion) ? undefined : cohesion,
+    } as any);
+  } catch (error) {
+    console.error('保存岩体力学参数失败:', error);
+  }
+};
+
+const geotechnicalInputOverrides = {
+  Input: {
+    style: {
+      textAlign: "center" as const,
+      fontSize: "14px",
+      fontWeight: 600,
+      color: "#333",
+    },
+  },
+  EndEnhancer: {
+    style: {
+      backgroundColor: "#f0f0f2",
+      color: "#555",
+      fontSize: "13px",
+      fontWeight: 600,
+      paddingLeft: "0",
+      paddingRight: "12px",
+    },
+  },
+  InputContainer: {
+    style: {
+      height: "36px",
+      backgroundColor: "#f0f0f2",
+      borderTopLeftRadius: "7px",
+      borderTopRightRadius: "7px",
+      borderBottomLeftRadius: "7px",
+      borderBottomRightRadius: "7px",
+    },
+  },
+  Root: {
+    style: {
+      width: "100%",
+    },
+  },
+};
 
 export default function () {
   const [css] = useStyletron();
@@ -84,6 +161,12 @@ export default function () {
       console.error('从 sessionStorage 读取可爆性等级失败:', error);
       return "";
     }
+  });
+  const [internalFrictionAngle, setInternalFrictionAngle] = useState<string>(() => {
+    return getBlastGeotechnicalParams(readStoredBlastLevel()).internalFrictionAngle;
+  });
+  const [cohesion, setCohesion] = useState<string>(() => {
+    return getBlastGeotechnicalParams(readStoredBlastLevel()).cohesion;
   });
   const [dataValueUsing, setDataValueUsing] = useState("");
   const rockStrengthStr = useRockStrengthStore((state) => state.selectedStrength);
@@ -157,6 +240,19 @@ export default function () {
 
     sendDataToApi();
   }, [rockId, ucs, structureScore, structuralPlaneScore]);
+
+  useEffect(() => {
+    const params = getBlastGeotechnicalParams(blastLevel);
+    setInternalFrictionAngle(params.internalFrictionAngle);
+    setCohesion(params.cohesion);
+  }, [blastLevel]);
+
+  useEffect(() => {
+    syncBlastGeotechnicalParams({
+      internalFrictionAngle,
+      cohesion,
+    });
+  }, [internalFrictionAngle, cohesion]);
 
   useEffect(() => {
     if (imageList.length > 0) {
@@ -368,6 +464,57 @@ export default function () {
                 <span style={{ color: "#333" }}>
                   {blastLevel || " "}
                 </span>
+              </Block>
+              <Block $style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "10px",
+                marginTop: "10px"
+              }}>
+                <Block $style={{
+                  display: "grid",
+                  gridTemplateColumns: "92px 1fr",
+                  alignItems: "center",
+                  gap: "10px"
+                }}>
+                  <Block $style={{
+                    fontSize: "13px",
+                    color: "#333",
+                    fontWeight: 600,
+                  }}>
+                    内摩擦角
+                  </Block>
+                  <Input
+                    value={internalFrictionAngle}
+                    onChange={(event) => setInternalFrictionAngle(event.currentTarget.value)}
+                    placeholder="自动判断"
+                    clearable={false}
+                    endEnhancer="°"
+                    overrides={geotechnicalInputOverrides}
+                  />
+                </Block>
+                <Block $style={{
+                  display: "grid",
+                  gridTemplateColumns: "92px 1fr",
+                  alignItems: "center",
+                  gap: "10px"
+                }}>
+                  <Block $style={{
+                    fontSize: "13px",
+                    color: "#333",
+                    fontWeight: 600,
+                  }}>
+                    粘聚力
+                  </Block>
+                  <Input
+                    value={cohesion}
+                    onChange={(event) => setCohesion(event.currentTarget.value)}
+                    placeholder="自动判断"
+                    clearable={false}
+                    endEnhancer="MPa"
+                    overrides={geotechnicalInputOverrides}
+                  />
+                </Block>
               </Block>
             </Block>
 

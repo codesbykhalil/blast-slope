@@ -18,13 +18,16 @@ export interface SaveSiteConditionRequest {
   explosion_heat: number
   main_hole_diameter: number
   main_charge_diameter: number
-  main_specific_consumption: number
+  main_specific_consumption: number | null
   main_hole_spacing_ratio: number
   perimeter_hole_diameter: number
   perimeter_charge_diameter: number
   perimeter_overdrill_coeff: number
   perimeter_type: string
   buffer_hole_diameter: number
+  buffer_charge_diameter: number
+  buffer_overdrill_coeff: number
+  throw_strength_type: string
   blast_level: string
   rock_species: number | null
   rock_strength: number | null

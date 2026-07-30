@@ -27,6 +27,9 @@ export interface ProjectData {
 
   // 钻孔与炸药相关（来自现场工况与参数设计模块）
   stepHeight?: number; // 台阶高度（米）
+  drillingAngle?: number; // 钻孔倾角（deg）
+  throwStrengthType?: string; // 抛掷强度类型
+  unitConsumption?: number | null; // 炸药单耗（kg/m³）
   holeDiameter?: number; // 炮孔直径（米）
   holeLength?: number; // 循环进尺（米），来自设计进尺
   explosiveDensity?: number; // 炸药密度（kg/m³）

@@ -40,7 +40,7 @@ import {
 
 type SectionKey = "step" | "explosive" | "mainHole" | "perimeterHole" | "bufferHole"
 type ExplosiveKey = "type" | "density" | "velocity" | "heat"
-type MainHoleKey = "diameter" | "chargeDiameter" | "unitConsumption" | "densityCoefficient"
+type MainHoleKey = "diameter" | "chargeDiameter" | "densityCoefficient" | "drillingAngle" | "unitConsumption" | "throwStrengthType"
 type PerimeterHoleKey = "diameter" | "chargeDiameter" | "overDepthCoefficient" | "type"
 type BufferHoleKey = "diameter" | "chargeDiameter" | "overDepthCoefficient"
 
@@ -82,8 +82,10 @@ const initialParameterState: ParameterDesignState = {
   mainHole: {
     diameter: "90",
     chargeDiameter: "70",
-    unitConsumption: "",
     densityCoefficient: "1.25",
+    drillingAngle: "90",
+    unitConsumption: "",
+    throwStrengthType: "standard",
   },
   perimeterHole: {
     diameter: "90",
@@ -109,8 +111,10 @@ const emptyParameterState: ParameterDesignState = {
   mainHole: {
     diameter: "",
     chargeDiameter: "",
-    unitConsumption: "",
     densityCoefficient: "",
+    drillingAngle: "",
+    unitConsumption: "",
+    throwStrengthType: "",
   },
   perimeterHole: {
     diameter: "",
@@ -142,6 +146,7 @@ function cloneParameterState(state: ParameterDesignState) {
 const explosiveTypeLabels: Record<string, string> = {
   emulsion: "乳化炸药",
   anfo: "铵油炸药",
+  exanfo: "膨化硝铵炸药",
 }
 
 const perimeterTypeLabels: Record<string, string> = {
@@ -149,9 +154,23 @@ const perimeterTypeLabels: Record<string, string> = {
   smooth: "光面孔",
 }
 
+const throwStrengthTypeLabels: Record<string, string> = {
+  loose: "松动爆破",
+  enhancedLoose: "加强松动爆破",
+  standard: "标准抛掷爆破",
+  enhancedThrow: "加强抛掷爆破",
+}
+
 const toNumber = (value: string, fallback = 0) => {
   const parsed = Number(value)
   return Number.isFinite(parsed) ? parsed : fallback
+}
+
+const toOptionalNumber = (value: string) => {
+  if (value.trim() === "") return null
+
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : null
 }
 
 const getCurrentUserId = () => {
@@ -295,6 +314,8 @@ function InputRow({
   onChange,
   unit,
   type = "number",
+  placeholder = "请输入",
+  readOnly = false,
   overrides,
 }: {
   label: string
@@ -302,6 +323,8 @@ function InputRow({
   onChange: (value: string) => void
   unit?: string
   type?: React.HTMLInputTypeAttribute
+  placeholder?: string
+  readOnly?: boolean
   overrides?: any
 }) {
   return (
@@ -311,8 +334,10 @@ function InputRow({
         <Input
           value={value}
           onChange={(event) => onChange(event.currentTarget.value)}
+          placeholder={placeholder}
           endEnhancer={unit ? () => unit : undefined}
           onWheel={preventWheelChange}
+          readOnly={readOnly}
           size={SIZE.compact}
           type={type}
           overrides={overrides ?? parameterDesignInputOverrides}
@@ -415,16 +440,19 @@ export default function SiteCondition() {
   }
 
   const { stepHeight, explosive, mainHole, perimeterHole, bufferHole } = params
+  const blastLevelFromPage7 = getBlastLevel()
   const requiredFields = [
     { label: "台阶高度", value: stepHeight },
+    { label: "岩体可爆性等级", value: blastLevelFromPage7 },
     { label: "炸药类型", value: explosive.type },
     { label: "炸药密度", value: explosive.density },
     { label: "炸药爆速", value: explosive.velocity },
     { label: "炸药爆热", value: explosive.heat },
     { label: "主爆孔炮孔直径", value: mainHole.diameter },
     { label: "主爆孔装药直径", value: mainHole.chargeDiameter },
-    { label: "主爆孔炸药单耗", value: mainHole.unitConsumption },
     { label: "主爆孔炮孔密集系数", value: mainHole.densityCoefficient },
+    { label: "主爆孔钻孔倾角", value: mainHole.drillingAngle },
+    { label: "主爆孔抛掷强度类型", value: mainHole.throwStrengthType },
     { label: "周边孔炮孔直径", value: perimeterHole.diameter },
     { label: "周边孔炸药直径", value: perimeterHole.chargeDiameter },
     { label: "周边孔超深系数", value: perimeterHole.overDepthCoefficient },
@@ -491,14 +519,17 @@ export default function SiteCondition() {
         explosion_heat: toNumber(explosive.heat),
         main_hole_diameter: toNumber(mainHole.diameter),
         main_charge_diameter: toNumber(mainHole.chargeDiameter),
-        main_specific_consumption: toNumber(mainHole.unitConsumption),
+        main_specific_consumption: toOptionalNumber(mainHole.unitConsumption),
         main_hole_spacing_ratio: toNumber(mainHole.densityCoefficient),
         perimeter_hole_diameter: toNumber(perimeterHole.diameter),
         perimeter_charge_diameter: toNumber(perimeterHole.chargeDiameter),
         perimeter_overdrill_coeff: toNumber(perimeterHole.overDepthCoefficient),
         perimeter_type: perimeterTypeLabels[perimeterHole.type] || perimeterHole.type,
         buffer_hole_diameter: toNumber(bufferHole.diameter),
-        blast_level: getBlastLevel(),
+        buffer_charge_diameter: toNumber(bufferHole.chargeDiameter),
+        buffer_overdrill_coeff: toNumber(bufferHole.overDepthCoefficient),
+        throw_strength_type: throwStrengthTypeLabels[mainHole.throwStrengthType] || mainHole.throwStrengthType,
+        blast_level: blastLevelFromPage7,
         rock_species: projectData.rockId ?? null,
         rock_strength: projectData.ucs ?? null,
         rock_structure: projectData.structureScore ?? null,
@@ -512,6 +543,9 @@ export default function SiteCondition() {
 
       updateProjectData({
         stepHeight: payload.step_height,
+        drillingAngle: toNumber(mainHole.drillingAngle),
+        throwStrengthType: throwStrengthTypeLabels[mainHole.throwStrengthType] || mainHole.throwStrengthType,
+        unitConsumption: payload.main_specific_consumption,
         holeDiameter: payload.main_hole_diameter / 1000,
         explosiveDensity: payload.explosive_density,
         d: payload.detonation_velocity,
@@ -579,6 +613,7 @@ export default function SiteCondition() {
           <CollapsibleSection title="台阶参数" sectionKey="step" stepNumber={1}>
             <TableShell>
               <InputRow label="台阶高度" value={stepHeight} onChange={setStepHeight} unit="m" />
+              <InputRow label="岩体可爆性等级" value={blastLevelFromPage7} onChange={() => undefined} placeholder="页面7带入" readOnly type="text" />
             </TableShell>
           </CollapsibleSection>
           <CollapsibleSection title="炸药" sectionKey="explosive" stepNumber={2}>
@@ -592,12 +627,15 @@ export default function SiteCondition() {
                     ? "乳化炸药"
                     : explosive.type === "anfo"
                       ? "铵油炸药"
-                      : ""
+                      : explosive.type === "exanfo"
+                        ? "膨化硝铵炸药"
+                        : ""
                 }
                 placeholder="请选择炸药类型"
                 options={[
                   { value: "emulsion", label: "乳化炸药" },
                   { value: "anfo", label: "铵油炸药" },
+                  { value: "exanfo", label: "膨化硝铵炸药" },
                 ]}
               />
               <InputRow label="密度" value={explosive.density} onChange={(value) => setExplosive({ ...explosive, density: value })} unit="kg/m³" />
@@ -610,8 +648,23 @@ export default function SiteCondition() {
             <TableShell>
               <InputRow label="炮孔直径" value={mainHole.diameter} onChange={(value) => setMainHole({ ...mainHole, diameter: value })} unit="mm" />
               <InputRow label="装药直径" value={mainHole.chargeDiameter} onChange={(value) => setMainHole({ ...mainHole, chargeDiameter: value })} unit="mm" />
-              <InputRow label="炸药单耗" value={mainHole.unitConsumption} onChange={(value) => setMainHole({ ...mainHole, unitConsumption: value })} unit="kg/m³" />
               <InputRow label="炮孔密集系数" value={mainHole.densityCoefficient} onChange={(value) => setMainHole({ ...mainHole, densityCoefficient: value })} />
+              <InputRow label="钻孔倾角" value={mainHole.drillingAngle} onChange={(value) => setMainHole({ ...mainHole, drillingAngle: value })} unit="deg" />
+              <NativeTableSelect
+                label="抛掷强度类型"
+                value={mainHole.throwStrengthType}
+                onChange={(value) => setMainHole({ ...mainHole, throwStrengthType: value })}
+                displayValue={throwStrengthTypeLabels[mainHole.throwStrengthType] || ""}
+                placeholder="请选择抛掷强度类型"
+                displayLeft="calc(50% - 8px)"
+                options={[
+                  { value: "loose", label: "松动爆破" },
+                  { value: "enhancedLoose", label: "加强松动爆破" },
+                  { value: "standard", label: "标准抛掷爆破" },
+                  { value: "enhancedThrow", label: "加强抛掷爆破" },
+                ]}
+              />
+              <InputRow label="炸药单耗" value={mainHole.unitConsumption} onChange={(value) => setMainHole({ ...mainHole, unitConsumption: value })} unit="kg/m³" placeholder="选填" />
             </TableShell>
           </CollapsibleSection>
 
