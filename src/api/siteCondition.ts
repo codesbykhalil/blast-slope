@@ -21,6 +21,7 @@ export interface SaveSiteConditionRequest {
   main_specific_consumption: number | null
   clear_main_specific_consumption?: boolean
   main_hole_spacing_ratio: number
+  main_hole_drilling_angle: number
   perimeter_hole_diameter: number
   perimeter_charge_diameter: number
   perimeter_overdrill_coeff: number
@@ -50,8 +51,11 @@ export interface RowSpacingCalculateRequest {
   main_hole_diameter: number
   main_charge_diameter?: number
   main_hole_spacing_ratio: number
+  main_hole_drilling_angle?: number
+  drillingAngle?: number
   main_specific_consumption?: number | null
   ignore_project_powder_factor?: boolean
+  explosive_type?: string
   explosive_density?: number
   detonation_velocity?: number
   explosion_heat?: number
@@ -77,6 +81,10 @@ export interface RowSpacingCalculateResponse {
     spacing?: number
     method?: string
     source?: string
+    subdrillingDepth?: number
+    holeSubdrillingLength?: number
+    subdrillingBlastabilityIndex?: number
+    subdrilling?: Record<string, any>
     internalFrictionAngle?: number
     rockCohesion?: number
     parameters_used?: Record<string, any>

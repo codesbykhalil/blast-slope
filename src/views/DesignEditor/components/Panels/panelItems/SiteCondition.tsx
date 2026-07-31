@@ -530,6 +530,7 @@ export default function SiteCondition() {
         main_specific_consumption: toOptionalNumber(mainHole.unitConsumption),
         clear_main_specific_consumption: toOptionalNumber(mainHole.unitConsumption) === null,
         main_hole_spacing_ratio: toNumber(mainHole.densityCoefficient),
+        main_hole_drilling_angle: toNumber(mainHole.drillingAngle),
         perimeter_hole_diameter: toNumber(perimeterHole.diameter),
         perimeter_charge_diameter: toNumber(perimeterHole.chargeDiameter),
         perimeter_overdrill_coeff: toNumber(perimeterHole.overDepthCoefficient),
@@ -551,43 +552,35 @@ export default function SiteCondition() {
 
       console.log("保存好的工况信息:", result)
 
-      const spacingResult =
-        payload.main_specific_consumption === null
-          ? await siteConditionApi.calculateRowSpacing({
-              project_id: projectId,
-              step_height: payload.step_height,
-              main_hole_diameter: payload.main_hole_diameter,
-              main_charge_diameter: payload.main_charge_diameter,
-              main_hole_spacing_ratio: payload.main_hole_spacing_ratio,
-              main_specific_consumption: payload.main_specific_consumption,
-              ignore_project_powder_factor: true,
-              explosive_density: payload.explosive_density,
-              detonation_velocity: payload.detonation_velocity,
-              explosion_heat: payload.explosion_heat,
-              rock_blastability: payload.blast_level,
-              blast_type: payload.throw_strength_type,
-              rock_type_id: projectData.rockId ?? null,
-              structure_score: projectData.structureScore ?? null,
-              structural_plane_score: projectData.structuralPlaneScore ?? null,
-              ucs: projectData.ucs ?? null,
-              rock_cohesion: projectData.cohesion ?? null,
-              internal_friction_angle: projectData.internalFrictionAngle ?? null,
-            })
-          : null
+      const spacingResult = await siteConditionApi.calculateRowSpacing({
+        project_id: projectId,
+        step_height: payload.step_height,
+        main_hole_diameter: payload.main_hole_diameter,
+        main_charge_diameter: payload.main_charge_diameter,
+        main_hole_spacing_ratio: payload.main_hole_spacing_ratio,
+        main_hole_drilling_angle: payload.main_hole_drilling_angle,
+        main_specific_consumption: payload.main_specific_consumption,
+        ...(payload.main_specific_consumption === null ? { ignore_project_powder_factor: true } : {}),
+        explosive_type: payload.explosive_type,
+        explosive_density: payload.explosive_density,
+        detonation_velocity: payload.detonation_velocity,
+        explosion_heat: payload.explosion_heat,
+        rock_blastability: payload.blast_level,
+        blast_type: payload.throw_strength_type,
+        rock_type_id: projectData.rockId ?? null,
+        structure_score: projectData.structureScore ?? null,
+        structural_plane_score: projectData.structuralPlaneScore ?? null,
+        ucs: projectData.ucs ?? null,
+        rock_cohesion: projectData.cohesion ?? null,
+        internal_friction_angle: projectData.internalFrictionAngle ?? null,
+      })
 
       const spacingData = spacingResult?.data?.data
-      if (payload.main_specific_consumption === null) {
-        const rowSpacing = firstFiniteNumber(spacingData?.rowSpacing, spacingData?.row_spacing, spacingData?.burden)
-        const holeSpacing = firstFiniteNumber(spacingData?.holeSpacing, spacingData?.hole_spacing, spacingData?.spacing)
+      const rowSpacing = firstFiniteNumber(spacingData?.rowSpacing, spacingData?.row_spacing, spacingData?.burden)
+      const holeSpacing = firstFiniteNumber(spacingData?.holeSpacing, spacingData?.hole_spacing, spacingData?.spacing)
 
-        if (rowSpacing === null || holeSpacing === null) {
-          throw new Error("孔排距算法未返回有效的孔距/排距")
-        }
-
-        updateProjectData({
-          rowSpacing,
-          holeSpacing,
-        })
+      if (rowSpacing === null || holeSpacing === null) {
+        throw new Error("孔排距算法未返回有效的孔距/排距")
       }
 
       updateProjectData({
@@ -595,12 +588,8 @@ export default function SiteCondition() {
         drillingAngle: toNumber(mainHole.drillingAngle),
         throwStrengthType: throwStrengthTypeLabels[mainHole.throwStrengthType] || mainHole.throwStrengthType,
         unitConsumption: payload.main_specific_consumption,
-        ...(spacingData
-          ? {
-              rowSpacing: firstFiniteNumber(spacingData.rowSpacing, spacingData.row_spacing, spacingData.burden) ?? undefined,
-              holeSpacing: firstFiniteNumber(spacingData.holeSpacing, spacingData.hole_spacing, spacingData.spacing) ?? undefined,
-            }
-          : {}),
+        rowSpacing,
+        holeSpacing,
         holeDiameter: payload.main_hole_diameter / 1000,
         explosiveDensity: payload.explosive_density,
         d: payload.detonation_velocity,
