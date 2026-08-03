@@ -127,7 +127,7 @@ export const useAutoHoleStore = create<AutoHoleStore>()(
       // 初始状态
       result: null,
       designParams: createEmptyBlastDesignParams(),
-      holeMethod: 'row',
+      holeMethod: null,
       adaptiveType: null,
       rowCount: 0,
       toleranceThreshold: 0.1,
@@ -179,7 +179,7 @@ export const useAutoHoleStore = create<AutoHoleStore>()(
       resetState: () => set({
         result: null,
         designParams: createEmptyBlastDesignParams(),
-        holeMethod: 'row',
+        holeMethod: null,
         adaptiveType: null,
         rowCount: 0,
         toleranceThreshold: 0.1,
@@ -188,7 +188,19 @@ export const useAutoHoleStore = create<AutoHoleStore>()(
     }),
     {
       name: 'auto-hole-storage',
-      getStorage: () => sessionStorage
+      getStorage: () => sessionStorage,
+      version: 2,
+      migrate: (persistedState, version) => {
+        if (version >= 2 || !persistedState || typeof persistedState !== 'object') {
+          return persistedState as AutoHoleStore
+        }
+
+        return {
+          ...(persistedState as Partial<AutoHoleStore>),
+          holeMethod: null,
+          adaptiveType: null,
+        }
+      }
     }
   )
 )

@@ -814,7 +814,11 @@ export default function AutoHole() {
       console.warn("[AutoHole] 保存炮孔信息到 localStorage 失败:", err)
     }
   }, [getCurrentBoundarySignature, hasUnsavedChanges, holeTableData])
-  const handleAutoHole = useCallback(async (adaptiveTypeOverride?: 'rectangular' | 'plum') => {
+  const handleAutoHole = useCallback(async (
+    holeMethodOverride?: 'row' | 'adaptive',
+    adaptiveTypeOverride?: 'rectangular' | 'plum' | null
+  ) => {
+    const selectedHoleMethod = holeMethodOverride ?? holeMethod
     const selectedAdaptiveType = adaptiveTypeOverride ?? adaptiveType
 
     if (!hasValidData) {
@@ -822,12 +826,12 @@ export default function AutoHole() {
       return
     }
 
-    if (!holeMethod) {
+    if (!selectedHoleMethod) {
       setResult("请先选择布孔方式")
       return
     }
 
-    if (holeMethod === 'adaptive' && !selectedAdaptiveType) {
+    if (selectedHoleMethod === 'adaptive' && !selectedAdaptiveType) {
       setResult("请先选择自适应布孔方式（矩形或梅花形）")
       return
     }
@@ -861,11 +865,11 @@ export default function AutoHole() {
         parseFloat(String(mainDesignParams.rowSpacing ?? paramValues.rowSpacing)) || RECOMMENDED_ROW_SPACING
       )
       const minResistanceLine =
-        holeMethod === "row" ? 3.0 : Math.max(1e-6, parseFloat(paramValues.minResistanceLine) || 3)
+        selectedHoleMethod === "row" ? 3.0 : Math.max(1e-6, parseFloat(paramValues.minResistanceLine) || 3)
       const maxRows =
-        holeMethod === "row" && rowCount > 0 ? Math.min(500, Math.floor(rowCount)) : 200
+        selectedHoleMethod === "row" && rowCount > 0 ? Math.min(500, Math.floor(rowCount)) : 200
       const spacingSource: LayoutSpacingSnapshot["source"] =
-        holeMethod === "row"
+        selectedHoleMethod === "row"
           ? rawHoleSpacing && rawRowSpacing
             ? "store"
             : "row-default"
@@ -875,13 +879,13 @@ export default function AutoHole() {
 
       const holePattern = selectedAdaptiveType === "plum" ? "TRIANGULAR" : "RECTANGULAR"
       const permanentBoundarySpacing =
-        holeMethod === "adaptive" ? Math.max(0, adjustmentThreshold) : undefined
+        selectedHoleMethod === "adaptive" ? Math.max(0, adjustmentThreshold) : undefined
 
       setLastLayoutSpacing({ holeSpacing, rowSpacing, source: spacingSource })
       if (AUTO_HOLE_DEBUG) {
         console.info("[AutoHole] layout request", {
           spacingSource,
-          holeMethod,
+          holeMethod: selectedHoleMethod,
           adaptiveType: selectedAdaptiveType,
           holePattern,
           holeSpacing,
@@ -898,7 +902,7 @@ export default function AutoHole() {
           boundarySegmentTypes,
         })
       }
-      if (holeMethod === "adaptive" && spacingSource === "fallback") {
+      if (selectedHoleMethod === "adaptive" && spacingSource === "fallback") {
         console.warn("[AutoHole] paramValues 中缺少孔距/排距，已使用前端兜底值", {
           fallbackHoleSpacing: holeSpacing,
           fallbackRowSpacing: rowSpacing,
@@ -920,7 +924,7 @@ export default function AutoHole() {
         toleranceRatio: Math.max(0, toleranceThreshold),
         maxRows,
         holePattern,
-        holeMethod,
+        holeMethod: selectedHoleMethod,
         permanentBoundarySpacing,
         layoutDesignParams,
       })
@@ -1000,7 +1004,7 @@ export default function AutoHole() {
       )
 
       const methodLabel =
-        holeMethod === "adaptive"
+        selectedHoleMethod === "adaptive"
           ? `自适应布孔（${selectedAdaptiveType === "plum" ? "梅花形" : "矩形"}）`
           : "按排布孔（可变边）"
       let resultMsg = `布孔成功（${methodLabel}）！共 ${holesFlat.length} 个炮孔`
@@ -1132,7 +1136,8 @@ export default function AutoHole() {
                   borderRadius: "18px",
                   transition: "left 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
                   zIndex: 0,
-                  pointerEvents: "none"
+                  pointerEvents: "none",
+                  opacity: holeMethod ? 1 : 0
                 }}
               />
               <Block
@@ -1143,18 +1148,20 @@ export default function AutoHole() {
                   cursor: "pointer",
                   transition: "color 0.2s ease, font-weight 0.2s ease",
                   borderRadius: "18px",
-                  color: holeMethod !== "adaptive" ? "#ffffff" : "#000000",
+                  color: holeMethod === "row" ? "#ffffff" : "#000000",
                   fontSize: "12px",
-                  fontWeight: holeMethod !== "adaptive" ? 600 : 500,
+                  fontWeight: holeMethod === "row" ? 600 : 500,
                   position: "relative",
                   zIndex: 1,
                   ":hover": {
-                    backgroundColor: holeMethod !== "adaptive" ? "transparent" : "rgba(40, 85, 252, 0.08)"
+                    backgroundColor: holeMethod === "row" ? "transparent" : "rgba(40, 85, 252, 0.08)"
                   }
                 }}
                 onClick={() => {
+                  if (isProcessing) return
                   setHoleMethod('row')
                   setAdaptiveType(null)
+                  void handleAutoHole('row', null)
                 }}
               >
                 按排布孔
@@ -1177,8 +1184,10 @@ export default function AutoHole() {
                   }
                 }}
                 onClick={() => {
+                  if (isProcessing) return
                   setHoleMethod('adaptive')
                   setAdaptiveType('rectangular')
+                  void handleAutoHole('adaptive', 'rectangular')
                 }}
               >
                 自适应布孔
