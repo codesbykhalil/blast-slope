@@ -75,7 +75,7 @@ const DESIGN_PARAM_GROUPS: Array<{
       { key: "rowSpacing", label: "排距" },
       { key: "holeDepth", label: "孔深" },
       { key: "extraDepth", label: "超深" },
-      { key: "chargeCoefficient", label: "装药系数" },
+      { key: "chargingFactor", label: "装药系数" },
       { key: "stemmingLength", label: "堵塞长度" },
     ],
   },
@@ -100,11 +100,16 @@ const DESIGN_PARAM_GROUPS: Array<{
       { key: "holeDepth", label: "孔深" },
       { key: "extraDepth", label: "超深" },
       { key: "stemmingLength", label: "堵塞长度" },
-      { key: "chargeCoefficient", label: "装药系数" },
+      { key: "chargingFactor", label: "装药系数" },
       { key: "linearChargeDensity", label: "线装药密度" },
     ],
   },
 ]
+
+const PARAM_KEYS_WITHOUT_UNIT = new Set<BlastDesignParamKey>(["chargingFactor"])
+
+const formatParamLabel = (field: { key: BlastDesignParamKey; label: string }) =>
+  PARAM_KEYS_WITHOUT_UNIT.has(field.key) ? field.label : `${field.label}（m）`
 
 interface NormalizedPoint {
   x: number
@@ -223,7 +228,6 @@ export default function AutoHole() {
   const [css] = useStyletron()
   const setIsSidebarOpen = useSetIsSidebarOpen()
   const [isProcessing, setIsProcessing] = useState(false)
-  const [result, setResult] = useState<string | null>(null)
   const [holeTableData, setHoleTableData] = useState<NormalizedHole[]>([])
   const [hasRestoredHoleData, setHasRestoredHoleData] = useState(false)
   const [selectedHoleIndex, setSelectedHoleIndex] = useState<number | null>(null)
@@ -231,11 +235,6 @@ export default function AutoHole() {
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
   const [currentPage, setCurrentPage] = useState<number>(1)
   const pageSize = 10
-  const [holeMethod, setHoleMethod] = useState<'row' | 'adaptive' | null>('row')
-  const [rowCount, setRowCount] = useState(0)
-  const [toleranceThreshold, setToleranceThreshold] = useState(0.1)
-  const [adjustmentThreshold, setAdjustmentThreshold] = useState(0)
-  const [adaptiveType, setAdaptiveType] = useState<'rectangular' | 'plum' | null>(null)
   const [localInputs, setLocalInputs] = useState<Record<string, string>>({})
   const [lastLayoutSpacing, setLastLayoutSpacing] = useState<LayoutSpacingSnapshot | null>(null)
   const upperBoundaryData = useBlastAreaStore((state) => state.upperBoundaryData)
@@ -252,7 +251,20 @@ export default function AutoHole() {
   const setParamValues = useBlastAreaStore((state) => state.setParamValues)
   const resetBlastAreaState = useBlastAreaStore((state) => state.resetState)
   const designParams = useAutoHoleStore((state) => state.designParams)
+  const result = useAutoHoleStore((state) => state.result)
+  const setResult = useAutoHoleStore((state) => state.setResult)
+  const holeMethod = useAutoHoleStore((state) => state.holeMethod)
+  const setHoleMethod = useAutoHoleStore((state) => state.setHoleMethod)
+  const adaptiveType = useAutoHoleStore((state) => state.adaptiveType)
+  const setAdaptiveType = useAutoHoleStore((state) => state.setAdaptiveType)
+  const rowCount = useAutoHoleStore((state) => state.rowCount)
+  const setRowCount = useAutoHoleStore((state) => state.setRowCount)
+  const toleranceThreshold = useAutoHoleStore((state) => state.toleranceThreshold)
+  const setToleranceThreshold = useAutoHoleStore((state) => state.setToleranceThreshold)
+  const adjustmentThreshold = useAutoHoleStore((state) => state.adjustmentThreshold)
+  const setAdjustmentThreshold = useAutoHoleStore((state) => state.setAdjustmentThreshold)
   const updateDesignParam = useAutoHoleStore((state) => state.updateDesignParam)
+  const resetAutoHoleState = useAutoHoleStore((state) => state.resetState)
   const rawHoleSpacing = String(paramValues.holeSpacing || "").trim()
   const rawRowSpacing = String(paramValues.rowSpacing || "").trim()
   const recommendedHoleSpacing = formatSpacingForDisplay(RECOMMENDED_HOLE_SPACING)
@@ -388,7 +400,7 @@ export default function AutoHole() {
 
   useEffect(() => {
     const handleClearAll = () => {
-      setResult(null)
+      resetAutoHoleState()
       setIsProcessing(false)
       setHoleTableData([])
       setHasRestoredHoleData(true)
@@ -399,7 +411,6 @@ export default function AutoHole() {
       resetBlastAreaState()
 
       try {
-        localStorage.removeItem("slope-auto-params")
         localStorage.removeItem("slope-auto-holes")
       } catch (err) {
         console.warn("[AutoHole] 清除参数缓存失败:", err)
@@ -407,26 +418,7 @@ export default function AutoHole() {
     }
     const unsubscribe = eventBus.on('clearAllSceneArtifacts', handleClearAll)
     return () => unsubscribe()
-  }, [resetBlastAreaState])
-  useEffect(() => {
-    try {
-      const savedParams = localStorage.getItem("slope-auto-params")
-      if (savedParams) {
-        const params = JSON.parse(savedParams)
-        if (params.rowCount !== undefined) {
-          setRowCount(params.rowCount)
-        }
-        if (params.toleranceThreshold !== undefined) {
-          setToleranceThreshold(params.toleranceThreshold)
-        }
-        if (params.adjustmentThreshold !== undefined) {
-          setAdjustmentThreshold(params.adjustmentThreshold)
-        }
-      }
-    } catch (err) {
-      console.warn("[AutoHole] 从 localStorage 恢复布孔数据失败:", err)
-    }
-  }, [])
+  }, [resetAutoHoleState, resetBlastAreaState])
   const updateCanvasHoles = useCallback(
     (holes: NormalizedHole[], highlightIndex?: number | null) => {
       if (!holes || holes.length === 0) {
@@ -555,22 +547,6 @@ export default function AutoHole() {
   useEffect(() => {
     if (currentPage > totalPages) setCurrentPage(1)
   }, [currentPage, totalPages])
-  useEffect(() => {
-    try {
-
-      if (holeMethod) {
-        const params = {
-          rowCount,
-          toleranceThreshold,
-          adjustmentThreshold,
-        }
-        localStorage.setItem("slope-auto-params", JSON.stringify(params))
-      }
-    } catch (err) {
-      console.warn("[AutoHole] 保存布孔参数到 localStorage 失败:", err)
-    }
-  }, [rowCount, toleranceThreshold, adjustmentThreshold])
-
   const handlePageChange = (page: number) => {
     if (page < 1) page = 1
     if (page > totalPages) page = totalPages
@@ -623,7 +599,7 @@ export default function AutoHole() {
       <Block
         $style={{
           display: "grid",
-          gridTemplateColumns: "64px minmax(0, 1fr) minmax(0, 1fr)",
+          gridTemplateColumns: "96px minmax(0, 1fr) minmax(0, 1fr)",
           columnGap: "6px",
           rowGap: "4px",
           alignItems: "center",
@@ -641,7 +617,7 @@ export default function AutoHole() {
 
           return (
             <React.Fragment key={`${groupKey}-${field.key}`}>
-              <span style={{ color: "#2f3b4c" }}>{field.label}</span>
+              <span style={{ color: "#2f3b4c" }}>{formatParamLabel(field)}</span>
               <input
                 type="text"
                 readOnly

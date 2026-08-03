@@ -12,6 +12,7 @@ import { useUserStore } from "~/store/userStore"
 import ProjectManager from "~/utils/projectManager"
 import { getProjectData, readStoredBlastLevel, syncProjectDataFromStores, updateProjectData } from "~/utils/projectDataManager"
 import { useAutoHoleStore } from "~/store/autoHoleStore"
+import { type SiteConditionParams, useSiteConditionStore } from "~/store/siteConditionStore"
 import {
   panelTitleStyle,
   panelTitleContainerStyle,
@@ -45,13 +46,7 @@ type MainHoleKey = "diameter" | "chargeDiameter" | "densityCoefficient" | "drill
 type PerimeterHoleKey = "diameter" | "chargeDiameter" | "overDepthCoefficient" | "type"
 type BufferHoleKey = "diameter" | "chargeDiameter" | "overDepthCoefficient"
 
-interface ParameterDesignState {
-  stepHeight: string
-  explosive: Record<ExplosiveKey, string>
-  mainHole: Record<MainHoleKey, string>
-  perimeterHole: Record<PerimeterHoleKey, string>
-  bufferHole: Record<BufferHoleKey, string>
-}
+type ParameterDesignState = SiteConditionParams
 
 interface CollapsibleSectionProps {
   title: React.ReactNode
@@ -71,77 +66,8 @@ interface NativeTableSelectProps {
   displayLeft?: string
 }
 
-//默认参数设计
-const initialParameterState: ParameterDesignState = {
-  stepHeight: "1.5",
-  explosive: {
-    type: "emulsion",
-    density: "1100",
-    velocity: "4100",
-    heat: "3200",
-  },
-  mainHole: {
-    diameter: "90",
-    chargeDiameter: "70",
-    densityCoefficient: "1.25",
-    drillingAngle: "90",
-    unitConsumption: "",
-    throwStrengthType: "standard",
-  },
-  perimeterHole: {
-    diameter: "90",
-    chargeDiameter: "50",
-    overDepthCoefficient: "0.15",
-    type: "presplit",
-  },
-  bufferHole: {
-    diameter: "90",
-    chargeDiameter: "50",
-    overDepthCoefficient: "0.1",
-  },
-}
-
-const emptyParameterState: ParameterDesignState = {
-  stepHeight: "",
-  explosive: {
-    type: "",
-    density: "",
-    velocity: "",
-    heat: "",
-  },
-  mainHole: {
-    diameter: "",
-    chargeDiameter: "",
-    densityCoefficient: "",
-    drillingAngle: "",
-    unitConsumption: "",
-    throwStrengthType: "",
-  },
-  perimeterHole: {
-    diameter: "",
-    chargeDiameter: "",
-    overDepthCoefficient: "",
-    type: "",
-  },
-  bufferHole: {
-    diameter: "",
-    chargeDiameter: "",
-    overDepthCoefficient: "",
-  },
-}
-
 const preventWheelChange = (event: React.WheelEvent<HTMLInputElement>) => {
   event.currentTarget.blur()
-}
-
-function cloneParameterState(state: ParameterDesignState) {
-  return {
-    stepHeight: state.stepHeight,
-    explosive: { ...state.explosive },
-    mainHole: { ...state.mainHole },
-    perimeterHole: { ...state.perimeterHole },
-    bufferHole: { ...state.bufferHole },
-  }
 }
 
 const explosiveTypeLabels: Record<string, string> = {
@@ -404,52 +330,44 @@ export default function SiteCondition() {
   const [css] = useStyletron()
   const setIsSidebarOpen = useSetIsSidebarOpen()
   const setRecommendedDesignParams = useAutoHoleStore((state) => state.setRecommendedDesignParams)
-
-  const [params, setParams] = useState<ParameterDesignState>(() => cloneParameterState(initialParameterState))
-  const [calculationText, setCalculationText] = useState("")
+  const params = useSiteConditionStore((state) => state.params)
+  const storedCalculationText = useSiteConditionStore((state) => state.calculationText)
+  const setStoredCalculationText = useSiteConditionStore((state) => state.setCalculationText)
+  const setStoredStepHeight = useSiteConditionStore((state) => state.setStepHeight)
+  const setStoredExplosive = useSiteConditionStore((state) => state.setExplosive)
+  const setStoredMainHole = useSiteConditionStore((state) => state.setMainHole)
+  const setStoredPerimeterHole = useSiteConditionStore((state) => state.setPerimeterHole)
+  const setStoredBufferHole = useSiteConditionStore((state) => state.setBufferHole)
+  const resetSiteConditionState = useSiteConditionStore((state) => state.resetState)
   const [isCalculating, setIsCalculating] = useState(false)
 
   const setStepHeight = (stepHeight: string) => {
-    setParams((current) => ({
-      ...current,
-      stepHeight,
-    }))
-    setCalculationText("")
+    setStoredStepHeight(stepHeight)
+    setStoredCalculationText("")
   }
 
   const setExplosive = (nextExplosive: ParameterDesignState["explosive"]) => {
-    setParams((current) => ({
-      ...current,
-      explosive: nextExplosive,
-    }))
-    setCalculationText("")
+    setStoredExplosive(nextExplosive)
+    setStoredCalculationText("")
   }
 
   const setMainHole = (nextMainHole: ParameterDesignState["mainHole"]) => {
-    setParams((current) => ({
-      ...current,
-      mainHole: nextMainHole,
-    }))
-    setCalculationText("")
+    setStoredMainHole(nextMainHole)
+    setStoredCalculationText("")
   }
 
   const setPerimeterHole = (nextPerimeterHole: ParameterDesignState["perimeterHole"]) => {
-    setParams((current) => ({
-      ...current,
-      perimeterHole: nextPerimeterHole,
-    }))
-    setCalculationText("")
+    setStoredPerimeterHole(nextPerimeterHole)
+    setStoredCalculationText("")
   }
 
   const setBufferHole = (nextBufferHole: ParameterDesignState["bufferHole"]) => {
-    setParams((current) => ({
-      ...current,
-      bufferHole: nextBufferHole,
-    }))
-    setCalculationText("")
+    setStoredBufferHole(nextBufferHole)
+    setStoredCalculationText("")
   }
 
   const { stepHeight, explosive, mainHole, perimeterHole, bufferHole } = params
+  const calculationText = storedCalculationText
   const blastLevelFromPage7 = getBlastLevel()
   const requiredFields = [
     { label: "台阶高度", value: stepHeight },
@@ -578,9 +496,19 @@ export default function SiteCondition() {
       })
 
       const spacingData = spacingResult?.data?.data
-      const rowSpacing = firstFiniteNumber(spacingData?.rowSpacing, spacingData?.row_spacing, spacingData?.burden)
-      const holeSpacing = firstFiniteNumber(spacingData?.holeSpacing, spacingData?.hole_spacing, spacingData?.spacing)
       const mainBlastParams = (spacingData?.mainBlastParams ?? {}) as Record<string, unknown>
+      const rowSpacing = firstFiniteNumber(
+        mainBlastParams.rowSpacing,
+        spacingData?.rowSpacing,
+        spacingData?.row_spacing,
+        spacingData?.burden
+      )
+      const holeSpacing = firstFiniteNumber(
+        mainBlastParams.holeSpacing,
+        spacingData?.holeSpacing,
+        spacingData?.hole_spacing,
+        spacingData?.spacing
+      )
 
       if (rowSpacing === null || holeSpacing === null) {
         throw new Error("孔排距算法未返回有效的孔距/排距")
@@ -591,7 +519,10 @@ export default function SiteCondition() {
           ...mainBlastParams,
           holeSpacing: mainBlastParams.holeSpacing ?? holeSpacing,
           rowSpacing: mainBlastParams.rowSpacing ?? rowSpacing,
-          extraDepth: mainBlastParams.extraDepth ?? spacingData?.subdrillingDepth,
+          holeDepth: mainBlastParams.holeDepth,
+          extraDepth: mainBlastParams.extraDepth,
+          chargingFactor: mainBlastParams.chargingFactor,
+          stemmingLength: mainBlastParams.stemmingLength,
         },
         presplitParams: (spacingData?.presplitParams ?? {}) as Record<string, unknown>,
         bufferParams: (spacingData?.bufferParams ?? {}) as Record<string, unknown>,
@@ -621,12 +552,11 @@ export default function SiteCondition() {
 
   useEffect(() => {
     const handleClearAll = () => {
-      setParams(cloneParameterState(emptyParameterState))
-      setCalculationText("")
+      resetSiteConditionState()
     }
     const unsubscribe = eventBus.on("clearAllSceneArtifacts", handleClearAll)
     return () => unsubscribe()
-  }, [])
+  }, [resetSiteConditionState])
 
   return (
     <Block $style={{ flex: 1, display: "flex", flexDirection: "column" }}>

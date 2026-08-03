@@ -3,6 +3,8 @@ import { useStyletron } from "baseui"
 import { Trash2 } from "lucide-react"
 import eventBus from "~/utils/eventBus"
 import { useBlastAreaStore } from "~/store/blastAreaStore"
+import { useAutoHoleStore } from "~/store/autoHoleStore"
+import { useSiteConditionStore } from "~/store/siteConditionStore"
 import { useModelCutStore } from "~/store/modelCutStore"
 import ConfirmDialog from "~/views/DesignEditor/components/ConfirmDialog"
 import { Z_INDEX } from "~/constants/zIndex"
@@ -40,7 +42,6 @@ export default function Toolbar({ is3D, activeView, onViewChange }: ToolbarProps
   const handleConfirmClear = () => {
     setShowClearConfirm(false)
     try {
-      localStorage.removeItem("slope-auto-params")
       localStorage.removeItem("slope-auto-holes")
       sessionStorage.removeItem("blast-area-store-v2")
       sessionStorage.removeItem("holes_data")
@@ -48,6 +49,8 @@ export default function Toolbar({ is3D, activeView, onViewChange }: ToolbarProps
       console.warn("[Toolbar] 清除持久化布孔/爆区数据失败:", error)
     }
     resetBlastAreaState()
+    useAutoHoleStore.getState().resetState()
+    useSiteConditionStore.getState().resetState()
     useModelCutStore.getState().setSelecting(false)
     useModelCutStore.getState().clearPoints()
     eventBus.emit("clearAllSceneArtifacts")

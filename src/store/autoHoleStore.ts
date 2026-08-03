@@ -6,11 +6,13 @@ export type BlastDesignParamKey =
   | 'rowSpacing'
   | 'holeDepth'
   | 'extraDepth'
-  | 'chargeCoefficient'
+  | 'chargingFactor'
   | 'stemmingLength'
   | 'linearChargeDensity'
 
 export type BlastDesignParamGroupKey = 'mainBlastParams' | 'presplitParams' | 'bufferParams'
+export type AutoHoleMethod = 'row' | 'adaptive' | null
+export type AdaptiveHoleType = 'rectangular' | 'plum' | null
 
 export interface RecommendedDesignValue {
   recommended: number | string | null
@@ -36,7 +38,7 @@ export const createEmptyBlastDesignParams = (): BlastDesignParamsState => ({
     rowSpacing: createEmptyParam(),
     holeDepth: createEmptyParam(),
     extraDepth: createEmptyParam(),
-    chargeCoefficient: createEmptyParam(),
+    chargingFactor: createEmptyParam(),
     stemmingLength: createEmptyParam(),
   },
   presplitParams: {
@@ -53,18 +55,22 @@ export const createEmptyBlastDesignParams = (): BlastDesignParamsState => ({
     holeDepth: createEmptyParam(),
     extraDepth: createEmptyParam(),
     stemmingLength: createEmptyParam(),
-    chargeCoefficient: createEmptyParam(),
+    chargingFactor: createEmptyParam(),
     linearChargeDensity: createEmptyParam(),
   },
 })
 
 const normalizeCalculateGroup = (
   currentGroup: BlastDesignParamGroup,
-  incomingGroup: Record<string, unknown> | null | undefined
+  incomingGroup: Record<string, unknown> | null | undefined,
+  templateGroup: BlastDesignParamGroup
 ): BlastDesignParamGroup => {
   const next: BlastDesignParamGroup = {}
-  for (const key of Object.keys(currentGroup) as BlastDesignParamKey[]) {
-    const value = incomingGroup?.[key] ?? null
+  for (const key of Object.keys(templateGroup) as BlastDesignParamKey[]) {
+    const value =
+      incomingGroup?.[key] ??
+      currentGroup[key]?.recommended ??
+      null
     next[key] = {
       recommended: value as number | string | null,
       design: value as number | string | null,
@@ -91,7 +97,8 @@ interface AutoHoleStore {
   designParams: BlastDesignParamsState
 
   // 布孔方式和参数
-  holeMethod: 'row' | 'adaptive' | null
+  holeMethod: AutoHoleMethod
+  adaptiveType: AdaptiveHoleType
   rowCount: number
   toleranceThreshold: number
   adjustmentThreshold: number
@@ -104,7 +111,8 @@ interface AutoHoleStore {
     paramKey: BlastDesignParamKey,
     value: number | string | null
   ) => void
-  setHoleMethod: (method: 'row' | 'adaptive' | null) => void
+  setHoleMethod: (method: AutoHoleMethod) => void
+  setAdaptiveType: (type: AdaptiveHoleType) => void
   setRowCount: (count: number) => void
   setToleranceThreshold: (threshold: number) => void
   setAdjustmentThreshold: (threshold: number) => void
@@ -119,19 +127,35 @@ export const useAutoHoleStore = create<AutoHoleStore>()(
       // 初始状态
       result: null,
       designParams: createEmptyBlastDesignParams(),
-      holeMethod: null,
+      holeMethod: 'row',
+      adaptiveType: null,
       rowCount: 0,
       toleranceThreshold: 0.1,
-      adjustmentThreshold: 0.1,
+      adjustmentThreshold: 0,
 
       // 设置方法
       setResult: (result) => set({ result }),
       setRecommendedDesignParams: (params) => set((state) => ({
-        designParams: {
-          mainBlastParams: normalizeCalculateGroup(state.designParams.mainBlastParams, params.mainBlastParams),
-          presplitParams: normalizeCalculateGroup(state.designParams.presplitParams, params.presplitParams),
-          bufferParams: normalizeCalculateGroup(state.designParams.bufferParams, params.bufferParams),
-        },
+        designParams: (() => {
+          const template = createEmptyBlastDesignParams()
+          return {
+            mainBlastParams: normalizeCalculateGroup(
+              state.designParams.mainBlastParams,
+              params.mainBlastParams,
+              template.mainBlastParams
+            ),
+            presplitParams: normalizeCalculateGroup(
+              state.designParams.presplitParams,
+              params.presplitParams,
+              template.presplitParams
+            ),
+            bufferParams: normalizeCalculateGroup(
+              state.designParams.bufferParams,
+              params.bufferParams,
+              template.bufferParams
+            ),
+          }
+        })(),
       })),
       updateDesignParam: (groupKey, paramKey, value) => set((state) => ({
         designParams: {
@@ -146,6 +170,7 @@ export const useAutoHoleStore = create<AutoHoleStore>()(
         },
       })),
       setHoleMethod: (method) => set({ holeMethod: method }),
+      setAdaptiveType: (type) => set({ adaptiveType: type }),
       setRowCount: (count) => set({ rowCount: count }),
       setToleranceThreshold: (threshold) => set({ toleranceThreshold: threshold }),
       setAdjustmentThreshold: (threshold) => set({ adjustmentThreshold: threshold }),
@@ -154,10 +179,11 @@ export const useAutoHoleStore = create<AutoHoleStore>()(
       resetState: () => set({
         result: null,
         designParams: createEmptyBlastDesignParams(),
-        holeMethod: null,
+        holeMethod: 'row',
+        adaptiveType: null,
         rowCount: 0,
         toleranceThreshold: 0.1,
-        adjustmentThreshold: 0.1,
+        adjustmentThreshold: 0,
       })
     }),
     {

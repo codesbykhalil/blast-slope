@@ -11,6 +11,8 @@ import ConfirmDialog from "~/views/DesignEditor/components/ConfirmDialog"
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
 import { useModelStore, FileType } from "~/store/modelStore"
 import { useBlastAreaStore } from "~/store/blastAreaStore"
+import { useAutoHoleStore } from "~/store/autoHoleStore"
+import { useSiteConditionStore } from "~/store/siteConditionStore"
 import { useNetworkStore } from "~/store/networkStore"
 import { useModelCutStore } from "~/store/modelCutStore"
 import eventBus from "~/utils/eventBus"
@@ -353,7 +355,6 @@ export default function Import() {
 
   const clearSceneElements = () => {
     try {
-      localStorage.removeItem("slope-auto-params")
       localStorage.removeItem("slope-auto-holes")
       sessionStorage.removeItem("blast-area-store-v2")
       sessionStorage.removeItem("holes_data")
@@ -362,6 +363,8 @@ export default function Import() {
     }
 
     useBlastAreaStore.getState().resetState()
+    useAutoHoleStore.getState().resetState()
+    useSiteConditionStore.getState().resetState()
     useNetworkStore.getState().resetState()
     useModelCutStore.getState().setSelecting(false)
     useModelCutStore.getState().clearPoints()

@@ -69,6 +69,18 @@ export interface RowSpacingCalculateRequest {
   internal_friction_angle?: number | null
 }
 
+export interface BlastDesignParamResponse {
+  holeSpacing?: number | string | null
+  rowSpacing?: number | string | null
+  holeDepth?: number | string | null
+  extraDepth?: number | string | null
+  vertical_depth?: number | string | null
+  along_hole_depth?: number | string | null
+  stemmingLength?: number | string | null
+  chargingFactor?: number | string | null
+  linearChargeDensity?: number | string | null
+}
+
 export interface RowSpacingCalculateResponse {
   code: number
   msg: string
@@ -81,17 +93,15 @@ export interface RowSpacingCalculateResponse {
     spacing?: number
     method?: string
     source?: string
-    subdrillingDepth?: number
-    holeSubdrillingLength?: number
     subdrillingBlastabilityIndex?: number
     subdrilling?: Record<string, any>
     internalFrictionAngle?: number
     rockCohesion?: number
     parameters_used?: Record<string, any>
     parametersUsed?: Record<string, any>
-    mainBlastParams?: Record<string, number | string | null>
-    presplitParams?: Record<string, number | string | null>
-    bufferParams?: Record<string, number | string | null>
+    mainBlastParams?: BlastDesignParamResponse
+    presplitParams?: BlastDesignParamResponse
+    bufferParams?: BlastDesignParamResponse
   } | null
 }
 
