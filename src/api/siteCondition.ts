@@ -89,6 +89,9 @@ export interface RowSpacingCalculateResponse {
     rockCohesion?: number
     parameters_used?: Record<string, any>
     parametersUsed?: Record<string, any>
+    mainBlastParams?: Record<string, number | string | null>
+    presplitParams?: Record<string, number | string | null>
+    bufferParams?: Record<string, number | string | null>
   } | null
 }
 

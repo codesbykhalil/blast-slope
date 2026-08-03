@@ -11,6 +11,7 @@ import siteConditionApi, { SaveSiteConditionRequest } from "~/api/siteCondition"
 import { useUserStore } from "~/store/userStore"
 import ProjectManager from "~/utils/projectManager"
 import { getProjectData, readStoredBlastLevel, syncProjectDataFromStores, updateProjectData } from "~/utils/projectDataManager"
+import { useAutoHoleStore } from "~/store/autoHoleStore"
 import {
   panelTitleStyle,
   panelTitleContainerStyle,
@@ -402,6 +403,7 @@ function NativeTableSelect({
 export default function SiteCondition() {
   const [css] = useStyletron()
   const setIsSidebarOpen = useSetIsSidebarOpen()
+  const setRecommendedDesignParams = useAutoHoleStore((state) => state.setRecommendedDesignParams)
 
   const [params, setParams] = useState<ParameterDesignState>(() => cloneParameterState(initialParameterState))
   const [calculationText, setCalculationText] = useState("")
@@ -578,10 +580,22 @@ export default function SiteCondition() {
       const spacingData = spacingResult?.data?.data
       const rowSpacing = firstFiniteNumber(spacingData?.rowSpacing, spacingData?.row_spacing, spacingData?.burden)
       const holeSpacing = firstFiniteNumber(spacingData?.holeSpacing, spacingData?.hole_spacing, spacingData?.spacing)
+      const mainBlastParams = (spacingData?.mainBlastParams ?? {}) as Record<string, unknown>
 
       if (rowSpacing === null || holeSpacing === null) {
         throw new Error("孔排距算法未返回有效的孔距/排距")
       }
+
+      setRecommendedDesignParams({
+        mainBlastParams: {
+          ...mainBlastParams,
+          holeSpacing: mainBlastParams.holeSpacing ?? holeSpacing,
+          rowSpacing: mainBlastParams.rowSpacing ?? rowSpacing,
+          extraDepth: mainBlastParams.extraDepth ?? spacingData?.subdrillingDepth,
+        },
+        presplitParams: (spacingData?.presplitParams ?? {}) as Record<string, unknown>,
+        bufferParams: (spacingData?.bufferParams ?? {}) as Record<string, unknown>,
+      })
 
       updateProjectData({
         stepHeight: payload.step_height,

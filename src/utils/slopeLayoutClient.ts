@@ -258,6 +258,11 @@ export interface BuildSlopeLayoutRequestContext {
   holeMethod: "row" | "adaptive"
   /** 永久边自适应孔距（<=0 或 undefined 时按孔距一半发送） */
   permanentBoundarySpacing?: number
+  layoutDesignParams?: {
+    mainBlastParams: Record<string, unknown>
+    presplitParams: Record<string, unknown>
+    bufferParams: Record<string, unknown>
+  }
 }
 
 /**
@@ -311,6 +316,9 @@ export function buildSlopeLayoutRequestPayload(ctx: BuildSlopeLayoutRequestConte
     target_zone_index: 0,
     permanent_boundary_spacing: normalizedPBS,
     tolerance_ratio: ctx.toleranceRatio,
+    mainBlastParams: ctx.layoutDesignParams?.mainBlastParams ?? {},
+    presplitParams: ctx.layoutDesignParams?.presplitParams ?? {},
+    bufferParams: ctx.layoutDesignParams?.bufferParams ?? {},
   }
 
   if (ctx.holeMethod === "adaptive") {
@@ -337,6 +345,9 @@ export function buildSlopeLayoutRequestPayload(ctx: BuildSlopeLayoutRequestConte
       hole_spacing: ctx.holeSpacing,
       row_spacing: ctx.rowSpacing,
       target_zone_index: 0,
+      mainBlastParams: ctx.layoutDesignParams?.mainBlastParams ?? {},
+      presplitParams: ctx.layoutDesignParams?.presplitParams ?? {},
+      bufferParams: ctx.layoutDesignParams?.bufferParams ?? {},
     },
   }
 }

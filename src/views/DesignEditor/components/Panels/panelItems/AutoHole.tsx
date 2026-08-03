@@ -7,6 +7,12 @@ import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
 import Scrollable from "~/components/Scrollable"
 import { useBlastAreaStore } from "~/store/blastAreaStore"
 import {
+  type BlastDesignParamGroupKey,
+  type BlastDesignParamKey,
+  pickDesignBlastParams,
+  useAutoHoleStore,
+} from "~/store/autoHoleStore"
+import {
   buildBlastBoundaryLoopPolygon,
   computeBlastBoundaryConfigSignature,
   getSortedTopUpperForBoundary,
@@ -55,6 +61,50 @@ const AUTO_HOLE_DEBUG = false
 const BLAST_HOLE_COLOR_RGB: [number, number, number] = [37 / 255, 99 / 255, 235 / 255]
 const RECOMMENDED_HOLE_SPACING = 2.5 //推荐孔距值
 const RECOMMENDED_ROW_SPACING = 3.0  //推荐排距值
+
+const DESIGN_PARAM_GROUPS: Array<{
+  key: BlastDesignParamGroupKey
+  title: string
+  fields: Array<{ key: BlastDesignParamKey; label: string }>
+}> = [
+  {
+    key: "mainBlastParams",
+    title: "主爆孔设计参数",
+    fields: [
+      { key: "holeSpacing", label: "孔距" },
+      { key: "rowSpacing", label: "排距" },
+      { key: "holeDepth", label: "孔深" },
+      { key: "extraDepth", label: "超深" },
+      { key: "chargeCoefficient", label: "装药系数" },
+      { key: "stemmingLength", label: "堵塞长度" },
+    ],
+  },
+  {
+    key: "presplitParams",
+    title: "预裂孔（光爆孔）设计参数",
+    fields: [
+      { key: "holeSpacing", label: "孔距" },
+      { key: "rowSpacing", label: "排距" },
+      { key: "holeDepth", label: "孔深" },
+      { key: "extraDepth", label: "超深" },
+      { key: "stemmingLength", label: "堵塞长度" },
+      { key: "linearChargeDensity", label: "线装药密度" },
+    ],
+  },
+  {
+    key: "bufferParams",
+    title: "缓冲孔设计参数",
+    fields: [
+      { key: "holeSpacing", label: "孔距" },
+      { key: "rowSpacing", label: "排距" },
+      { key: "holeDepth", label: "孔深" },
+      { key: "extraDepth", label: "超深" },
+      { key: "stemmingLength", label: "堵塞长度" },
+      { key: "chargeCoefficient", label: "装药系数" },
+      { key: "linearChargeDensity", label: "线装药密度" },
+    ],
+  },
+]
 
 interface NormalizedPoint {
   x: number
@@ -201,6 +251,8 @@ export default function AutoHole() {
   const paramValues = useBlastAreaStore((state) => state.paramValues)
   const setParamValues = useBlastAreaStore((state) => state.setParamValues)
   const resetBlastAreaState = useBlastAreaStore((state) => state.resetState)
+  const designParams = useAutoHoleStore((state) => state.designParams)
+  const updateDesignParam = useAutoHoleStore((state) => state.updateDesignParam)
   const rawHoleSpacing = String(paramValues.holeSpacing || "").trim()
   const rawRowSpacing = String(paramValues.rowSpacing || "").trim()
   const recommendedHoleSpacing = formatSpacingForDisplay(RECOMMENDED_HOLE_SPACING)
@@ -526,13 +578,114 @@ export default function AutoHole() {
   }
   const isValidSpacingText = (value: string) => value === "" || /^\d*\.?\d*$/.test(value)
 
-  const handleSpacingParamChange = (key: "holeSpacing" | "rowSpacing", value: string) => {
+  const handleDesignParamChange = (
+    groupKey: BlastDesignParamGroupKey,
+    paramKey: BlastDesignParamKey,
+    value: string
+  ) => {
     if (!isValidSpacingText(value)) return
-    setParamValues({
-      ...paramValues,
-      [key]: value
-    })
+    updateDesignParam(groupKey, paramKey, value)
+    if (groupKey === "mainBlastParams" && (paramKey === "holeSpacing" || paramKey === "rowSpacing")) {
+      setParamValues({ [paramKey]: value })
+    }
   }
+
+  const formatRecommendedParamValue = (value: number | string | null | undefined) => {
+    if (value === null || value === undefined || value === "") return "--"
+    if (typeof value === "number") return formatSpacingForDisplay(value)
+    return String(value)
+  }
+
+  const formatDesignParamValue = (value: number | string | null | undefined) => {
+    if (value === null || value === undefined) return ""
+    if (typeof value === "number") return formatSpacingForDisplay(value)
+    return String(value)
+  }
+
+  const renderDesignParamsSection = (
+    groupKey: BlastDesignParamGroupKey,
+    title: string,
+    fields: Array<{ key: BlastDesignParamKey; label: string }>
+  ) => (
+    <Block marginBottom="0.55rem">
+      <Block
+        $style={{
+          ...sectionTitleContainerStyle,
+          marginBottom: "6px",
+          display: "flex",
+          alignItems: "center",
+          gap: "6px"
+        }}
+      >
+        <div style={sectionTitleBarStyle} />
+        <span style={sectionTitleStyle}>{title}</span>
+      </Block>
+      <Block
+        $style={{
+          display: "grid",
+          gridTemplateColumns: "64px minmax(0, 1fr) minmax(0, 1fr)",
+          columnGap: "6px",
+          rowGap: "4px",
+          alignItems: "center",
+          fontSize: "12px",
+          color: "#596579",
+        }}
+      >
+        <span style={{ fontWeight: 600, color: "#2f3b4c" }}>参数</span>
+        <span style={{ fontWeight: 600, color: "#2f3b4c", textAlign: "center" }}>推荐值</span>
+        <span style={{ fontWeight: 600, color: "#2f3b4c", textAlign: "center" }}>设计值</span>
+        {fields.map((field) => {
+          const param = designParams[groupKey][field.key]
+          const recommendedValue = formatRecommendedParamValue(param?.recommended)
+          const designValue = formatDesignParamValue(param?.design)
+
+          return (
+            <React.Fragment key={`${groupKey}-${field.key}`}>
+              <span style={{ color: "#2f3b4c" }}>{field.label}</span>
+              <input
+                type="text"
+                readOnly
+                disabled
+                value={recommendedValue}
+                style={{
+                  width: "100%",
+                  height: "28px",
+                  padding: "0 8px",
+                  border: "1px solid #edf0f5",
+                  borderRadius: "4px",
+                  backgroundColor: "#f6f8fb",
+                  color: "#6b7280",
+                  fontSize: "12px",
+                  fontWeight: 600,
+                  textAlign: "center",
+                  boxSizing: "border-box"
+                }}
+              />
+              <input
+                type="text"
+                value={designValue}
+                onChange={(event) => handleDesignParamChange(groupKey, field.key, event.currentTarget.value)}
+                placeholder="--"
+                style={{
+                  width: "100%",
+                  height: "28px",
+                  padding: "0 8px",
+                  border: "1px solid #d9dfe8",
+                  borderRadius: "4px",
+                  backgroundColor: "#ffffff",
+                  color: "#1f2937",
+                  fontSize: "12px",
+                  fontWeight: 600,
+                  textAlign: "center",
+                  boxSizing: "border-box"
+                }}
+              />
+            </React.Fragment>
+          )
+        })}
+      </Block>
+    </Block>
+  )
 
   const createNumberInputHandler = (updateFunction: (value: number) => void) => {
     return {
@@ -721,13 +874,15 @@ export default function AutoHole() {
             )
           : "0"
 
+      const layoutDesignParams = pickDesignBlastParams(designParams)
+      const mainDesignParams = layoutDesignParams.mainBlastParams
       const holeSpacing = Math.max(
         1e-6,
-        parseFloat(paramValues.holeSpacing) || RECOMMENDED_HOLE_SPACING
+        parseFloat(String(mainDesignParams.holeSpacing ?? paramValues.holeSpacing)) || RECOMMENDED_HOLE_SPACING
       )
       const rowSpacing = Math.max(
         1e-6,
-        parseFloat(paramValues.rowSpacing) || RECOMMENDED_ROW_SPACING
+        parseFloat(String(mainDesignParams.rowSpacing ?? paramValues.rowSpacing)) || RECOMMENDED_ROW_SPACING
       )
       const minResistanceLine =
         holeMethod === "row" ? 3.0 : Math.max(1e-6, parseFloat(paramValues.minResistanceLine) || 3)
@@ -791,6 +946,7 @@ export default function AutoHole() {
         holePattern,
         holeMethod,
         permanentBoundarySpacing,
+        layoutDesignParams,
       })
 
       if (!layoutResult.ok) {
@@ -917,6 +1073,7 @@ export default function AutoHole() {
     coordTableData,
     boundaryConfigSignature,
     boundarySegmentTypes,
+    designParams,
     paramValues,
     setParamValues,
     rawHoleSpacing,
@@ -958,124 +1115,9 @@ export default function AutoHole() {
       <Scrollable>
         <Block padding="0 1.5rem">
           <Block marginBottom="0.75rem">
-            <Block
-              $style={{
-                ...sectionTitleContainerStyle,
-                marginBottom: "8px",
-                display: "flex",
-                alignItems: "center",
-                gap: "6px"
-              }}
-            >
-              <div style={sectionTitleBarStyle} />
-              <span style={sectionTitleStyle}>孔/排距取值</span>
-            </Block>
-            <Block
-              $style={{
-                display: "grid",
-                gridTemplateRows: "repeat(2, 32px)",
-                gap: "8px"
-              }}
-            >
-              <Block
-                $style={{
-                  display: "grid",
-                  gridTemplateColumns: "72px 44px minmax(0, 1fr) 44px minmax(0, 1fr)",
-                  alignItems: "center",
-                  columnGap: "8px",
-                  fontSize: "12px",
-                  color: "#596579"
-                }}
-              >
-                <span style={{ fontWeight: 600, color: "#2f3b4c" }}>推荐取值</span>
-                <span>孔距:</span>
-                <input
-                  type="text"
-                  readOnly
-                  value={recommendedHoleSpacing}
-                  style={{
-                    width: "100%",
-                    height: "32px",
-                    padding: "0 10px",
-                    border: "1px solid #edf0f5",
-                    borderRadius: "4px",
-                    backgroundColor: "#f6f8fb",
-                    color: "#2f3b4c",
-                    fontSize: "12px",
-                    fontWeight: 600,
-                    boxSizing: "border-box"
-                  }}
-                />
-                <span>排距:</span>
-                <input
-                  type="text"
-                  readOnly
-                  value={recommendedRowSpacing}
-                  style={{
-                    width: "100%",
-                    height: "32px",
-                    padding: "0 10px",
-                    border: "1px solid #edf0f5",
-                    borderRadius: "4px",
-                    backgroundColor: "#f6f8fb",
-                    color: "#2f3b4c",
-                    fontSize: "12px",
-                    fontWeight: 600,
-                    boxSizing: "border-box"
-                  }}
-                />
-              </Block>
-              <Block
-                $style={{
-                  display: "grid",
-                  gridTemplateColumns: "72px 44px minmax(0, 1fr) 44px minmax(0, 1fr)",
-                  alignItems: "center",
-                  columnGap: "8px",
-                  fontSize: "12px",
-                  color: "#596579"
-                }}
-              >
-                <span style={{ fontWeight: 600, color: "#2f3b4c" }}>用户取值</span>
-                <span>孔距:</span>
-                <input
-                  type="text"
-                  value={paramValues.holeSpacing}
-                  onChange={(e) => handleSpacingParamChange("holeSpacing", e.target.value)}
-                  placeholder="请输入"
-                  style={{
-                    width: "100%",
-                    height: "32px",
-                    padding: "0 10px",
-                    border: "1px solid #d9dfe8",
-                    borderRadius: "4px",
-                    backgroundColor: "#ffffff",
-                    color: "#1f2937",
-                    fontSize: "12px",
-                    fontWeight: 600,
-                    boxSizing: "border-box"
-                  }}
-                />
-                <span>排距:</span>
-                <input
-                  type="text"
-                  value={paramValues.rowSpacing}
-                  onChange={(e) => handleSpacingParamChange("rowSpacing", e.target.value)}
-                  placeholder="请输入"
-                  style={{
-                    width: "100%",
-                    height: "32px",
-                    padding: "0 10px",
-                    border: "1px solid #d9dfe8",
-                    borderRadius: "4px",
-                    backgroundColor: "#ffffff",
-                    color: "#1f2937",
-                    fontSize: "12px",
-                    fontWeight: 600,
-                    boxSizing: "border-box"
-                  }}
-                />
-              </Block>
-            </Block>
+            {DESIGN_PARAM_GROUPS.map((group) =>
+              renderDesignParamsSection(group.key, group.title, group.fields)
+            )}
           </Block>
 
           {}
