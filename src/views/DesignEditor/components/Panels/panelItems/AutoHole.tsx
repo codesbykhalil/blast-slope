@@ -71,11 +71,6 @@ interface NormalizedHole {
   colInRow?: number
 }
 
-interface LayoutSpacingSnapshot {
-  holeSpacing: number
-  rowSpacing: number
-  source: "response" | "manual" | "row-default" | "store" | "fallback"
-}
 const formatNumber = (value: number, digits: number = 1) =>
   Number.isFinite(value) ? Number(value).toFixed(digits) : ""
 
@@ -173,21 +168,8 @@ export default function AutoHole() {
   const [adjustmentThreshold, setAdjustmentThreshold] = useState(0)
   const [useThrowDirection, setUseThrowDirection] = useState(false)
   const [throwDirection, setThrowDirection] = useState(0)
-  const [holeSpacingOverride, setHoleSpacingOverride] = useState<number | null>(null)
-  const [rowSpacingOverride, setRowSpacingOverride] = useState<number | null>(null)
-  const [holeSpacingDraft, setHoleSpacingDraft] = useState<string | null>(null)
-  const [rowSpacingDraft, setRowSpacingDraft] = useState<string | null>(null)
-  const [freeFaceSpacingOverride, setFreeFaceSpacingOverride] = useState<number | null>(null)
-  const [peripheralSpacingOverride, setPeripheralSpacingOverride] = useState<number | null>(null)
-  const [bufferSpacingOverride, setBufferSpacingOverride] = useState<number | null>(null)
-  const [smoothLayerThicknessOverride, setSmoothLayerThicknessOverride] = useState<number | null>(null)
-  const [freeFaceSpacingDraft, setFreeFaceSpacingDraft] = useState<string | null>(null)
-  const [peripheralSpacingDraft, setPeripheralSpacingDraft] = useState<string | null>(null)
-  const [bufferSpacingDraft, setBufferSpacingDraft] = useState<string | null>(null)
-  const [smoothLayerThicknessDraft, setSmoothLayerThicknessDraft] = useState<string | null>(null)
   const [adaptiveType, setAdaptiveType] = useState<'rectangular' | 'plum' | null>(null)
   const [localInputs, setLocalInputs] = useState<Record<string, string>>({})
-  const [lastLayoutSpacing, setLastLayoutSpacing] = useState<LayoutSpacingSnapshot | null>(null)
   const upperBoundaryData = useBlastAreaStore((state) => state.upperBoundaryData)
   const coordTableData = useBlastAreaStore((state) => state.coordTableData)
   const blastBoundaryLoopSlopeTopPoints = useBlastAreaStore((state) => state.blastBoundaryLoopSlopeTopPoints)
@@ -213,15 +195,8 @@ export default function AutoHole() {
     holeMethod === "row" ? 2.5 : Math.max(1e-6, parseFloat(paramValues.holeSpacing) || 5)
   const recommendedRowSpacing =
     holeMethod === "row" ? 3.0 : Math.max(1e-6, parseFloat(paramValues.rowSpacing) || 4)
-  const effectiveHoleSpacing = holeSpacingOverride ?? recommendedHoleSpacing
-  const effectiveRowSpacing = rowSpacingOverride ?? recommendedRowSpacing
-  const hasGeneratedHoleLayout = holeTableData.length > 0
-  const appliedMainHoleSpacing = lastLayoutSpacing?.holeSpacing ?? effectiveHoleSpacing
-  const appliedMainRowSpacing = lastLayoutSpacing?.rowSpacing ?? effectiveRowSpacing
-  const recommendedFreeFaceSpacing = appliedMainHoleSpacing * 0.8
-  const recommendedPeripheralSpacing = appliedMainHoleSpacing * 0.7
-  const recommendedBufferSpacing = appliedMainHoleSpacing * 0.8
-  const recommendedSmoothLayerThickness = appliedMainRowSpacing * 0.5
+  const effectiveHoleSpacing = recommendedHoleSpacing
+  const effectiveRowSpacing = recommendedRowSpacing
   const nTopBoundary =
     blastBoundaryLoopSlopeTopPoints?.length > 0
       ? blastBoundaryLoopSlopeTopPoints.length
@@ -270,7 +245,6 @@ export default function AutoHole() {
       recommendedRowSpacing,
       effectiveHoleSpacing,
       effectiveRowSpacing,
-      lastLayoutSpacing,
       hasBackendHoleSpacing: rawHoleSpacing !== "",
       hasBackendRowSpacing: rawRowSpacing !== "",
     })
@@ -280,7 +254,6 @@ export default function AutoHole() {
     recommendedRowSpacing,
     effectiveHoleSpacing,
     effectiveRowSpacing,
-    lastLayoutSpacing,
     rawHoleSpacing,
     rawRowSpacing,
   ])
@@ -735,76 +708,6 @@ export default function AutoHole() {
       </Block>
     )
   }
-  const renderSpacingParamInput = (
-    label: string,
-    recommendedValue: number,
-    overrideValue: number | null,
-    draftValue: string | null,
-    setOverrideValue: React.Dispatch<React.SetStateAction<number | null>>,
-    setDraftValue: React.Dispatch<React.SetStateAction<string | null>>
-  ) => {
-    const effectiveValue = overrideValue ?? recommendedValue
-    const inputValue = draftValue ?? formatSpacingForDisplay(effectiveValue)
-    const commitValue = (value: string) => {
-      const nextValue = Number(value)
-      if (!Number.isFinite(nextValue) || nextValue <= 0) {
-        setDraftValue(null)
-        return
-      }
-      setOverrideValue(nextValue)
-      setDraftValue(null)
-    }
-
-    return (
-      <Block $style={propertyRowStyle}>
-        <div style={{ display: "flex", alignItems: "center", gap: "7px", minWidth: 0, width: "100%" }}>
-          <span style={propertyLabelStyle}>{label}</span>
-          <button
-            type="button"
-            title="点击采用推荐值"
-            disabled={isProcessing}
-            onClick={() => {
-              setOverrideValue(recommendedValue)
-              setDraftValue(null)
-            }}
-            style={{
-              flex: "0 0 auto",
-              marginLeft: "auto",
-              padding: 0,
-              border: 0,
-              borderBottom: "1px solid #93c5fd",
-              backgroundColor: "transparent",
-              color: isProcessing ? "#94a3b8" : "#2855fc",
-              fontSize: "11px",
-              lineHeight: 1.4,
-              cursor: isProcessing ? "not-allowed" : "pointer",
-              whiteSpace: "nowrap",
-            }}
-          >
-            推荐 {formatSpacingForDisplay(recommendedValue)} m
-          </button>
-        </div>
-        <Input
-          value={inputValue}
-          type="number"
-          min="0.01"
-          step="0.01"
-          disabled={isProcessing}
-          onChange={(event) => setDraftValue(event.currentTarget.value)}
-          onBlur={(event) => commitValue(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter") return
-            commitValue(event.currentTarget.value)
-            event.currentTarget.blur()
-          }}
-          onWheel={preventWheelChange}
-          size={SIZE.compact}
-          endEnhancer="m"
-          overrides={propertyInputOverrides}
-        />
-      </Block>
-    )
-  }
   const handleSaveToLocalStorage = useCallback(() => {
     if (!hasUnsavedChanges || holeTableData.length === 0) return
 
@@ -876,20 +779,17 @@ export default function AutoHole() {
       const minResistanceLine =
         holeMethod === "row" ? 3.0 : Math.max(1e-6, parseFloat(paramValues.minResistanceLine) || 3)
       const maxRows = 200
-      const spacingSource: LayoutSpacingSnapshot["source"] =
-        holeSpacingOverride !== null || rowSpacingOverride !== null
-          ? "manual"
-          : holeMethod === "row"
-            ? "row-default"
-            : rawHoleSpacing && rawRowSpacing
-              ? "store"
-              : "fallback"
+      const spacingSource =
+        holeMethod === "row"
+          ? "row-default"
+          : rawHoleSpacing && rawRowSpacing
+            ? "store"
+            : "fallback"
 
       const holePattern = selectedAdaptiveType === "plum" ? "TRIANGULAR" : "RECTANGULAR"
       const permanentBoundarySpacing =
         holeMethod === "adaptive" ? Math.max(0, adjustmentThreshold) : undefined
 
-      setLastLayoutSpacing({ holeSpacing, rowSpacing, source: spacingSource })
       if (AUTO_HOLE_DEBUG) {
         console.info("[AutoHole] layout request", {
           spacingSource,
@@ -951,17 +851,11 @@ export default function AutoHole() {
       const holesFlat = data.holes || []
       const responseHoleSpacing = firstFiniteNumber(data.hole_spacing, data.holeSpacing)
       const responseRowSpacing = firstFiniteNumber(data.row_spacing, data.rowSpacing)
-      const displaySpacing: LayoutSpacingSnapshot = {
-        holeSpacing: responseHoleSpacing ?? holeSpacing,
-        rowSpacing: responseRowSpacing ?? rowSpacing,
-        source: responseHoleSpacing !== null && responseRowSpacing !== null
-          ? "response"
-          : spacingSource,
-      }
-      setLastLayoutSpacing(displaySpacing)
+      const displayHoleSpacing = responseHoleSpacing ?? holeSpacing
+      const displayRowSpacing = responseRowSpacing ?? rowSpacing
       setParamValues({
-        holeSpacing: formatSpacingForDisplay(displaySpacing.holeSpacing),
-        rowSpacing: formatSpacingForDisplay(displaySpacing.rowSpacing),
+        holeSpacing: formatSpacingForDisplay(displayHoleSpacing),
+        rowSpacing: formatSpacingForDisplay(displayRowSpacing),
       })
       if (AUTO_HOLE_DEBUG) {
         console.info("[AutoHole] layout response parsed", {
@@ -975,7 +869,10 @@ export default function AutoHole() {
             holeSpacing: data.holeSpacing,
             rowSpacing: data.rowSpacing,
           },
-          displaySpacing,
+          displaySpacing: {
+            holeSpacing: displayHoleSpacing,
+            rowSpacing: displayRowSpacing,
+          },
         })
       }
       const sortedLoop = getSortedTopUpperForBoundary({
@@ -1063,8 +960,6 @@ export default function AutoHole() {
     rawRowSpacing,
     effectiveHoleSpacing,
     effectiveRowSpacing,
-    holeSpacingOverride,
-    rowSpacingOverride,
     designHoleDepth,
     loopPreview,
     nTopBoundary,
@@ -1349,67 +1244,6 @@ export default function AutoHole() {
               $style={result.includes("成功") ? successBoxStyle : errorBoxStyle}
             >
               {result}
-            </Block>
-          )}
-
-          {hasGeneratedHoleLayout && (
-            <Block marginTop="1rem">
-              <Block marginBottom="0.75rem">
-                <Block
-                  $style={{
-                    ...sectionTitleContainerStyle,
-                    marginBottom: "8px",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "6px",
-                  }}
-                >
-                  <div style={sectionTitleBarStyle} />
-                  <span style={sectionTitleStyle}>主爆孔</span>
-                </Block>
-                <Block $style={propertyPanelStyle}>
-                  {renderSpacingParamInput("孔距", recommendedHoleSpacing, holeSpacingOverride, holeSpacingDraft, setHoleSpacingOverride, setHoleSpacingDraft)}
-                  {renderSpacingParamInput("排距", recommendedRowSpacing, rowSpacingOverride, rowSpacingDraft, setRowSpacingOverride, setRowSpacingDraft)}
-                </Block>
-              </Block>
-
-              <Block marginBottom="0.75rem">
-                <Block
-                  $style={{
-                    ...sectionTitleContainerStyle,
-                    marginBottom: "8px",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "6px",
-                  }}
-                >
-                  <div style={sectionTitleBarStyle} />
-                  <span style={sectionTitleStyle}>周边孔</span>
-                </Block>
-                <Block $style={propertyPanelStyle}>
-                  {renderSpacingParamInput("自由面孔距", recommendedFreeFaceSpacing, freeFaceSpacingOverride, freeFaceSpacingDraft, setFreeFaceSpacingOverride, setFreeFaceSpacingDraft)}
-                  {renderSpacingParamInput("其他孔距", recommendedPeripheralSpacing, peripheralSpacingOverride, peripheralSpacingDraft, setPeripheralSpacingOverride, setPeripheralSpacingDraft)}
-                </Block>
-              </Block>
-
-              <Block marginBottom="0.75rem">
-                <Block
-                  $style={{
-                    ...sectionTitleContainerStyle,
-                    marginBottom: "8px",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "6px",
-                  }}
-                >
-                  <div style={sectionTitleBarStyle} />
-                  <span style={sectionTitleStyle}>缓冲孔</span>
-                </Block>
-                <Block $style={propertyPanelStyle}>
-                  {renderSpacingParamInput("孔距", recommendedBufferSpacing, bufferSpacingOverride, bufferSpacingDraft, setBufferSpacingOverride, setBufferSpacingDraft)}
-                  {renderSpacingParamInput("光爆层厚度", recommendedSmoothLayerThickness, smoothLayerThicknessOverride, smoothLayerThicknessDraft, setSmoothLayerThicknessOverride, setSmoothLayerThicknessDraft)}
-                </Block>
-              </Block>
             </Block>
           )}
 

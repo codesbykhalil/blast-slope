@@ -454,10 +454,11 @@ export default function Import() {
       useModelCutStore.getState().completeCut(result)
       setPlyFileUrl(result.modelUrl)
       setFileType(FileType.MODEL)
+      eventBus.emit("blastAreaOutlineSourceChanged")
       eventBus.emit("startCanvasRendering")
       showGlobalMessage(
         "success",
-        result.outline ? "设计区域及轮廓线生成成功" : "设计区域生成成功，未返回有效轮廓线"
+        "设计区域生成成功"
       )
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return
@@ -486,8 +487,9 @@ export default function Import() {
     modelCut.clearResult()
     setPlyFileUrl(sourceExtension === "ply" ? sourceModelUrl : null)
     setFileType(FileType.MODEL)
+    eventBus.emit("blastAreaOutlineSourceChanged")
     eventBus.emit("startCanvasRendering")
-    showGlobalMessage("success", "已恢复刨切前模型")
+    showGlobalMessage("success", "已恢复剖切前模型")
   }
 
   const handleDownloadCutModel = () => {
@@ -1167,17 +1169,17 @@ const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
                   fontWeight: 600,
                   color: canSelectModelCut ? (modelCut.isSelecting ? "#ffffff" : "#334155") : "#9CA3AF",
                   borderColor: canSelectModelCut
-                    ? (modelCut.isSelecting ? "#0f766e" : "rgba(148, 163, 184, 0.32)")
+                    ? (modelCut.isSelecting ? "#2563eb" : "rgba(148, 163, 184, 0.32)")
                     : "#E5E7EB",
                   backgroundColor: canSelectModelCut
-                    ? (modelCut.isSelecting ? "#0f766e" : "#ffffff")
+                    ? (modelCut.isSelecting ? "#2563eb" : "#ffffff")
                     : "#E5E7EB",
                   cursor: canSelectModelCut ? "pointer" : "not-allowed",
                   opacity: 1,
                   ":hover": canSelectModelCut
                     ? {
-                        backgroundColor: modelCut.isSelecting ? "#115e59" : "#f8fafc",
-                        borderColor: modelCut.isSelecting ? "#115e59" : "rgba(148, 163, 184, 0.42)",
+                        backgroundColor: modelCut.isSelecting ? "#1d4ed8" : "#f8fafc",
+                        borderColor: modelCut.isSelecting ? "#1d4ed8" : "rgba(148, 163, 184, 0.42)",
                       }
                     : {},
                 })}

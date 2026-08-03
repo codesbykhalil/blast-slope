@@ -108,6 +108,7 @@ const CLOSED_LOOP_OPACITY = 0.68
 const CLOSED_LOOP_RENDER_ORDER = 980
 const HOLE_RENDER_ORDER = 1000
 const HOLE_CAP_RENDER_ORDER = 1010
+const SLOPE_OUTLINE_LINEWIDTH = 1.25
 const BLAST_HOLE_COLOR_RGB: [number, number, number] = [99 / 255, 102 / 255, 241 / 255]
 const GIZMO_AXIS_LENGTH = 1.6
 const GIZMO_LABEL_OFFSET = 1.85
@@ -115,6 +116,15 @@ const GIZMO_AXIS_COLORS = ["#dc2626", "#16a34a", "#2563eb"] as const
 const TERRAIN_SOURCE_COLORS = "terrainSourceColors"
 const TERRAIN_ELEVATION_COLORS = "terrainElevationColors"
 const TERRAIN_SLOPE_COLORS = "terrainSlopeColors"
+
+const getBackendLineColor = (
+  color: [number, number, number] | undefined,
+  fallback: THREE.ColorRepresentation
+) => {
+  if (!color) return fallback
+  const scale = Math.max(...color) > 1 ? 255 : 1
+  return new THREE.Color(color[0] / scale, color[1] / scale, color[2] / scale)
+}
 
 const POINT_SIZE_MULTIPLIERS: Record<PointSizePreset, number> = {
   fine: 0.7,
@@ -601,7 +611,7 @@ function Canvas3DScene({
   const meshBoundaryLinesRef = useRef<THREE.LineSegments[]>([]);
   const closedLoopRefs = useRef<Line2[]>([]);
   const closedLoopPointsRef = useRef<THREE.Vector3[]>([]);
-  const slopeLinesRef = useRef<Line2[]>([]);
+  const slopeLinesRef = useRef<LineSegments2[]>([]);
   const coordMarkersRef = useRef<THREE.Mesh[]>([]);
   const holeMarkersRef = useRef<THREE.InstancedMesh[]>([]);
   const holeRenderItemsRef = useRef<HoleRenderItem[]>([]);
@@ -731,7 +741,7 @@ function Canvas3DScene({
     points.forEach((point, index) => {
       const geometry = new THREE.SphereGeometry(markerRadius, 18, 18)
       const material = new THREE.MeshBasicMaterial({
-        color: index === 0 ? 0x0f766e : 0x14b8a6,
+        color: index === 0 ? 0x2563eb : 0x60a5fa,
         depthTest: false,
         depthWrite: false,
       })
@@ -741,7 +751,7 @@ function Canvas3DScene({
       sceneRef.current?.add(marker)
       modelCutMarkersRef.current.push(marker)
 
-      const label = createLabelSprite(String(index + 1), "#0f766e", markerRadius * 7)
+      const label = createLabelSprite(String(index + 1), "#2563eb", markerRadius * 7)
       label.position.set(point.x, point.y, point.z + markerRadius * 2.8)
       label.renderOrder = 1301
       sceneRef.current?.add(label)
@@ -753,7 +763,7 @@ function Canvas3DScene({
       if (points.length >= 3) linePoints.push(linePoints[0].clone())
       const geometry = new THREE.BufferGeometry().setFromPoints(linePoints)
       const material = new THREE.LineBasicMaterial({
-        color: 0x0f766e,
+        color: 0x2563eb,
         transparent: true,
         opacity: 0.95,
         depthTest: false,
@@ -1889,10 +1899,7 @@ function Canvas3DScene({
               : []
           })
         : []
-      const usesIndexedSegments = segmentPositions.length >= 6
-      const positions = usesIndexedSegments
-        ? segmentPositions
-        : boundary.points.flatMap((point) => [point[0], point[1], point[2]])
+      if (segmentPositions.length < 6) return
       const sourceColor = boundary.color?.length >= 3 ? boundary.color : [0.15, 0.39, 0.92]
       const colorScale = Math.max(...sourceColor) > 1 ? 255 : 1
       const lineColor = new THREE.Color(
@@ -1901,44 +1908,21 @@ function Canvas3DScene({
         sourceColor[2] / colorScale
       ).getHex()
 
-      const hiddenGeometry = usesIndexedSegments ? new LineSegmentsGeometry() : new LineGeometry()
-      hiddenGeometry.setPositions(positions)
-      const hiddenMaterial = new LineMaterial({
-        color: lineColor,
-        linewidth: 2,
-        resolution,
-        dashed: true,
-        dashSize: 5,
-        gapSize: 4,
-        transparent: true,
-        opacity: 0.2,
-        depthTest: false,
-        depthWrite: false,
-      })
-      const hiddenLine = usesIndexedSegments
-        ? new LineSegments2(hiddenGeometry as LineSegmentsGeometry, hiddenMaterial)
-        : new Line2(hiddenGeometry as LineGeometry, hiddenMaterial)
-      hiddenLine.computeLineDistances()
-      hiddenLine.renderOrder = CLOSED_LOOP_RENDER_ORDER - 1
-      sceneRef.current?.add(hiddenLine)
-      boundaryLinesRef.current.push(hiddenLine)
-
-      const geometry = usesIndexedSegments ? new LineSegmentsGeometry() : new LineGeometry()
-      geometry.setPositions(positions)
+      const geometry = new LineSegmentsGeometry()
+      geometry.setPositions(segmentPositions)
       const material = new LineMaterial({
         color: lineColor,
-        linewidth: 3,
+        linewidth: SLOPE_OUTLINE_LINEWIDTH,
         resolution,
         transparent: true,
-        opacity: 0.95,
-        depthTest: true,
+        opacity: 1,
+        depthTest: false,
         depthWrite: false,
+        toneMapped: false,
       })
-      const line = usesIndexedSegments
-        ? new LineSegments2(geometry as LineSegmentsGeometry, material)
-        : new Line2(geometry as LineGeometry, material)
+      const line = new LineSegments2(geometry, material)
       line.computeLineDistances()
-      line.renderOrder = CLOSED_LOOP_RENDER_ORDER
+      line.renderOrder = HOLE_CAP_RENDER_ORDER + 10
       sceneRef.current?.add(line)
       boundaryLinesRef.current.push(line)
     })
@@ -2155,9 +2139,49 @@ const clearSlopeLines = useCallback(() => {
   slopeLinesRef.current = [];
   invalidate();
 }, []);
+const addSlopeOverlayLine = useCallback((
+  points: Array<{ x: number; y: number; z: number }>,
+  lines: Array<[number, number]> | undefined,
+  color: THREE.ColorRepresentation
+) => {
+  if (!sceneRef.current || points.length < 2) return
+  const segments = lines?.length
+    ? lines.flatMap(([startIndex, endIndex]) => {
+        const start = points[startIndex]
+        const end = points[endIndex]
+        return start && end ? [start.x, start.y, start.z, end.x, end.y, end.z] : []
+      })
+    : points.slice(1).flatMap((point, index) => {
+        const start = points[index]
+        return [start.x, start.y, start.z, point.x, point.y, point.z]
+      })
+  if (segments.length < 6) return
+  const resolution = new THREE.Vector2()
+  gl.getSize(resolution)
+
+  const lineGeometry = new LineSegmentsGeometry()
+  lineGeometry.setPositions(segments)
+  const lineMaterial = new LineMaterial({
+    color,
+    linewidth: SLOPE_OUTLINE_LINEWIDTH,
+    resolution,
+    depthTest: false,
+    depthWrite: false,
+    toneMapped: false,
+  })
+  const line = new LineSegments2(lineGeometry, lineMaterial)
+  line.renderOrder = HOLE_CAP_RENDER_ORDER + 10
+  line.computeLineDistances()
+  sceneRef.current.add(line)
+  slopeLinesRef.current.push(line)
+}, [gl])
 const drawSlopeLines = useCallback((data: {
   topPoints: Array<{x: number, y: number, z: number}>,
   bottomPoints: Array<{x: number, y: number, z: number}>
+  topLines?: Array<[number, number]>
+  bottomLines?: Array<[number, number]>
+  topColor?: [number, number, number]
+  bottomColor?: [number, number, number]
 }) => {
   if (!sceneRef.current) {
     console.warn('[Canvas3D] drawSlopeLines: sceneRef或rendererRef为空');
@@ -2165,56 +2189,37 @@ const drawSlopeLines = useCallback((data: {
   }
   clearSlopeLines();
 
-  const { topPoints, bottomPoints } = data;
-  const size = new THREE.Vector2();
-  gl.getSize(size);
+  const { topPoints, bottomPoints, topLines, bottomLines, topColor, bottomColor } = data;
   if (topPoints.length >= 2) {
-    const topPositions: number[] = [];
-    topPoints.forEach(p => {
-      topPositions.push(p.x, p.y, p.z);
-    });
-
-    const topGeometry = new LineGeometry();
-    topGeometry.setPositions(topPositions);
-
-    const topMaterial = new LineMaterial({
-      color: 0x16a34a,
-      linewidth: 4,
-      resolution: size,
-      dashed: false
-    });
-
-    const topLine = new Line2(topGeometry, topMaterial);
-    topLine.computeLineDistances();
-    sceneRef.current.add(topLine);
-    slopeLinesRef.current.push(topLine);
+    addSlopeOverlayLine(
+      topPoints,
+      topLines,
+      getBackendLineColor(topColor, 0x16a34a)
+    )
   } else if (topPoints.length === 1) {
   }
   if (bottomPoints.length >= 2) {
-    const bottomPositions: number[] = [];
-    bottomPoints.forEach(p => {
-      bottomPositions.push(p.x, p.y, p.z);
-    });
-
-    const bottomGeometry = new LineGeometry();
-    bottomGeometry.setPositions(bottomPositions);
-
-    const bottomMaterial = new LineMaterial({
-      color: 0xff6600,
-      linewidth: 4,
-      resolution: size,
-      dashed: false
-    });
-
-    const bottomLine = new Line2(bottomGeometry, bottomMaterial);
-    bottomLine.computeLineDistances();
-    sceneRef.current.add(bottomLine);
-    slopeLinesRef.current.push(bottomLine);
+    addSlopeOverlayLine(
+      bottomPoints,
+      bottomLines,
+      getBackendLineColor(bottomColor, 0xff6600)
+    )
   } else if (bottomPoints.length === 1) {
   }
 
   invalidate();
-}, [clearSlopeLines]);
+}, [addSlopeOverlayLine, clearSlopeLines]);
+useEffect(() => {
+  const resolution = new THREE.Vector2(viewportSize.width, viewportSize.height)
+  const updateResolution = (line: Line2 | LineSegments2) => {
+    const material = line.material as LineMaterial
+    material.resolution.copy(resolution)
+    material.needsUpdate = true
+  }
+  slopeLinesRef.current.forEach(updateResolution)
+  boundaryLinesRef.current.forEach(updateResolution)
+  invalidate()
+}, [invalidate, viewportSize.height, viewportSize.width])
 
 const clearMeshBoundaryLines = useCallback(() => {
   if (!sceneRef.current) return;
@@ -2279,6 +2284,10 @@ const displayMeshBoundaryLines = useCallback((meshBoundaryData: MeshBoundaryLine
 useEffect(() => {
   if (!modelCutResultId || !modelCutResultUrl || !modelCutOutline) {
     appliedCutOutlineResultIdRef.current = null
+    clearSlopeLines()
+    clearSlopeBoundaryLines()
+    clearMeshBoundaryLines()
+    invalidate()
     return
   }
 
@@ -2286,12 +2295,12 @@ useEffect(() => {
     if (loadedModelUrlRef.current !== modelCutResultUrl) return
     if (appliedCutOutlineResultIdRef.current === modelCutResultId) return
 
-    const meshBoundaryLines: MeshBoundaryLineData[] = modelCutOutline.meshBoundaryLines.map((group) => ({
+    const meshBoundaryLines: MeshBoundaryLineData[] = (modelCutOutline.meshBoundaryLines ?? []).map((group) => ({
       points: group.points.map((point) => [...point]),
       lines: group.lines.map((line) => [...line]),
       color: [...group.color],
     }))
-    const slopeBoundaryLines: BoundaryLineData[] = modelCutOutline.slopeBoundaryLines.map((group) => ({
+    const slopeBoundaryLines: BoundaryLineData[] = (modelCutOutline.slopeBoundaryLines ?? []).map((group) => ({
       type: group.type,
       points: group.points.map((point) => [...point]),
       lines: group.lines.map((line) => [...line]),
@@ -2332,6 +2341,9 @@ useEffect(() => {
   const unsubscribe = eventBus.on("modelLoadComplete", applyCutOutline)
   return () => unsubscribe()
 }, [
+  clearMeshBoundaryLines,
+  clearSlopeBoundaryLines,
+  clearSlopeLines,
   displayMeshBoundaryLines,
   displaySlopeBoundaryLines,
   invalidate,
@@ -2529,8 +2541,9 @@ const generateMeshBoundaryLines = useCallback(async () => {
       const size = boundingBox.getSize(new THREE.Vector3())
       const cellSize = Math.max(Math.max(size.x, size.y, 1) / 160, 0.5)
       const buckets = new Map<string, SurfaceZGridPoint[]>()
+      const sampleStride = Math.max(1, Math.ceil(modelPositions.count / 120000))
 
-      for (let i = 0; i < modelPositions.count; i++) {
+      for (let i = 0; i < modelPositions.count; i += sampleStride) {
         tempVertex.fromBufferAttribute(modelPositions, i)
         tempVertex.applyMatrix4(modelWorldMatrix)
         const cellX = Math.floor(tempVertex.x / cellSize)
@@ -2548,7 +2561,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
       const index: SurfaceZGridIndex = {
         sourceUuid: modelSourceUuid,
         cellSize,
-        maxSearchRing: 10,
+        maxSearchRing: 12,
         buckets,
       }
       holeSurfaceZIndexRef.current = index
@@ -2594,62 +2607,12 @@ const generateMeshBoundaryLines = useCallback(async () => {
         }
       }
 
-      if (bestDistanceSq === Infinity) {
-        for (let i = 0; i < modelPositions.count; i++) {
-          tempVertex.fromBufferAttribute(modelPositions, i)
-          tempVertex.applyMatrix4(modelWorldMatrix)
-          const dx = tempVertex.x - x
-          const dy = tempVertex.y - y
-          const distanceSq = dx * dx + dy * dy
-          if (distanceSq < bestDistanceSq) {
-            bestDistanceSq = distanceSq
-            bestZ = tempVertex.z
-          }
-        }
-      }
       holeSurfaceZCacheRef.current.set(cacheKey, bestZ)
       return bestZ
     }
 
-    const findModelSurfacePoint = (point: THREE.Vector3, drillVector: THREE.Vector3) => {
+    const findModelSurfacePoint = (point: THREE.Vector3) => {
       if (!is3D || !plyMeshRef.current) return point.clone()
-
-      if (plyMeshRef.current instanceof THREE.Mesh && modelBounds) {
-        const raycaster = new THREE.Raycaster()
-        const searchDistance = modelMaxDimension * 2 + drillVector.length() * 2
-        const candidates: THREE.Vector3[] = []
-        const castTowardModel = (direction: THREE.Vector3, origin: THREE.Vector3) => {
-          const worldOrigin = sceneRef.current!.localToWorld(origin.clone())
-          const worldDirection = direction.clone().transformDirection(sceneRef.current!.matrixWorld)
-          raycaster.set(worldOrigin, worldDirection.normalize())
-          raycaster.near = 0
-          raycaster.far = searchDistance * 2
-          raycaster.intersectObject(plyMeshRef.current!, false).forEach((intersection) => {
-            candidates.push(sceneRef.current!.worldToLocal(intersection.point.clone()))
-          })
-        }
-
-        if (drillVector.lengthSq() > 1e-8) {
-          const inwardDirection = drillVector.clone().normalize()
-          const origin = point.clone().addScaledVector(inwardDirection, -searchDistance)
-          castTowardModel(inwardDirection, origin)
-        }
-
-        const verticalOrigin = new THREE.Vector3(
-          point.x,
-          point.y,
-          modelBounds.max.z + searchDistance
-        )
-        castTowardModel(new THREE.Vector3(0, 0, -1), verticalOrigin)
-
-        if (candidates.length > 0) {
-          candidates.sort((a, b) => a.distanceToSquared(point) - b.distanceToSquared(point))
-          const nearest = candidates[0]
-          const maximumSnapDistance = Math.max(modelMaxDimension * 0.15, drillVector.length() * 2, 0.5)
-          if (nearest.distanceTo(point) <= maximumSnapDistance) return nearest
-        }
-      }
-
       return new THREE.Vector3(point.x, point.y, findNearestModelZ(point.x, point.y, point.z))
     }
 
@@ -2700,7 +2663,7 @@ const generateMeshBoundaryLines = useCallback(async () => {
           : new THREE.Vector3(0, 0, -1)
         const renderedLength = designHoleDepth ?? sourceLength
         const renderedVector = drillDirection.clone().multiplyScalar(renderedLength)
-        const surfacePoint = findModelSurfacePoint(collar, renderedVector)
+        const surfacePoint = findModelSurfacePoint(collar)
         const surfaceOffset = THREE.MathUtils.clamp(modelMaxDimension * 0.00008, 0.01, 0.08)
         const adjustedCollar = surfacePoint.addScaledVector(drillDirection, -surfaceOffset)
         const adjustedBottom = adjustedCollar.clone().add(renderedVector)
@@ -2883,6 +2846,10 @@ const generateMeshBoundaryLines = useCallback(async () => {
     const drawSlopeLinesSub = eventBus.on('drawSlopeLines', (data: {
       topPoints: Array<{x: number, y: number, z: number}>,
       bottomPoints: Array<{x: number, y: number, z: number}>
+      topLines?: Array<[number, number]>
+      bottomLines?: Array<[number, number]>
+      topColor?: [number, number, number]
+      bottomColor?: [number, number, number]
     }) => {
       drawSlopeLines(data);
     });

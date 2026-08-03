@@ -9,9 +9,6 @@ type DetonationMode =
   | 'inter_row'
   | 'odd_even'
   | 'hole_by_hole'
-  | 'v_shaped'
-  | 'diagonal'
-  | 'wave'
 
 interface NetworkStore {
   // 数据状态

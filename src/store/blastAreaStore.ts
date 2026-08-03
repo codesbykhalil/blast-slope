@@ -40,6 +40,7 @@ interface ManualBoundaryRow {
   z: string;
   boundaryLine: string;
   boundaryType: ManualBoundaryTypeValue;
+  source?: 'manual' | 'recognized_crest_start' | 'recognized_crest_end';
 }
 
 type ManualBoundaryRowsAction =

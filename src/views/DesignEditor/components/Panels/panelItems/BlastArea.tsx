@@ -13,8 +13,15 @@ import eventBus from "~/utils/eventBus"
 import { useSelectionStore } from "~/store/selectionStore"
 import { useToolbarStore } from "~/store/toolbarStore"
 import { useBlastAreaStore } from "~/store/blastAreaStore"
+import { useModelStore } from "~/store/modelStore"
+import { useModelCutStore } from "~/store/modelCutStore"
 import { blastAreaApi, type BoundaryType, type ManualBoundaryPoint, type SaveBlastAreaRequest } from "~/api/blastArea"
 import { getFlaskApiUrl } from "~/utils/apiConfig"
+import {
+  extractBlastAreaOutline,
+  fetchOutlineSourceFile,
+  prepareAsciiPly,
+} from "~/utils/blastAreaOutlineClient"
 import { parseValidateAndSubmit } from "~/utils/blastAreaCsvImport"
 import { parseDxfBoundaryFile } from "~/utils/blastAreaDxfImport"
 import { showGlobalMessage } from "~/components/GlobalMessage/messageBus"
@@ -68,6 +75,7 @@ type BlastBoundaryLogicalGroup = {
 }
 
 type BlastBoundarySegType = BoundaryType
+const OUTLINE_RECOGNITION_ENABLED = false
 type ManualBoundaryField = "x" | "y" | "z" | "boundaryLine" | "boundaryType"
 type ManualBoundaryTypeValue = BoundaryType | "-"
 type ManualBoundaryRow = {
@@ -78,6 +86,7 @@ type ManualBoundaryRow = {
   z: string
   boundaryLine: string
   boundaryType: ManualBoundaryTypeValue
+  source?: "manual" | "recognized_crest_start" | "recognized_crest_end"
 }
 
 function normalizeManualBoundaryRows(rows: ManualBoundaryRow[]): ManualBoundaryRow[] {
@@ -184,6 +193,10 @@ function computeManualBoundaryRowsSignature(rows: ManualBoundaryRow[]): string {
   return computeBlastBoundaryConfigSignature(points)
 }
 
+function isRecognizedCrestEndpoint(row: ManualBoundaryRow): boolean {
+  return row.source === "recognized_crest_start" || row.source === "recognized_crest_end"
+}
+
 type BlastAreaMode = "full" | "manualOnly" | "tailOnly"
 
 type BlastAreaProps = {
@@ -205,6 +218,11 @@ export default function BlastArea({
   const selectionPoints = useSelectionStore((state) => state.points)
   const isSelectingPoints = useToolbarStore((state) => state.isSelectingPoints)
   const setIsSelectingPoints = useToolbarStore((state) => state.setIsSelectingPoints)
+  const hasOriginalOutlineSource = useModelStore((state) => Boolean(state.plyFile && /\.ply$/i.test(state.plyFile.name)))
+  const hasCutOutlineSource = useModelCutStore((state) => (
+    state.cutStatus === "success" && Boolean(state.result?.downloadUrl)
+  ))
+  const hasOutlineSourceModel = hasOriginalOutlineSource || hasCutOutlineSource
   const {
     coordTableData,
     slopeTopData,
@@ -240,6 +258,10 @@ export default function BlastArea({
   } = useBlastAreaStore()
   const [showConfirmDialog, setShowConfirmDialog] = useState(false)
   const [isSavingManualBoundary, setIsSavingManualBoundary] = useState(false)
+  const [isRecognizingOutline, setIsRecognizingOutline] = useState(false)
+  const [, setOutlineRecognitionMessage] = useState("")
+  const [, setOutlineSourceLabel] = useState("")
+  const outlineAbortRef = useRef<AbortController | null>(null)
   const [coordTablePage, setCoordTablePage] = useState(1)
   const [slopeTopPage, setSlopeTopPage] = useState(1)
   const [slopeBottomPage, setSlopeBottomPage] = useState(1)
@@ -334,6 +356,12 @@ export default function BlastArea({
     backgroundColor: "rgba(37, 99, 235, 0.08)",
     color: "#1e40af",
     boxShadow: "inset 0 1px 0 rgba(37, 99, 235, 0.08), inset 0 -1px 0 rgba(37, 99, 235, 0.08)"
+  }
+  const manualBoundaryRecognizedTableCellStyle: React.CSSProperties = {
+    ...manualBoundaryTableCellStyle,
+    backgroundColor: "#e8f0ff",
+    color: "#1f66ff",
+    fontWeight: 700,
   }
 
   const manualBoundaryTypeSelectStyle: React.CSSProperties = {
@@ -564,10 +592,19 @@ export default function BlastArea({
     return [...points, { ...points[0] }]
   }, [manualBoundaryRows])
   const validManualBoundaryPointCount = useMemo(
-    () => manualBoundaryRows.filter((row) => hasManualBoundaryCoordinates(row)).length,
+    () => manualBoundaryRows.filter((row) => !isRecognizedCrestEndpoint(row) && hasManualBoundaryCoordinates(row)).length,
     [manualBoundaryRows]
   )
-  const canDrawManualBoundaryPlane = validManualBoundaryPointCount >= 3 && !isSavingManualBoundary
+  const hasRecognizedCrestEndpoints = useMemo(() => (
+    upperBoundaryData.length >= 2 &&
+    manualBoundaryRows.some((row) => row.source === "recognized_crest_start") &&
+    manualBoundaryRows.some((row) => row.source === "recognized_crest_end")
+  ), [manualBoundaryRows, upperBoundaryData.length])
+  const canRecognizeModelOutline =
+    hasOutlineSourceModel && !isRecognizingOutline
+  const canDrawManualBoundaryPlane =
+    !isSavingManualBoundary &&
+    (hasRecognizedCrestEndpoints ? validManualBoundaryPointCount >= 2 : validManualBoundaryPointCount >= 3)
 
   const blastBoundarySegments = useMemo(() => {
     if (manualBoundaryLoopPoints.length < 4) return []
@@ -710,7 +747,7 @@ export default function BlastArea({
 
   const handleManualBoundaryChange = (id: number, field: ManualBoundaryField, value: string) => {
     const target = manualBoundaryRows.find((row) => row.id === id)
-    if (!target || target[field] === value) return
+    if (!target || isRecognizedCrestEndpoint(target) || target[field] === value) return
 
     pushManualBoundaryHistory(manualBoundaryRows)
     const nextRows = manualBoundaryRows.map((row) => {
@@ -783,7 +820,9 @@ export default function BlastArea({
 
   const handleManualBoundaryClear = () => {
     pushManualBoundaryHistory(manualBoundaryRows)
-    const nextRows = manualBoundaryRows.map((row) => ({
+    const nextRows = manualBoundaryRows
+      .filter((row) => !isRecognizedCrestEndpoint(row))
+      .map((row) => ({
         ...row,
         x: "",
         y: "",
@@ -792,9 +831,14 @@ export default function BlastArea({
       }))
     setManualBoundaryRows(nextRows)
     syncManualBoundarySegmentTypes(nextRows)
+    setUpperBoundaryData([])
+    setLowerBoundaryData([])
+    setSlopeTopData([])
+    setSlopeBottomData([])
     setBlastAreaPlaneAvailable(false)
     setShowBlastAreaPlane(false)
     setBlastAreaPlaneData(null)
+    eventBus.emit("drawSlopeLines", { topPoints: [], bottomPoints: [] })
     showGlobalMessage("success", "清空成功")
   }
 
@@ -827,6 +871,11 @@ export default function BlastArea({
       )
       setManualBoundaryRows(nextRows)
       syncManualBoundarySegmentTypes(nextRows)
+      setUpperBoundaryData([])
+      setLowerBoundaryData([])
+      setSlopeTopData([])
+      setSlopeBottomData([])
+      eventBus.emit("drawSlopeLines", { topPoints: [], bottomPoints: [] })
       setBlastAreaPlaneAvailable(false)
       setShowBlastAreaPlane(false)
       setBlastAreaPlaneData(null)
@@ -852,9 +901,12 @@ export default function BlastArea({
 
   const handleManualBoundaryAddPointOrLineImplemented = () => {
     pushManualBoundaryHistory(manualBoundaryRows)
-    setManualBoundaryRows((prev) =>
-      normalizeManualBoundaryRows([
-        ...prev,
+    setManualBoundaryRows((prev) => {
+      const editableRows = prev.filter((row) => !isRecognizedCrestEndpoint(row))
+      const recognizedStart = prev.find((row) => row.source === "recognized_crest_start")
+      const recognizedEnd = prev.find((row) => row.source === "recognized_crest_end")
+      return normalizeManualBoundaryRows([
+        ...editableRows,
         {
           id: prev.length + 1,
           controlPoint: prev.length + 1,
@@ -863,33 +915,72 @@ export default function BlastArea({
           z: "",
           boundaryLine: "",
           boundaryType: "-",
+          source: "manual",
         },
+        ...(recognizedStart ? [recognizedStart] : []),
+        ...(recognizedEnd ? [recognizedEnd] : []),
       ])
-    )
+    })
   }
 
   const handleManualBoundaryDrawPlaneImplemented = async () => {
     if (isSavingManualBoundary) return
     if (!canDrawManualBoundaryPlane) {
-      showGlobalMessage("error", "\u8bf7\u81f3\u5c11\u8f93\u5165 3 \u4e2a\u6709\u6548\u8fb9\u754c\u70b9")
+      showGlobalMessage("error", hasRecognizedCrestEndpoints
+        ? "请至少输入 2 个有效边界点"
+        : "请至少输入 3 个有效边界点")
       return
     }
 
-    const points = manualBoundaryRows
+    const toPoint = (row: ManualBoundaryRow): ManualBoundaryPoint | null => {
+      if (!hasManualBoundaryCoordinates(row)) return null
+      const z = Number(row.z || 0)
+      return {
+        id: row.controlPoint,
+        x: Number(row.x),
+        y: Number(row.y),
+        z: Number.isFinite(z) ? z : 0,
+        boundaryType: normalizeBoundaryType(row.boundaryType),
+      }
+    }
+    const editablePoints = manualBoundaryRows
+      .filter((row) => !isRecognizedCrestEndpoint(row))
       .map((row) => {
-        const x = Number(row.x)
-        const y = Number(row.y)
-        const z = Number(row.z || 0)
-        if (!hasManualBoundaryCoordinates(row)) return null
-        return {
-          id: row.controlPoint,
-          x,
-          y,
-          z: Number.isFinite(z) ? z : 0,
-          boundaryType: normalizeBoundaryType(row.boundaryType),
-        }
+        return toPoint(row)
       })
       .filter((point): point is ManualBoundaryPoint => Boolean(point))
+    const recognizedStart = manualBoundaryRows.find((row) => row.source === "recognized_crest_start")
+    const recognizedEnd = manualBoundaryRows.find((row) => row.source === "recognized_crest_end")
+    const usesRecognizedCrest = Boolean(hasRecognizedCrestEndpoints && recognizedStart && recognizedEnd)
+    let points: ManualBoundaryPoint[]
+
+    if (usesRecognizedCrest) {
+      const start = toPoint(recognizedStart!)
+      const end = toPoint(recognizedEnd!)
+      if (!start || !end || editablePoints.length < 2) {
+        showGlobalMessage("error", "识别坡顶线或手动边界点无效")
+        return
+      }
+      const crestInterior = upperBoundaryData
+        .slice(1, -1)
+        .reverse()
+        .map((point) => ({
+          id: 0,
+          x: point.x,
+          y: point.y,
+          z: point.z,
+          boundaryType: "VARIABLE" as BoundaryType,
+        }))
+      points = [
+        { ...start, boundaryType: "FREE_FACE" as BoundaryType },
+        ...editablePoints,
+        { ...end, boundaryType: "VARIABLE" as BoundaryType },
+        ...crestInterior,
+      ].map((point, index) => ({ ...point, id: index + 1 }))
+      points[points.length - 1].boundaryType = "VARIABLE"
+    } else {
+      points = editablePoints
+    }
 
     if (points.length < 3) {
       showGlobalMessage("error", "请至少输入 3 个有效边界点")
@@ -951,10 +1042,12 @@ export default function BlastArea({
     const segmentTypesForLoop = points.map((point) => normalizeBoundaryType(point.boundaryType))
 
     setCoordTableData(points.map((point) => ({ id: point.id, x: point.x, y: point.y })))
-    setUpperBoundaryData([])
-    setLowerBoundaryData([])
-    setSlopeTopData([])
-    setSlopeBottomData([])
+    if (!usesRecognizedCrest) {
+      setUpperBoundaryData([])
+      setLowerBoundaryData([])
+      setSlopeTopData([])
+      setSlopeBottomData([])
+    }
     setBlastBoundaryLoop({
       signature,
       slopeTopPoints: points,
@@ -982,8 +1075,10 @@ export default function BlastArea({
     setHasBoundaryLineModified(false)
     setBlastAreaPlaneAvailable(true)
     setShowBlastAreaPlane(true)
-    setShowSlopeLinesInCanvas(false)
-    eventBus.emit("drawSlopeLines", { topPoints: [], bottomPoints: [] })
+    setShowSlopeLinesInCanvas(usesRecognizedCrest)
+    if (!usesRecognizedCrest) {
+      eventBus.emit("drawSlopeLines", { topPoints: [], bottomPoints: [] })
+    }
     eventBus.emit("createBlastAreaClosedLoop", {
       slopeTopPoints: points,
       upperBoundaryPoints: [],
@@ -999,6 +1094,224 @@ export default function BlastArea({
     showGlobalMessage("success", "爆区保存并绘制成功")
   }
 
+  const handleRecognizeModelOutline = async () => {
+    if (isRecognizingOutline) return
+
+    const modelState = useModelStore.getState()
+    const cutState = useModelCutStore.getState()
+    let sourceFile: File | null = null
+    let sourceLabel = ""
+    outlineAbortRef.current?.abort()
+    const controller = new AbortController()
+    outlineAbortRef.current = controller
+    setIsRecognizingOutline(true)
+    let timedOut = false
+    const timeoutId = window.setTimeout(() => {
+      timedOut = true
+      controller.abort()
+    }, 5 * 60 * 1000)
+
+    try {
+      if (cutState.cutStatus === "success" && cutState.result?.downloadUrl) {
+        const filename = `cut-${cutState.result.resultId || "model"}.ply`
+        sourceFile = await fetchOutlineSourceFile(cutState.result.downloadUrl, filename, controller.signal)
+        sourceLabel = "剖切模型"
+      } else if (modelState.plyFile) {
+        sourceFile = modelState.plyFile
+        sourceLabel = "原始模型"
+      }
+
+      if (!sourceFile) {
+        showGlobalMessage("error", "未找到可用于识别的 PLY 模型")
+        return
+      }
+
+      setOutlineRecognitionMessage("正在准备模型")
+
+      const asciiPly = await prepareAsciiPly(sourceFile)
+      setOutlineRecognitionMessage("正在识别坡顶线")
+      const outline = await extractBlastAreaOutline(asciiPly, controller.signal)
+      if (!outline.upperBoundary) {
+        throw new Error("未识别到有效坡顶线")
+      }
+
+      const topPoints = outline.upperBoundary.points.map(([x, y, z], index) => ({ id: index + 1, x, y, z }))
+      const bottomPoints = (outline.lowerBoundary?.points ?? []).map(([x, y, z], index) => ({ id: index + 1, x, y, z }))
+      setUpperBoundaryData(topPoints)
+      setLowerBoundaryData(bottomPoints)
+      setSlopeTopData(topPoints.map((point) => ({ id: point.id, x: point.x, y: point.y })))
+      setSlopeBottomData(bottomPoints.map((point) => ({ id: point.id, x: point.x, y: point.y })))
+      const firstPoint = topPoints[0]
+      const lastPoint = topPoints[topPoints.length - 1]
+      pushManualBoundaryHistory(manualBoundaryRows)
+      const editableRows = manualBoundaryRows.filter((row) => !isRecognizedCrestEndpoint(row))
+      const recognizedRows = normalizeManualBoundaryRows([
+        ...editableRows,
+        {
+          id: 1,
+          controlPoint: 1,
+          x: String(firstPoint.x),
+          y: String(firstPoint.y),
+          z: String(firstPoint.z),
+          boundaryLine: "坡顶线",
+          boundaryType: "VARIABLE",
+          source: "recognized_crest_start",
+        },
+        {
+          id: editableRows.length + 2,
+          controlPoint: editableRows.length + 2,
+          x: String(lastPoint.x),
+          y: String(lastPoint.y),
+          z: String(lastPoint.z),
+          boundaryLine: "坡顶线",
+          boundaryType: "VARIABLE",
+          source: "recognized_crest_end",
+        },
+      ])
+      setManualBoundaryRows(recognizedRows)
+      syncManualBoundarySegmentTypes(recognizedRows)
+      setBlastAreaPlaneAvailable(false)
+      setShowBlastAreaPlane(false)
+      setBlastAreaPlaneData(null)
+      setOutlineSourceLabel(`${sourceLabel}: ${outline.filename}`)
+      setOutlineRecognitionMessage(`已识别坡顶线 ${topPoints.length} 个点`)
+      eventBus.emit("drawSlopeLines", {
+        topPoints,
+        bottomPoints,
+        topLines: outline.upperBoundary.lines,
+        bottomLines: outline.lowerBoundary?.lines,
+        topColor: outline.upperBoundary.color,
+        bottomColor: outline.lowerBoundary?.color,
+      })
+      showGlobalMessage("success", "坡顶线识别完成，请输入至少两个爆区补充点")
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError" && !timedOut) return
+      if (timedOut) {
+        const message = "坡顶线识别超时，请缩小模型或稍后重试"
+        setOutlineRecognitionMessage(message)
+        showGlobalMessage("error", message)
+        return
+      }
+      const message = error instanceof Error ? error.message : "坡顶线识别失败"
+      setOutlineRecognitionMessage(message)
+      showGlobalMessage("error", message)
+    } finally {
+      window.clearTimeout(timeoutId)
+      setIsRecognizingOutline(false)
+      outlineAbortRef.current = null
+    }
+  }
+
+  /* Legacy supplementary-boundary workflow removed in favor of the existing boundary table.
+  const handleDrawSmartBoundary = async () => {
+    if (isSavingManualBoundary) return
+    const crest = upperBoundaryData.map((point) => ({ x: point.x, y: point.y, z: point.z }))
+    const supplements = smartSupplementRows
+      .map(getSmartSupplementPoint)
+      .filter((point): point is { id: number; x: number; y: number; z: number } => point !== null)
+
+    if (crest.length < 2) {
+      showGlobalMessage("error", "请先识别有效坡顶线")
+      return
+    }
+    if (supplements.length < 2) {
+      showGlobalMessage("error", "请至少输入两个有效爆区补充点")
+      return
+    }
+
+    const forwardCost = distance2D(crest[crest.length - 1], supplements[0]) + distance2D(supplements[supplements.length - 1], crest[0])
+    const reversedSupplements = [...supplements].reverse()
+    const reverseCost = distance2D(crest[crest.length - 1], reversedSupplements[0]) + distance2D(reversedSupplements[reversedSupplements.length - 1], crest[0])
+    const orderedSupplements = reverseCost < forwardCost ? reversedSupplements : supplements
+    const combined = [
+      ...crest.map((point, index) => ({ id: index + 1, ...point, boundaryType: "VARIABLE" as BoundaryType })),
+      ...orderedSupplements.map((point, index) => ({
+        id: crest.length + index + 1,
+        x: point.x,
+        y: point.y,
+        z: point.z,
+        boundaryType: "FREE_FACE" as BoundaryType,
+      })),
+    ]
+    combined[combined.length - 1].boundaryType = "VARIABLE"
+
+    if (polygonArea(combined) <= 1e-6) {
+      showGlobalMessage("error", "爆区边界面积无效，请检查补充点位置")
+      return
+    }
+
+    const projectData = getProjectData()
+    const rawProjectId = projectData.id ?? ProjectManager.getProjectId()
+    const projectIdText = String(rawProjectId ?? "").trim()
+    if (!projectIdText) {
+      showGlobalMessage("error", "未获取到项目ID，请先创建项目")
+      return
+    }
+    const projectIdNumber = Number(projectIdText)
+    const projectId = /^\d+$/.test(projectIdText) && Number.isSafeInteger(projectIdNumber)
+      ? projectIdNumber
+      : projectIdText
+    const stakeNumber = projectData.pileNumber || ""
+    const areaName = projectData.workArea
+      ? stakeNumber ? `${projectData.workArea}-${stakeNumber}爆破` : `${projectData.workArea}爆破`
+      : projectData.projectName || sessionStorage.getItem("currentProjectTitle") || "爆区"
+    const payload: SaveBlastAreaRequest = {
+      projectId,
+      areaName,
+      stakeNumber,
+      geometries: combined.map((point, index) => ({
+        vertexIndex: point.id,
+        coordX: point.x,
+        coordY: point.y,
+        coordZ: point.z,
+        nextVertexIndex: combined[(index + 1) % combined.length].id,
+        boundaryType: segmentTypeLabelMap[point.boundaryType],
+      })),
+    }
+
+    setIsSavingManualBoundary(true)
+    try {
+      const response = await blastAreaApi.saveBlastArea(payload)
+      const result = response.data
+      if (typeof result?.code === "number" && result.code !== 0 && result.code !== 200) {
+        throw new Error(result.msg || "保存爆区失败")
+      }
+    } catch (error) {
+      const responseData = (error as { response?: { data?: { msg?: string; message?: string } } }).response?.data
+      showGlobalMessage("error", responseData?.msg || responseData?.message || (error instanceof Error ? error.message : "保存爆区失败"))
+      return
+    } finally {
+      setIsSavingManualBoundary(false)
+    }
+
+    const segmentTypes = combined.map((point) => point.boundaryType)
+    const signature = computeBlastBoundaryConfigSignature(combined.map((point) => ({ x: point.x, y: point.y })))
+    setCoordTableData(combined.map((point) => ({ id: point.id, x: point.x, y: point.y })))
+    setBlastBoundaryLoop({
+      signature,
+      slopeTopPoints: combined.slice(0, crest.length),
+      upperBoundaryPoints: combined.slice(crest.length),
+    })
+    setBoundaryConfig({ signature, segmentTypes })
+    setBlastAreaPlaneData({
+      points: combined,
+      segmentTypes,
+      holes: [],
+      highlightedHoleSeq: null,
+    })
+    setBlastAreaPlaneAvailable(true)
+    setShowBlastAreaPlane(true)
+    eventBus.emit("createBlastAreaClosedLoop", {
+      slopeTopPoints: combined.slice(0, crest.length),
+      upperBoundaryPoints: combined.slice(crest.length),
+      loopPoints: [...combined, combined[0]],
+      segmentTypes,
+    })
+    eventBus.emit("setBlastAreaClosedLoopVisible", true)
+    showGlobalMessage("success", "智能识别爆区保存并绘制成功")
+  }
+
+  */
   const handleSelectionModeChange = (modeId: string, group: string) => {
     setSelectedModes(prev => {
       if (prev.includes(modeId)) {
@@ -1283,33 +1596,14 @@ export default function BlastArea({
     }
   }, []);
   const handleDrawBlastArea = () => {
-
-    if (isSelectingPoints) {
-      setShowConfirmDialog(true);
-      return;
-    }
-    executeDrawBlastArea();
-  };
-  const executeDrawBlastArea = () => {
-
-    if (hasManualSelectionPoints) {
-
-      setIsSelectingPoints(false);
-      eventBus.emit('disableSlopePointSelection');
-      callBackendAPI();
-      return;
-    }
     if (!hasValidCoordData) return;
     eventBus.emit('markCoordinatePoints', coordTableData);
     console.log('发送爆区坐标点:', coordTableData);
   };
   const handleConfirmDialogOk = () => {
     setShowConfirmDialog(false);
-
     setIsSelectingPoints(false);
     eventBus.emit('disableSlopePointSelection');
-
-    executeDrawBlastArea();
   };
   const handleConfirmDialogCancel = () => {
     setShowConfirmDialog(false);
@@ -1400,12 +1694,42 @@ export default function BlastArea({
       setSegmentTypes([])
       setSelectedSegmentIndex(null)
       setShowConfirmDialog(false)
+      outlineAbortRef.current?.abort()
+      setIsRecognizingOutline(false)
+      setOutlineRecognitionMessage("")
+      setOutlineSourceLabel("")
       eventBus.emit('drawSlopeLines', { topPoints: [], bottomPoints: [] })
       eventBus.emit("setBlastAreaClosedLoopVisible", true)
     }
     const unsubscribe = eventBus.on('clearAllSceneArtifacts', handleClearAll)
     return () => unsubscribe()
   }, [resetState])
+  React.useEffect(() => {
+    const clearOutlineDraft = () => {
+      outlineAbortRef.current?.abort()
+      setIsRecognizingOutline(false)
+      setOutlineRecognitionMessage("")
+      setOutlineSourceLabel("")
+      setUpperBoundaryData([])
+      setLowerBoundaryData([])
+      setSlopeTopData([])
+      setSlopeBottomData([])
+      setManualBoundaryRows((rows) => normalizeManualBoundaryRows(
+        rows.filter((row) => !isRecognizedCrestEndpoint(row))
+      ))
+      setBlastAreaPlaneAvailable(false)
+      setShowBlastAreaPlane(false)
+      setBlastAreaPlaneData(null)
+      eventBus.emit("drawSlopeLines", { topPoints: [], bottomPoints: [] })
+    }
+    const unsubscribe = eventBus.on("clearModel", clearOutlineDraft)
+    const unsubscribeSourceChanged = eventBus.on("blastAreaOutlineSourceChanged", clearOutlineDraft)
+    return () => {
+      unsubscribe()
+      unsubscribeSourceChanged()
+      outlineAbortRef.current?.abort()
+    }
+  }, [])
   React.useEffect(() => {
     if (upperBoundaryData.length > 0 || lowerBoundaryData.length > 0) {
       hasReceivedBackendDataRef.current = true
@@ -1681,7 +2005,98 @@ export default function BlastArea({
             </Block>
 
           {}
+          {/* Legacy intelligent-recognition panel removed; recognition now uses the existing boundary table. */}
+          {/*
           <Block $style={{ marginBottom: "1rem" }} marginTop="0">
+            <Block marginBottom="0.75rem">
+              <Block $style={{ ...sectionTitleContainerStyle, marginBottom: "8px" } as any}>
+                <span style={sectionTitleBarStyle}></span>
+                <span style={sectionTitleStyle}>模型智能识别</span>
+              </Block>
+              <button
+                type="button"
+                onClick={() => { void handleRecognizeModelOutline() }}
+                disabled={!hasOutlineSourceModel || isRecognizingOutline}
+                className={css(hasOutlineSourceModel && !isRecognizingOutline ? primaryButtonStyle : primaryDisabledStyle)}
+                style={{ width: "100%", cursor: hasOutlineSourceModel && !isRecognizingOutline ? "pointer" : "not-allowed" }}
+              >
+                <span style={hasOutlineSourceModel && !isRecognizingOutline ? primaryButtonTextStyle : disabledTextStyle}>
+                  {isRecognizingOutline ? "正在识别..." : "智能识别坡顶线"}
+                </span>
+              </button>
+              {(outlineRecognitionMessage || upperBoundaryData.length > 0) && (
+                <div
+                  style={{
+                    marginTop: "8px",
+                    color: outlineRecognitionMessage.includes("失败") || outlineRecognitionMessage.includes("未识别") ? "#b91c1c" : "#475569",
+                    fontSize: "12px",
+                    lineHeight: 1.5,
+                  }}
+                >
+                  {outlineRecognitionMessage || `已识别坡顶线 ${upperBoundaryData.length} 个点`}
+                  {outlineSourceLabel ? ` (${outlineSourceLabel})` : ""}
+                </div>
+              )}
+
+              {upperBoundaryData.length >= 2 && (
+                <Block marginTop="10px">
+                  <Block $style={{ ...sectionTitleContainerStyle, marginBottom: "8px" } as any}>
+                    <span style={sectionTitleBarStyle}></span>
+                    <span style={sectionTitleStyle}>爆区补充点</span>
+                  </Block>
+                  <div style={{ ...blastAreaTableContainerStyle, overflow: "hidden" }}>
+                    <table style={blastAreaTableStyle}>
+                      <thead>
+                        <tr>
+                          <th style={{ ...manualBoundaryTableHeaderStyle, width: "18%" }}>序号</th>
+                          <th style={{ ...manualBoundaryTableHeaderStyle, width: "27%" }}>X</th>
+                          <th style={{ ...manualBoundaryTableHeaderStyle, width: "27%" }}>Y</th>
+                          <th style={{ ...manualBoundaryTableHeaderStyle, width: "28%" }}>Z</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {smartSupplementRows.map((row) => (
+                          <tr key={row.id}>
+                            <td style={manualBoundaryTableCellStyle}>{row.id}</td>
+                            {(["x", "y", "z"] as const).map((field) => (
+                              <td key={field} style={manualBoundaryTableCellStyle}>
+                                <input
+                                  type="text"
+                                  aria-label={`爆区补充点${row.id}${field}`}
+                                  value={row[field]}
+                                  onChange={(event) => updateSmartSupplementRow(row.id, field, event.currentTarget.value)}
+                                  style={manualBoundaryTableInputStyle}
+                                />
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div style={{ ...manualBoundaryControlRowStyle, marginTop: "8px" }}>
+                    <button type="button" onClick={addSmartSupplementRow} className={css(auxiliaryButtonStyle)}>
+                      <span style={auxiliaryButtonTextStyle}>添加补充点</span>
+                    </button>
+                  </div>
+                  <div style={{ ...manualBoundaryControlRowStyle, marginTop: "8px" }}>
+                    <button
+                      type="button"
+                      onClick={() => { void handleDrawSmartBoundary() }}
+                      disabled={!canDrawSmartBoundary}
+                      className={css(canDrawSmartBoundary ? primaryButtonStyle : primaryDisabledStyle)}
+                      style={{ width: "100%", cursor: canDrawSmartBoundary ? "pointer" : "not-allowed" }}
+                    >
+                      <span style={canDrawSmartBoundary ? primaryButtonTextStyle : disabledTextStyle}>
+                        {isSavingManualBoundary ? "保存中..." : "确认并绘制智能爆区"}
+                      </span>
+                    </button>
+                  </div>
+                </Block>
+              )}
+            </Block>
+
+          */}
             <div style={manualBoundaryImportActionsStyle}>
               <div style={manualBoundaryImportGroupStyle}>
                 <label className={css(manualBoundaryImportButtonStyle)}>
@@ -1728,16 +2143,19 @@ export default function BlastArea({
                 <tbody>
                   {manualBoundaryRows.map((row, rowIndex) => {
                     const hasCoordinates = hasManualBoundaryCoordinates(row)
+                    const isRecognizedEndpoint = isRecognizedCrestEndpoint(row)
                     const segmentIndex = manualBoundaryRows
                       .slice(0, rowIndex)
                       .filter((item) => hasManualBoundaryCoordinates(item)).length
                     const canSelectSegment =
-                      hasCoordinates && segmentIndex < blastBoundarySegments.length
+                      hasCoordinates && !isRecognizedEndpoint && segmentIndex < blastBoundarySegments.length
                     const isRowSelected =
                       canSelectSegment && selectedSegmentIndex === segmentIndex
-                    const rowCellStyle = isRowSelected
-                      ? manualBoundarySelectedTableCellStyle
-                      : manualBoundaryTableCellStyle
+                    const rowCellStyle = isRecognizedEndpoint
+                      ? manualBoundaryRecognizedTableCellStyle
+                      : isRowSelected
+                        ? manualBoundarySelectedTableCellStyle
+                        : manualBoundaryTableCellStyle
 
                     return (
                     <tr
@@ -1747,16 +2165,26 @@ export default function BlastArea({
                           selectBlastBoundarySegment(segmentIndex)
                         }
                       }}
-                      style={{ cursor: canSelectSegment ? "pointer" : "default" }}
+                      style={{
+                        cursor: canSelectSegment ? "pointer" : "default",
+                      }}
                     >
-                      <td style={rowCellStyle}>{row.controlPoint}</td>
+                      <td style={rowCellStyle}>
+                        {row.source === "recognized_crest_start"
+                          ? "起点"
+                          : row.source === "recognized_crest_end"
+                            ? "终点"
+                            : row.controlPoint}
+                      </td>
                       {(["x", "y", "z", "boundaryLine", "boundaryType"] as ManualBoundaryField[]).map((field) => {
                         return (
                           <td key={field} style={rowCellStyle}>
                             {field === "boundaryLine" ? (
-                              row.boundaryLine
+                              isRecognizedEndpoint ? "坡顶线" : row.boundaryLine
                             ) : field === "boundaryType" ? (
-                              hasCoordinates ? (
+                              isRecognizedEndpoint ? (
+                                null
+                              ) : hasCoordinates ? (
                                 <select
                                   aria-label={`手动边界控制点${row.controlPoint}边界类型`}
                                   value={row.boundaryType === "-" ? "VARIABLE" : row.boundaryType}
@@ -1780,9 +2208,12 @@ export default function BlastArea({
                                 aria-label={`手动边界控制点${row.controlPoint}${field}`}
                                 value={row[field]}
                                 onChange={(e) => handleManualBoundaryChange(row.id, field, e.target.value)}
+                                readOnly={isRecognizedEndpoint}
                                 onPointerDown={(e) => e.stopPropagation()}
                                 onClick={(e) => e.stopPropagation()}
-                                style={manualBoundaryTableInputStyle}
+                                style={isRecognizedEndpoint
+                                  ? { ...manualBoundaryTableInputStyle, color: "#1f66ff", fontWeight: 700 }
+                                  : manualBoundaryTableInputStyle}
                               />
                             )}
                           </td>
@@ -1838,6 +2269,21 @@ export default function BlastArea({
                   <div style={auxiliaryButtonTextStyle}>添加边界点/线</div>
                 </button>
               </div>
+              {OUTLINE_RECOGNITION_ENABLED && (
+              <div style={manualBoundaryControlRowStyle}>
+                <button
+                  type="button"
+                  onClick={() => { void handleRecognizeModelOutline() }}
+                  disabled={!canRecognizeModelOutline}
+                  className={css(canRecognizeModelOutline ? auxiliaryButtonStyle : auxiliaryDisabledStyle)}
+                  style={{ cursor: canRecognizeModelOutline ? "pointer" : "not-allowed" }}
+                >
+                  <div style={canRecognizeModelOutline ? auxiliaryButtonTextStyle : disabledTextStyle}>
+                    {isRecognizingOutline ? "正在识别..." : "智能识别坡顶坡脚线"}
+                  </div>
+                </button>
+              </div>
+              )}
               <div style={manualBoundaryControlRowStyle}>
                 <button
                   type="button"
@@ -1852,8 +2298,6 @@ export default function BlastArea({
                 </button>
               </div>
             </div>
-          </Block>
-          {}
           </Block>
           )}
           {showTailSections && (

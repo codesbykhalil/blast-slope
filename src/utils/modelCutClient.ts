@@ -116,13 +116,13 @@ function parseLineIndex(value: unknown, pointCount: number): ModelCutLineIndex |
 function parseColor(value: unknown, fallback: ModelCutColor): ModelCutColor {
   if (!Array.isArray(value) || value.length < 3) return fallback
   const color = value.slice(0, 3).map((channel) => Number(channel))
-  return color.every(Number.isFinite)
-    ? [
-        Math.max(0, Math.min(1, color[0])),
-        Math.max(0, Math.min(1, color[1])),
-        Math.max(0, Math.min(1, color[2])),
-      ]
-    : fallback
+  if (!color.every(Number.isFinite)) return fallback
+  const scale = Math.max(...color) > 1 ? 255 : 1
+  return [
+    Math.max(0, Math.min(1, color[0] / scale)),
+    Math.max(0, Math.min(1, color[1] / scale)),
+    Math.max(0, Math.min(1, color[2] / scale)),
+  ]
 }
 
 function parseLineGroup(value: unknown): ModelCutLineGroup | null {
