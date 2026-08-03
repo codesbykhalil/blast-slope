@@ -19,6 +19,8 @@
     "@layerhub-io/use-timer": "^0.1.1",
     "@mui/icons-material": "^6.4.8",
     "@mui/material": "^6.4.8",
+    "@react-three/drei": "^9.122.0",
+    "@react-three/fiber": "^8.18.0",
     "@reduxjs/toolkit": "^1.8.1",
     "@turf/helpers": "^7.3.5",
     "@turf/kinks": "^7.3.5",

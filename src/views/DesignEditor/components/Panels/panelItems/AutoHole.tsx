@@ -52,6 +52,7 @@ import {
   propertyLabelStyle,
   propertyPanelStyle,
   propertyRowStyle,
+  propertyToggleStyle,
 } from "~/styles/paramInputStyles"
 
 const DATA_INSUFFICIENT_MSG =
@@ -128,11 +129,6 @@ interface NormalizedHole {
   colInRow?: number
 }
 
-interface LayoutSpacingSnapshot {
-  holeSpacing: number
-  rowSpacing: number
-  source: "response" | "row-default" | "store" | "fallback"
-}
 const formatNumber = (value: number, digits: number = 1) =>
   Number.isFinite(value) ? Number(value).toFixed(digits) : ""
 
@@ -236,7 +232,6 @@ export default function AutoHole() {
   const [currentPage, setCurrentPage] = useState<number>(1)
   const pageSize = 10
   const [localInputs, setLocalInputs] = useState<Record<string, string>>({})
-  const [lastLayoutSpacing, setLastLayoutSpacing] = useState<LayoutSpacingSnapshot | null>(null)
   const upperBoundaryData = useBlastAreaStore((state) => state.upperBoundaryData)
   const coordTableData = useBlastAreaStore((state) => state.coordTableData)
   const blastBoundaryLoopSlopeTopPoints = useBlastAreaStore((state) => state.blastBoundaryLoopSlopeTopPoints)
@@ -407,6 +402,18 @@ export default function AutoHole() {
       setSelectedHoleIndex(null)
       setHasUnsavedChanges(false)
       setLastLayoutSpacing(null)
+      setHoleSpacingOverride(null)
+      setRowSpacingOverride(null)
+      setHoleSpacingDraft(null)
+      setRowSpacingDraft(null)
+      setFreeFaceSpacingOverride(null)
+      setPeripheralSpacingOverride(null)
+      setBufferSpacingOverride(null)
+      setSmoothLayerThicknessOverride(null)
+      setFreeFaceSpacingDraft(null)
+      setPeripheralSpacingDraft(null)
+      setBufferSpacingDraft(null)
+      setSmoothLayerThicknessDraft(null)
 
       resetBlastAreaState()
 
@@ -458,8 +465,37 @@ export default function AutoHole() {
         highlightIndex: highlightIndex ?? null,
       })
     },
-    []
+    [designHoleDepth]
   )
+  useEffect(() => {
+    if (designHoleDepth === null) return
+    setHoleTableData((current) => {
+      let changed = false
+      const next = current.map((hole) => {
+        const dx = hole.bottom.x - hole.collar.x
+        const dy = hole.bottom.y - hole.collar.y
+        const dz = hole.bottom.z - hole.collar.z
+        const sourceLength = Math.sqrt(dx * dx + dy * dy + dz * dz)
+        if (Math.abs(sourceLength - designHoleDepth) < 1e-6 && Math.abs(hole.height - designHoleDepth) < 1e-6) {
+          return hole
+        }
+        changed = true
+        const direction = sourceLength > 1e-6
+          ? { x: dx / sourceLength, y: dy / sourceLength, z: dz / sourceLength }
+          : { x: 0, y: 0, z: -1 }
+        return {
+          ...hole,
+          bottom: {
+            x: hole.collar.x + direction.x * designHoleDepth,
+            y: hole.collar.y + direction.y * designHoleDepth,
+            z: hole.collar.z + direction.z * designHoleDepth,
+          },
+          height: designHoleDepth,
+        }
+      })
+      return changed ? next : current
+    })
+  }, [designHoleDepth])
   useEffect(() => {
     if (!hasRestoredHoleData) return
     updateCanvasHoles(holeTableData, selectedHoleIndex)
@@ -474,7 +510,7 @@ export default function AutoHole() {
         if (!target) return prev
 
         if (field === "height") {
-          const newHeight = Number(value)
+          const newHeight = designHoleDepth ?? Number(value)
           if (!Number.isFinite(newHeight) || newHeight <= 0) {
             target.height = 0
           } else {
@@ -482,13 +518,18 @@ export default function AutoHole() {
             const dx = target.bottom.x - target.collar.x
             const dy = target.bottom.y - target.collar.y
             const dz = target.bottom.z - target.collar.z
-            const oldLen = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1
-            const scale = newHeight / oldLen
-            target.bottom = {
-              x: target.collar.x + dx * scale,
-              y: target.collar.y + dy * scale,
-              z: target.collar.z + dz * scale
-            }
+            const oldLen = Math.sqrt(dx * dx + dy * dy + dz * dz)
+            target.bottom = oldLen > 1e-6
+              ? {
+                  x: target.collar.x + dx * newHeight / oldLen,
+                  y: target.collar.y + dy * newHeight / oldLen,
+                  z: target.collar.z + dz * newHeight / oldLen,
+                }
+              : {
+                  x: target.collar.x,
+                  y: target.collar.y,
+                  z: target.collar.z - newHeight,
+                }
             target.height = newHeight
           }
         } else if (axis) {
@@ -498,13 +539,29 @@ export default function AutoHole() {
           const dx = target.bottom.x - target.collar.x
           const dy = target.bottom.y - target.collar.y
           const dz = target.bottom.z - target.collar.z
-          target.height = Math.sqrt(dx * dx + dy * dy + dz * dz)
+          const currentLength = Math.sqrt(dx * dx + dy * dy + dz * dz)
+          if (designHoleDepth !== null) {
+            target.bottom = currentLength > 1e-6
+              ? {
+                  x: target.collar.x + dx * designHoleDepth / currentLength,
+                  y: target.collar.y + dy * designHoleDepth / currentLength,
+                  z: target.collar.z + dz * designHoleDepth / currentLength,
+                }
+              : {
+                  x: target.collar.x,
+                  y: target.collar.y,
+                  z: target.collar.z - designHoleDepth,
+                }
+            target.height = designHoleDepth
+          } else {
+            target.height = currentLength
+          }
         }
         setHasUnsavedChanges(true)
         return next
       })
     },
-    []
+    [designHoleDepth]
   )
   const handleRowClick = useCallback(
     (index: number) => {
@@ -736,7 +793,7 @@ export default function AutoHole() {
   }
   const renderHoleParamInput = (
     label: string,
-    key: "rowCount" | "toleranceThreshold" | "adjustmentThreshold",
+    key: "toleranceThreshold" | "adjustmentThreshold" | "throwDirection",
     value: number,
     updateFunction: (value: number) => void,
     placeholder: string,
@@ -881,7 +938,6 @@ export default function AutoHole() {
       const permanentBoundarySpacing =
         selectedHoleMethod === "adaptive" ? Math.max(0, adjustmentThreshold) : undefined
 
-      setLastLayoutSpacing({ holeSpacing, rowSpacing, source: spacingSource })
       if (AUTO_HOLE_DEBUG) {
         console.info("[AutoHole] layout request", {
           spacingSource,
@@ -944,17 +1000,11 @@ export default function AutoHole() {
       const holesFlat = data.holes || []
       const responseHoleSpacing = firstFiniteNumber(data.hole_spacing, data.holeSpacing)
       const responseRowSpacing = firstFiniteNumber(data.row_spacing, data.rowSpacing)
-      const displaySpacing: LayoutSpacingSnapshot = {
-        holeSpacing: responseHoleSpacing ?? holeSpacing,
-        rowSpacing: responseRowSpacing ?? rowSpacing,
-        source: responseHoleSpacing !== null && responseRowSpacing !== null
-          ? "response"
-          : spacingSource,
-      }
-      setLastLayoutSpacing(displaySpacing)
+      const displayHoleSpacing = responseHoleSpacing ?? holeSpacing
+      const displayRowSpacing = responseRowSpacing ?? rowSpacing
       setParamValues({
-        holeSpacing: formatSpacingForDisplay(displaySpacing.holeSpacing),
-        rowSpacing: formatSpacingForDisplay(displaySpacing.rowSpacing),
+        holeSpacing: formatSpacingForDisplay(displayHoleSpacing),
+        rowSpacing: formatSpacingForDisplay(displayRowSpacing),
       })
       if (AUTO_HOLE_DEBUG) {
         console.info("[AutoHole] layout response parsed", {
@@ -968,7 +1018,10 @@ export default function AutoHole() {
             holeSpacing: data.holeSpacing,
             rowSpacing: data.rowSpacing,
           },
-          displaySpacing,
+          displaySpacing: {
+            holeSpacing: displayHoleSpacing,
+            rowSpacing: displayRowSpacing,
+          },
         })
       }
       const sortedLoop = getSortedTopUpperForBoundary({
@@ -983,7 +1036,7 @@ export default function AutoHole() {
           : []
       const zCollar =
         zsLoop.length > 0 ? zsLoop.reduce((a, b) => a + b, 0) / zsLoop.length : 0
-      const depth = 5
+      const depth = designHoleDepth
 
       const normalized = holesFlat.map((h, idx) =>
         normalizeHoleData(
@@ -1045,7 +1098,6 @@ export default function AutoHole() {
     hasValidData,
     upperBoundaryData,
     holeMethod,
-    rowCount,
     toleranceThreshold,
     adjustmentThreshold,
     blastBoundaryLoopSlopeTopPoints,
@@ -1195,17 +1247,6 @@ export default function AutoHole() {
             </Block>
           </Block>
 
-          {}
-          {holeMethod === 'row' && (
-            <Block marginBottom="0.75rem">
-              <Block $style={propertyPanelStyle}>
-                {renderHoleParamInput("布孔排数", "rowCount", rowCount, setRowCount, "0", "排")}
-                {renderHoleParamInput("容差阈值", "toleranceThreshold", toleranceThreshold, setToleranceThreshold, "10", "%", 100)}
-              </Block>
-            </Block>
-          )}
-
-          {}
           {holeMethod === 'adaptive' && (
             <Block marginBottom="0.75rem">
               <Block
@@ -1229,7 +1270,6 @@ export default function AutoHole() {
                   boxShadow: "0 2px 8px rgba(0, 0, 0, 0.12)",
                   padding: "2px",
                   overflow: "hidden",
-                  marginBottom: "8px"
                 }}
               >
                 <Block
@@ -1252,16 +1292,12 @@ export default function AutoHole() {
                     padding: "8px 0",
                     textAlign: "center",
                     cursor: "pointer",
-                    transition: "color 0.2s ease, font-weight 0.2s ease",
                     borderRadius: "18px",
                     color: adaptiveType !== "plum" ? "#ffffff" : "#000000",
                     fontSize: "12px",
                     fontWeight: adaptiveType !== "plum" ? 600 : 500,
                     position: "relative",
                     zIndex: 1,
-                    ":hover": {
-                      backgroundColor: adaptiveType !== "plum" ? "transparent" : "rgba(40, 85, 252, 0.08)"
-                    }
                   }}
                   onClick={() => {
                     if (isProcessing) return
@@ -1276,16 +1312,12 @@ export default function AutoHole() {
                     padding: "8px 0",
                     textAlign: "center",
                     cursor: "pointer",
-                    transition: "color 0.2s ease, font-weight 0.2s ease",
                     borderRadius: "18px",
                     color: adaptiveType === "plum" ? "#ffffff" : "#000000",
                     fontSize: "12px",
                     fontWeight: adaptiveType === "plum" ? 600 : 500,
                     position: "relative",
                     zIndex: 1,
-                    ":hover": {
-                      backgroundColor: adaptiveType === "plum" ? "transparent" : "rgba(40, 85, 252, 0.08)"
-                    }
                   }}
                   onClick={() => {
                     if (isProcessing) return
@@ -1295,11 +1327,68 @@ export default function AutoHole() {
                   梅花形布孔
                 </Block>
               </Block>
+            </Block>
+          )}
+
+              <Block
+                $style={{
+                  ...sectionTitleContainerStyle,
+                  marginBottom: "8px",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "6px",
+                }}
+              >
+                <div style={sectionTitleBarStyle} />
+                <span style={sectionTitleStyle}>布孔参数</span>
+              </Block>
+
+          <label
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "8px",
+              minHeight: "32px",
+              marginBottom: "8px",
+              color: "#475569",
+              fontSize: "12px",
+              fontWeight: 500,
+              cursor: isProcessing ? "not-allowed" : "pointer",
+            }}
+          >
+            <span style={{ flex: 1 }}>是否设置抛掷方向</span>
+            <input
+              type="checkbox"
+              checked={useThrowDirection}
+              disabled={isProcessing}
+              className={css(propertyToggleStyle)}
+              onChange={(event) => setUseThrowDirection(event.currentTarget.checked)}
+            />
+          </label>
+
+          {useThrowDirection && (
+            <Block $style={{ ...propertyPanelStyle, marginBottom: "8px" }}>
+              {renderHoleParamInput("抛掷方向", "throwDirection", throwDirection, setThrowDirection, "0", "°")}
+            </Block>
+          )}
+
+          <div style={{ height: "1px", margin: "0 0 8px", backgroundColor: "#eef2f7" }} />
+
+          {holeMethod === 'adaptive' && (
+            <Block $style={{ ...propertyPanelStyle, marginBottom: "8px" }}>
+              {renderHoleParamInput("永久边自适应孔距", "adjustmentThreshold", adjustmentThreshold, setAdjustmentThreshold, "0", "m")}
+            </Block>
+          )}
+
+          {}
+          {holeMethod === 'row' && (
+            <Block marginBottom="0.75rem">
               <Block $style={propertyPanelStyle}>
-                {renderHoleParamInput("永久边自适应孔距", "adjustmentThreshold", adjustmentThreshold, setAdjustmentThreshold, "0", "m")}
+                {renderHoleParamInput("容差阈值", "toleranceThreshold", toleranceThreshold, setToleranceThreshold, "10", "%", 100)}
               </Block>
             </Block>
           )}
+
           <div
             className={css((hasValidData && holeMethod && (holeMethod === 'row' || (holeMethod === 'adaptive' && adaptiveType))) ? primaryButtonStyle : primaryDisabledStyle)}
             onClick={(hasValidData && holeMethod && (holeMethod === 'row' || (holeMethod === 'adaptive' && adaptiveType)) && !isProcessing) ? () => { void handleAutoHole() } : undefined}
@@ -1320,7 +1409,6 @@ export default function AutoHole() {
             </Block>
           )}
 
-          {}
           {holeTableData.length > 0 && (
             <Block marginTop="1rem" marginBottom="0.75rem">
               <Block

@@ -1,10 +1,13 @@
 import React, { useState, useRef } from "react"
+import * as THREE from "three"
+import { PLYLoader } from "three/examples/jsm/loaders/PLYLoader"
+import { PLYExporter } from "three/examples/jsm/exporters/PLYExporter"
 import { Block } from "baseui/block"
 import { useStyletron } from "baseui"
 import { Slider } from "baseui/slider"
 import { Input, SIZE } from "baseui/input"
 import { createPortal } from "react-dom"
-import { Crosshair, Download, RotateCcw, Trash2, Undo2 } from "lucide-react"
+import { Download, RotateCcw, Trash2, Undo2 } from "lucide-react"
 import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft"
 import Scrollable from "~/components/Scrollable"
 import ConfirmDialog from "~/views/DesignEditor/components/ConfirmDialog"
@@ -16,7 +19,10 @@ import { useSiteConditionStore } from "~/store/siteConditionStore"
 import { useNetworkStore } from "~/store/networkStore"
 import { useModelCutStore } from "~/store/modelCutStore"
 import eventBus from "~/utils/eventBus"
-import { cutModel, uploadModelForCut } from "~/utils/modelCutClient"
+import {
+  cutModel,
+  uploadModelForCut,
+} from "~/utils/modelCutClient"
 import InteractiveButton from "~/components/Button/InteractiveButton"
 import { showGlobalMessage } from "~/components/GlobalMessage/messageBus"
 import {
@@ -40,6 +46,7 @@ import {
   propertyLabelStyle,
   propertyPanelStyle,
   propertyRowStyle,
+  propertyToggleStyle,
 } from "~/styles/paramInputStyles"
 import {
   tableCellStyle,
@@ -49,6 +56,34 @@ import {
 } from "~/styles/tableStyles"
 
 const MODEL_CUT_SUPPORTED_EXTENSIONS = new Set(["ply", "xyz", "txt", "csv"])
+type TerrainDisplayMode = "source" | "elevation" | "slope"
+type OrthographicView = "front" | "top" | "side"
+
+type ImportModelDetails = {
+  format: "PLY"
+  representation: "mesh" | "points"
+  vertexCount: number
+  renderedVertexCount: number
+  faceCount: number
+  hasFaces: boolean
+  hasVertexColors: boolean
+  hasNormals: boolean
+  bounds: { min: [number, number, number]; max: [number, number, number] }
+}
+
+type ImportFeedback = {
+  status: "idle" | "loading" | "success" | "error" | "info"
+  fileName?: string
+  fileSize?: number
+  details?: ImportModelDetails
+}
+
+const formatFileSize = (bytes: number) => {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B"
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${Number((bytes / 1024).toPrecision(3))} KB`
+  return `${Number((bytes / (1024 * 1024)).toPrecision(3))} MB`
+}
 
 const revokeBlobUrl = (url: string | null) => {
   if (url?.startsWith("blob:")) URL.revokeObjectURL(url)
@@ -141,6 +176,43 @@ const getInitialModelOpacity = () => {
   return Number.isFinite(savedOpacity) ? Math.max(0, Math.min(100, savedOpacity)) : 100
 }
 
+const getInitialCoordinateRecalibration = () => eventBus.getState("recalibrateCoordinateSystem") === true
+
+const recalibratePlyToProjectCoordinates = async (file: File) => {
+  const loader = new PLYLoader()
+  const geometry = loader.parse(await file.arrayBuffer())
+  // Source datasets are commonly Y-up. The project uses right-handed Z-up:
+  // x' = x, y' = -z, z' = y.
+  geometry.rotateX(Math.PI / 2)
+  geometry.computeBoundingSphere()
+
+  const hasFaces = Boolean(geometry.getIndex())
+  const material = hasFaces
+    ? new THREE.MeshBasicMaterial()
+    : new THREE.PointsMaterial({ size: 1 })
+  const object = hasFaces
+    ? new THREE.Mesh(geometry, material)
+    : new THREE.Points(geometry, material)
+  object.updateMatrixWorld(true)
+
+  try {
+    const exported = new PLYExporter().parse(object, () => undefined, {
+      binary: true,
+      littleEndian: true,
+    })
+    if (!(exported instanceof ArrayBuffer)) {
+      throw new Error("坐标重校准后无法生成 PLY 文件")
+    }
+    return new File([exported], file.name, {
+      type: file.type || "application/octet-stream",
+      lastModified: file.lastModified,
+    })
+  } finally {
+    geometry.dispose()
+    material.dispose()
+  }
+}
+
 export default function Import() {
   const [css] = useStyletron()
   const setIsSidebarOpen = useSetIsSidebarOpen()
@@ -150,6 +222,8 @@ export default function Import() {
   const uploadAbortRef = useRef<AbortController | null>(null)
   const cutAbortRef = useRef<AbortController | null>(null)
   const importLoadingRef = useRef(false)
+  const sourceFileRef = useRef<File | null>(null)
+  const processFileTokenRef = useRef(0)
   
   const { 
     fileType,
@@ -167,11 +241,28 @@ export default function Import() {
 
   const [showLoadingModal, setShowLoadingModal] = useState(false)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
+  const [importFeedback, setImportFeedback] = useState<ImportFeedback>({ status: "idle" })
+  const [loadingMessage, setLoadingMessage] = useState("正在导入模型")
   const [modelOpacity, setModelOpacity] = useState(getInitialModelOpacity)
   const [opacityInput, setOpacityInput] = useState(() => String(getInitialModelOpacity()))
+  const [recalibrateCoordinateSystem, setRecalibrateCoordinateSystem] = useState(getInitialCoordinateRecalibration)
+  const [terrainDisplayMode, setTerrainDisplayMode] = useState<TerrainDisplayMode>(() => {
+    const savedMode = eventBus.getState("terrainDisplayMode")
+    return savedMode === "elevation" || savedMode === "slope" ? savedMode : "source"
+  })
+  const [useOrthographicView, setUseOrthographicView] = useState(
+    () => eventBus.getState("useOrthographicView") === true
+  )
+  const [orthographicView, setOrthographicView] = useState<OrthographicView>(() => {
+    const savedView = eventBus.getState("orthographicView")
+    return savedView === "top" || savedView === "side" ? savedView : "front"
+  })
   const modelOpacityRef = useRef(modelOpacity)
   const hasModel = Boolean(plyFile || plyFileUrl)
   const hasRenderableModel = Boolean(plyFileUrl || modelCut.sample.length > 0)
+  const hasLoadedModel =
+    hasModel &&
+    (importFeedback.status === "success" || eventBus.getState("modelLoadStatus") === "complete")
 
   const clearLoadingTimers = () => {
     if (loadingFallbackTimerRef.current !== null) {
@@ -191,8 +282,13 @@ export default function Import() {
   }
 
   React.useEffect(() => {
-    const off = eventBus.on('modelLoadComplete', () => {
+    const off = eventBus.on('modelLoadComplete', (details?: ImportModelDetails) => {
       eventBus.emit('modelOpacityChanged', modelOpacityRef.current)
+      setImportFeedback((current) => ({
+        ...current,
+        status: "success",
+        details: details ?? current.details,
+      }))
       const shouldNotifyImportSuccess = importLoadingRef.current
       setTimeout(() => {
         finishLoading()
@@ -201,6 +297,10 @@ export default function Import() {
     })
     const offError = eventBus.on('modelLoadError', (error) => {
       console.error('[Import] 模型加载失败:', error)
+      setImportFeedback((current) => ({
+        ...current,
+        status: "error",
+      }))
       finishLoading()
       if (useModelCutStore.getState().cutStatus === "success") {
         useModelCutStore.getState().failCut("刨切结果模型加载失败")
@@ -208,7 +308,7 @@ export default function Import() {
       showGlobalMessage("error", "模型加载失败")
     })
     const offStatus = eventBus.on('modelLoadStatusChanged', (status) => {
-      if (status === 'complete') {
+      if (status === 'complete' && !importLoadingRef.current) {
         finishLoading()
       }
       if (status === 'error') {
@@ -226,12 +326,43 @@ export default function Import() {
     }
   }, [])
 
+  React.useEffect(() => {
+    const off = eventBus.on("terrainDisplayModeChanged", (mode: TerrainDisplayMode) => {
+      if (["source", "elevation", "slope"].includes(mode)) setTerrainDisplayMode(mode)
+    })
+    return off
+  }, [])
+
+  const updateTerrainDisplayMode = (mode: TerrainDisplayMode) => {
+    setTerrainDisplayMode(mode)
+    eventBus.setState("terrainDisplayMode", mode)
+  }
+
+  const updateOrthographicMode = (enabled: boolean) => {
+    setUseOrthographicView(enabled)
+    eventBus.setState("useOrthographicView", enabled)
+    eventBus.emit("standardViewRequested", enabled ? orthographicView : "isometric")
+  }
+
+  const updateOrthographicView = (view: OrthographicView) => {
+    setOrthographicView(view)
+    eventBus.setState("orthographicView", view)
+    if (useOrthographicView) eventBus.emit("standardViewRequested", view)
+  }
+
   const updateModelOpacity = (value: number, syncInput = true) => {
     const nextOpacity = Math.round(Math.max(0, Math.min(100, value)))
     modelOpacityRef.current = nextOpacity
     setModelOpacity(nextOpacity)
     if (syncInput) setOpacityInput(String(nextOpacity))
     eventBus.setState("modelOpacity", nextOpacity)
+  }
+
+  const updateCoordinateRecalibration = (enabled: boolean) => {
+    setRecalibrateCoordinateSystem(enabled)
+    eventBus.setState("recalibrateCoordinateSystem", enabled)
+    const sourceFile = sourceFileRef.current
+    if (sourceFile) void processFile(sourceFile, enabled, false)
   }
 
   const handleOpacityChange = (value: number[]) => {
@@ -256,7 +387,9 @@ export default function Import() {
     cutStore.setProjectEnabled(projectEnabled)
     cutStore.beginUpload()
     if (!MODEL_CUT_SUPPORTED_EXTENSIONS.has(extension)) {
-      cutStore.failUpload("该文件类型暂不支持选取设计区域")
+      cutStore.failUpload(
+        "该文件类型暂不支持选取设计区域"
+      )
       if (uploadAbortRef.current === controller) uploadAbortRef.current = null
       return
     }
@@ -291,7 +424,7 @@ export default function Import() {
   const handleToggleModelCutSelection = () => {
     if (modelCut.uploadStatus !== "success") return
     const sourceExtension = modelCut.filename?.toLowerCase().split(".").pop()
-    const selectionUsesSample = modelCut.projectEnabled || sourceExtension !== "ply"
+    const selectionUsesSample = modelCut.projectEnabled || !sourceExtension || sourceExtension !== "ply"
     if (selectionUsesSample && modelCut.sample.length === 0) {
       showGlobalMessage("error", "后端未返回抽样点，无法选取设计区域")
       return
@@ -323,8 +456,12 @@ export default function Import() {
       useModelCutStore.getState().completeCut(result)
       setPlyFileUrl(result.modelUrl)
       setFileType(FileType.MODEL)
+      eventBus.emit("blastAreaOutlineSourceChanged")
       eventBus.emit("startCanvasRendering")
-      showGlobalMessage("success", "设计区域生成成功")
+      showGlobalMessage(
+        "success",
+        "设计区域生成成功"
+      )
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return
       const message = error instanceof Error ? error.message : "模型刨切失败"
@@ -338,12 +475,23 @@ export default function Import() {
   const handleRestoreSourceModel = () => {
     if (!sourceModelUrl) return
     const sourceExtension = plyFile?.name.toLowerCase().split(".").pop()
+    if (sourceExtension === "ply") {
+      clearLoadingTimers()
+      importLoadingRef.current = false
+      setLoadingMessage("正在恢复模型")
+      setShowLoadingModal(true)
+      eventBus.setState("modelLoadStatus", "loading")
+      loadingFallbackTimerRef.current = window.setTimeout(() => {
+        finishLoading()
+      }, 30000)
+    }
     modelCut.setSelecting(false)
     modelCut.clearResult()
     setPlyFileUrl(sourceExtension === "ply" ? sourceModelUrl : null)
     setFileType(FileType.MODEL)
+    eventBus.emit("blastAreaOutlineSourceChanged")
     eventBus.emit("startCanvasRendering")
-    showGlobalMessage("success", "已恢复刨切前模型")
+    showGlobalMessage("success", "已恢复剖切前模型")
   }
 
   const handleDownloadCutModel = () => {
@@ -368,6 +516,7 @@ export default function Import() {
     useNetworkStore.getState().resetState()
     useModelCutStore.getState().setSelecting(false)
     useModelCutStore.getState().clearPoints()
+    eventBus.setState("meshBoundaryLinesData", [])
     eventBus.emit("clearAllSceneArtifacts")
   }
 
@@ -388,6 +537,13 @@ export default function Import() {
     modelOpacityRef.current = 100
     setModelOpacity(100)
     setOpacityInput("100")
+    setImportFeedback({ status: "idle" })
+    sourceFileRef.current = null
+    setRecalibrateCoordinateSystem(false)
+    eventBus.setState("recalibrateCoordinateSystem", false)
+    setUseOrthographicView(false)
+    eventBus.setState("useOrthographicView", false)
+    eventBus.emit("standardViewRequested", "isometric")
     eventBus.setState("modelOpacity", 100)
     useModelCutStore.getState().reset()
     resetModelState()
@@ -402,7 +558,37 @@ export default function Import() {
  * 处理文件上传并设置相关状态的函数
  * @param file - 用户上传的文件对象
  */
-const processFile = (file: File) => {
+  const processFile = async (sourceFile: File, recalibrate = recalibrateCoordinateSystem, rememberSource = true) => {
+  const processToken = ++processFileTokenRef.current
+  if (rememberSource) sourceFileRef.current = sourceFile
+  uploadAbortRef.current?.abort()
+  cutAbortRef.current?.abort()
+  const extension = sourceFile.name.toLowerCase().split('.').pop()
+  const shouldRecalibrate = recalibrate && extension === "ply"
+  setLoadingMessage(shouldRecalibrate ? "正在校准模型" : "正在导入模型")
+  if (shouldRecalibrate) {
+    importLoadingRef.current = true
+    setShowLoadingModal(true)
+  }
+
+  let file = sourceFile
+  if (shouldRecalibrate) {
+    try {
+      file = await recalibratePlyToProjectCoordinates(sourceFile)
+      if (processToken !== processFileTokenRef.current) return
+    } catch (error) {
+      if (processToken !== processFileTokenRef.current) return
+      setImportFeedback({
+        status: "error",
+        fileName: sourceFile.name,
+        fileSize: sourceFile.size,
+      })
+      finishLoading()
+      showGlobalMessage("error", error instanceof Error ? error.message : "坐标重校准失败")
+      return
+    }
+  }
+  if (processToken !== processFileTokenRef.current) return
   const previousModelState = useModelStore.getState()
   const projectEnabled = false
   new Set([previousModelState.plyFileUrl, previousModelState.sourceModelUrl]).forEach(revokeBlobUrl)
@@ -410,8 +596,14 @@ const processFile = (file: File) => {
   eventBus.emit('clearModel')
 
   const fileUrl = URL.createObjectURL(file)
-  const extension = file.name.toLowerCase().split('.').pop()
-  const canLoadDirectly = extension === 'ply'
+  const processedExtension = file.name.toLowerCase().split('.').pop()
+  const canLoadDirectly = processedExtension === 'ply'
+
+  setImportFeedback({
+    status: canLoadDirectly ? "loading" : "info",
+    fileName: file.name,
+    fileSize: file.size,
+  })
 
   importLoadingRef.current = canLoadDirectly
   setShowLoadingModal(canLoadDirectly)
@@ -435,7 +627,7 @@ const processFile = (file: File) => {
   setPlyFileUrl(canLoadDirectly ? fileUrl : null)
   setSourceModelUrl(fileUrl)
 
-  if (!fileType || fileType === FileType.NONE) setFileType(FileType.MODEL)
+  if (canLoadDirectly || !fileType || fileType === FileType.NONE) setFileType(FileType.MODEL)
 
   eventBus.emit('startCanvasRendering')
   void prepareModelForCut(file, projectEnabled)
@@ -447,30 +639,13 @@ const processFile = (file: File) => {
 const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
   const file = event.target.files?.[0]
   if (!file) return
-  processFile(file)
+   void processFile(file)
 }
 
   const modelCutReady = modelCut.uploadStatus === "success" && Boolean(modelCut.cloudId)
-  const canSelectModelCut = modelCutReady && hasModel && modelCut.cutStatus !== "loading"
+  const canSelectModelCut = modelCutReady && hasLoadedModel && modelCut.cutStatus !== "loading"
   const canRunModelCut =
     modelCutReady && modelCut.selectedPoints.length >= 3 && modelCut.cutStatus !== "loading"
-  const modelCutStatusText =
-    modelCut.uploadStatus === "loading"
-      ? "模型解析中..."
-      : modelCut.cutStatus === "loading"
-        ? "设计区域生成中..."
-        : modelCut.uploadStatus === "error" || modelCut.cutStatus === "error"
-          ? modelCut.error || "处理失败"
-          : modelCutReady
-            ? `准备完成 · ${modelCut.pointCount.toLocaleString()} 点`
-            : null
-  const modelCutStatusColor =
-    modelCut.uploadStatus === "error" || modelCut.cutStatus === "error"
-      ? buttonColors.danger
-      : modelCutReady
-        ? "#0f766e"
-        : "#94a3b8"
-
   const renderModelCutParamInput = (
     label: string,
     key: "alphaScale" | "smoothIterations" | "maxEdgeFactor",
@@ -563,10 +738,68 @@ const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
               onChange={handleFileSelect}
               style={{ display: "none" }}
             />
+
+            {importFeedback.status !== "idle" && (
+              <Block
+                aria-live="polite"
+                $style={{
+                  marginTop: "10px",
+                  padding: "8px 10px",
+                  borderLeft: `3px solid ${buttonColors.primary}`,
+                  backgroundColor: "#f8fafc",
+                  color: "#334155",
+                  fontSize: "11px",
+                  lineHeight: 1.5,
+                }}
+              >
+                {importFeedback.fileName && (
+                  <div>
+                    文件：{importFeedback.fileName}（{formatFileSize(importFeedback.fileSize ?? 0)}）
+                  </div>
+                )}
+                {importFeedback.details && (
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                      gap: "2px 10px",
+                      marginTop: "4px",
+                    }}
+                  >
+                    <span>格式：{importFeedback.details.format}</span>
+                    <span>
+                      结构：{importFeedback.details.representation === "mesh" ? "三角网格" : "点云"}
+                    </span>
+                    <span>顶点：{importFeedback.details.vertexCount.toLocaleString()}</span>
+                    <span>
+                      face：{importFeedback.details.hasFaces
+                        ? importFeedback.details.faceCount.toLocaleString()
+                        : "无"}
+                    </span>
+                    <span>仅顶点：{importFeedback.details.hasFaces ? "否" : "是"}</span>
+                    <span>顶点 RGB：{importFeedback.details.hasVertexColors ? "有" : "无"}</span>
+                    <span>法线：{importFeedback.details.hasNormals ? "有" : "无"}</span>
+                    <span style={{ gridColumn: "1 / -1" }}>
+                      尺寸：X {Number((importFeedback.details.bounds.max[0] - importFeedback.details.bounds.min[0]).toPrecision(4))}，
+                      Y {Number((importFeedback.details.bounds.max[1] - importFeedback.details.bounds.min[1]).toPrecision(4))}，
+                      Z {Number((importFeedback.details.bounds.max[2] - importFeedback.details.bounds.min[2]).toPrecision(4))}
+                    </span>
+                    {importFeedback.details.representation === "points" &&
+                      importFeedback.details.renderedVertexCount !== importFeedback.details.vertexCount && (
+                        <span>
+                          实际渲染：{importFeedback.details.renderedVertexCount.toLocaleString()}
+                        </span>
+                      )}
+                  </div>
+                )}
+              </Block>
+            )}
             
           
           </Block>
 
+          {hasLoadedModel && (
+            <>
           <Block marginTop="0.75rem">
             <Block $style={sectionTitleContainerStyle}>
               <span style={sectionTitleBarStyle}></span>
@@ -675,6 +908,173 @@ const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
               </Block>
             </Block>
 
+            <label
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "8px",
+                minHeight: "32px",
+                marginTop: "8px",
+                color: "#475569",
+                fontSize: "12px",
+                cursor: sourceFileRef.current?.name.toLowerCase().endsWith(".ply") && modelCut.uploadStatus !== "loading" ? "pointer" : "not-allowed",
+              }}
+            >
+              <span
+                style={{
+                  flex: 1,
+                  color: "#475569",
+                  fontSize: "12px",
+                  fontWeight: 500,
+                }}
+              >
+                是否重新校准坐标系
+              </span>
+              <input
+                type="checkbox"
+                checked={recalibrateCoordinateSystem}
+                disabled={!sourceFileRef.current?.name.toLowerCase().endsWith(".ply") || modelCut.uploadStatus === "loading" || modelCut.cutStatus === "loading"}
+                className={css(propertyToggleStyle)}
+                onChange={(event) => updateCoordinateRecalibration(event.currentTarget.checked)}
+              />
+            </label>
+
+            <label
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "8px",
+                minHeight: "32px",
+                marginTop: "8px",
+                color: "#475569",
+                fontSize: "12px",
+                fontWeight: 500,
+                cursor: hasRenderableModel ? "pointer" : "not-allowed",
+              }}
+            >
+              <span style={{ flex: 1 }}>是否采用正交视图</span>
+              <input
+                type="checkbox"
+                checked={useOrthographicView}
+                disabled={!hasRenderableModel}
+                className={css(propertyToggleStyle)}
+                onChange={(event) => updateOrthographicMode(event.currentTarget.checked)}
+              />
+            </label>
+
+            {useOrthographicView && (
+              <Block
+                $style={{
+                  display: "grid",
+                  gridTemplateColumns: "42px minmax(0, 1fr)",
+                  alignItems: "center",
+                  gap: "8px",
+                  marginTop: "4px",
+                }}
+              >
+                <span style={propertyLabelStyle}>视图</span>
+                <div
+                  role="group"
+                  aria-label="正交视图方向"
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+                    padding: "2px",
+                    borderRadius: "4px",
+                    backgroundColor: "#f1f5f9",
+                  }}
+                >
+                  {([
+                    ["front", "正视"],
+                    ["top", "俯视"],
+                    ["side", "侧视"],
+                  ] as Array<[OrthographicView, string]>).map(([view, label]) => {
+                    const active = orthographicView === view
+                    return (
+                      <button
+                        key={view}
+                        type="button"
+                        disabled={!hasRenderableModel}
+                        aria-pressed={active}
+                        onClick={() => updateOrthographicView(view)}
+                        style={{
+                          height: "28px",
+                          padding: "0 6px",
+                          border: 0,
+                          borderRadius: "3px",
+                          backgroundColor: active ? "#ffffff" : "transparent",
+                          color: hasRenderableModel ? (active ? "#111827" : "#64748b") : "#94a3b8",
+                          fontSize: "11px",
+                          fontWeight: active ? 600 : 500,
+                          cursor: hasRenderableModel ? "pointer" : "not-allowed",
+                          boxShadow: active ? "0 1px 2px rgba(15, 23, 42, 0.1)" : "none",
+                        }}
+                      >
+                        {label}
+                      </button>
+                    )
+                  })}
+                </div>
+              </Block>
+            )}
+
+
+            <Block
+              $style={{
+                display: "grid",
+                gridTemplateColumns: "42px minmax(0, 1fr)",
+                alignItems: "center",
+                gap: "8px",
+                marginTop: "8px",
+              }}
+            >
+              <span style={propertyLabelStyle}>着色</span>
+              <div
+                role="group"
+                aria-label="地形显示模式"
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+                  padding: "2px",
+                  borderRadius: "4px",
+                  backgroundColor: "#f1f5f9",
+                }}
+              >
+                {([
+                  ["source", "原色"],
+                  ["elevation", "高程"],
+                  ["slope", "坡度"],
+                ] as Array<[TerrainDisplayMode, string]>).map(([mode, label]) => {
+                  const active = terrainDisplayMode === mode
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      disabled={!hasRenderableModel}
+                      aria-pressed={active}
+                      onClick={() => updateTerrainDisplayMode(mode)}
+                      style={{
+                        height: "28px",
+                        padding: "0 6px",
+                        border: 0,
+                        borderRadius: "3px",
+                        backgroundColor: active ? "#ffffff" : "transparent",
+                        color: hasRenderableModel ? (active ? "#111827" : "#64748b") : "#94a3b8",
+                        fontSize: "11px",
+                        fontWeight: active ? 600 : 500,
+                        cursor: hasRenderableModel ? "pointer" : "not-allowed",
+                        boxShadow: active ? "0 1px 2px rgba(15, 23, 42, 0.1)" : "none",
+                      }}
+                    >
+                      {label}
+                    </button>
+                  )
+                })}
+              </div>
+            </Block>
+
+
+
             {hasModel && (
               <Block $style={{ display: "flex", gap: "8px", marginTop: "8px" }}>
                 <button
@@ -698,7 +1098,7 @@ const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
           <Block marginTop="1rem" marginBottom="0.75rem">
             <Block $style={sectionTitleContainerStyle}>
               <span style={sectionTitleBarStyle}></span>
-              <span style={sectionTitleStyle}>剖切三维模型</span>
+              <span style={sectionTitleStyle}>爆破区域智能识别</span>
             </Block>
 
             {/* 坐标模式暂时隐藏，当前导入文件统一按工程坐标处理。
@@ -753,20 +1153,6 @@ const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
             </Block>
             */}
 
-            {modelCutStatusText && (
-              <div
-                style={{
-                  marginBottom: "6px",
-                  color: modelCutStatusColor,
-                  fontSize: "11px",
-                  lineHeight: 1.5,
-                  overflowWrap: "anywhere",
-                }}
-              >
-                {modelCutStatusText}
-              </div>
-            )}
-
             <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "8px" }}>
               <button
                 type="button"
@@ -781,21 +1167,24 @@ const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
                   padding: "8px 12px",
                   borderRadius: "18px",
                   fontWeight: 600,
-                  color: modelCut.isSelecting ? "#ffffff" : "#334155",
-                  borderColor: modelCut.isSelecting ? "#0f766e" : "rgba(148, 163, 184, 0.32)",
-                  backgroundColor: modelCut.isSelecting ? "#0f766e" : "#ffffff",
+                  color: canSelectModelCut ? (modelCut.isSelecting ? "#ffffff" : "#334155") : "#9CA3AF",
+                  borderColor: canSelectModelCut
+                    ? (modelCut.isSelecting ? "#2563eb" : "rgba(148, 163, 184, 0.32)")
+                    : "#E5E7EB",
+                  backgroundColor: canSelectModelCut
+                    ? (modelCut.isSelecting ? "#2563eb" : "#ffffff")
+                    : "#E5E7EB",
                   cursor: canSelectModelCut ? "pointer" : "not-allowed",
-                  opacity: canSelectModelCut ? 1 : 0.7,
+                  opacity: 1,
                   ":hover": canSelectModelCut
                     ? {
-                        backgroundColor: modelCut.isSelecting ? "#115e59" : "#f8fafc",
-                        borderColor: modelCut.isSelecting ? "#115e59" : "rgba(148, 163, 184, 0.42)",
+                        backgroundColor: modelCut.isSelecting ? "#1d4ed8" : "#f8fafc",
+                        borderColor: modelCut.isSelecting ? "#1d4ed8" : "rgba(148, 163, 184, 0.42)",
                       }
                     : {},
                 })}
               >
-                <Crosshair size={14} style={{ marginRight: "5px" }} />
-                {modelCut.isSelecting ? "完成选取" : "开始选取"}
+                {modelCut.isSelecting ? "完成选取" : "选取爆区"}
               </button>
               {modelCut.selectedPoints.length > 0 && (
                 <>
@@ -906,6 +1295,8 @@ const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
               </div>
             )}
           </Block>
+            </>
+          )}
 
         </Block>
       </Scrollable>
@@ -966,7 +1357,7 @@ const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
               color: "#1a1a1a",
               marginBottom: "16px"
             }}>
-              正在导入模型
+              {loadingMessage}
             </div>
           </div>
         </div>,

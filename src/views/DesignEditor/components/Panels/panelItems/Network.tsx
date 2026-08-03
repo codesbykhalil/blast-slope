@@ -58,9 +58,14 @@ import {
   propertyLabelStyle,
   propertyPanelStyle,
   propertyRowStyle,
-  propertyToggleStyle,
 } from "~/styles/paramInputStyles"
 import { sidebarSelectOverrides } from "~/styles/selectStyles"
+
+const compactNetworkPropertyRowStyle = {
+  ...propertyRowStyle,
+  minHeight: "32px",
+  padding: "1px 0",
+}
 
 interface SelectOption {
   label: string
@@ -71,9 +76,6 @@ type FrontendDetonationMode =
   | "inter_row"
   | "odd_even"
   | "hole_by_hole"
-  | "v_shaped"
-  | "diagonal"
-  | "wave"
 
 interface AutoHolePersistedHole {
   index?: number
@@ -288,92 +290,28 @@ function readBlastAreaBoundaryData(): BlastAreaBoundaryData {
   }
 }
 
-function readFreeFacePoints(): number[][] {
-  const { points, segmentTypes } = readBlastAreaBoundaryData()
-  const pointCount = points.length
-  if (pointCount < 2) return []
-
-  const types = points.map((point, index) => segmentTypes[index] ?? point.boundaryType ?? "")
-  const freeSegmentCount = types.filter((type) => type === "FREE_FACE").length
-  if (freeSegmentCount === 0) return []
-
-  const startIndex = types.findIndex(
-    (type, index) => type === "FREE_FACE" && types[(index - 1 + pointCount) % pointCount] !== "FREE_FACE"
-  )
-  const traversalStart = startIndex >= 0 ? startIndex : 0
-  const runs: number[][][] = []
-  let currentRun: number[][] = []
-
-  for (let offset = 0; offset < pointCount; offset += 1) {
-    const index = (traversalStart + offset) % pointCount
-    if (types[index] !== "FREE_FACE") {
-      if (currentRun.length > 0) runs.push(currentRun)
-      currentRun = []
-      continue
-    }
-
-    const start = points[index]
-    const end = points[(index + 1) % pointCount]
-    if (currentRun.length === 0) currentRun.push([start.x, start.y])
-    currentRun.push([end.x, end.y])
-  }
-  if (currentRun.length > 0) runs.push(currentRun)
-
-  return runs.sort((a, b) => b.length - a.length)[0] ?? []
-}
-
 interface DetonationParameterState {
   inter_row_delay_ms: string
   sequence_delay_ms: string
   hole_delay_ms: string
-  step_delay_ms: string
-  center_col_top: string
-  axis_hit_ratio: string
-  delay_a_ms: string
-  delay_b_ms: string
-  center_delay_ms: string
-  pair_base_delay_ms: string
-  merge_same_time: boolean
-  col_stride: string
-  search_radius: string
-  max_span: string
-  max_holes_per_row: string
 }
 
 const DETONATION_OPTIONS: SelectOption[] = [
   { id: "inter_row", label: "排间顺序起爆" },
   { id: "odd_even", label: "排间奇偶起爆" },
   { id: "hole_by_hole", label: "逐孔蛇形起爆" },
-  { id: "v_shaped", label: "V型起爆" },
-  { id: "diagonal", label: "对角线起爆" },
-  { id: "wave", label: "波浪型起爆" },
 ]
 
 const MODE_TO_ALGORITHM: Record<FrontendDetonationMode, DetonationAlgorithm> = {
   inter_row: "INTER_ROW_SEQUENTIAL",
   odd_even: "ODD_EVEN_DET",
   hole_by_hole: "HOLE_BY_HOLE",
-  v_shaped: "V_SHAPED",
-  diagonal: "DIAGONAL",
-  wave: "WAVE",
 }
 
 const DEFAULT_DETONATION_PARAMS: DetonationParameterState = {
   inter_row_delay_ms: "25",
   sequence_delay_ms: "25",
   hole_delay_ms: "25",
-  step_delay_ms: "25",
-  center_col_top: "",
-  axis_hit_ratio: "28",
-  delay_a_ms: "20",
-  delay_b_ms: "25",
-  center_delay_ms: "0",
-  pair_base_delay_ms: "100",
-  merge_same_time: false,
-  col_stride: "1",
-  search_radius: "4.5",
-  max_span: "10",
-  max_holes_per_row: "12",
 }
 
 const preventWheelChange = (event: React.WheelEvent<HTMLInputElement>) => {
@@ -384,9 +322,6 @@ function coerceDetonationMode(value: unknown): FrontendDetonationMode {
   if (value === "row" || value === "INTER_ROW_SEQUENTIAL") return "inter_row"
   if (value === "ODD_EVEN_DET") return "odd_even"
   if (value === "HOLE_BY_HOLE") return "hole_by_hole"
-  if (value === "v" || value === "V_SHAPED") return "v_shaped"
-  if (value === "DIAGONAL") return "diagonal"
-  if (value === "wave" || value === "WAVE") return "wave"
   return DETONATION_OPTIONS.some((option) => option.id === value)
     ? value as FrontendDetonationMode
     : "inter_row"
@@ -429,36 +364,7 @@ function buildDetonationRequest(
     }
   }
 
-  if (algorithm === "V_SHAPED") {
-    return {
-      ...base,
-      center_col_top: params.center_col_top.trim() === "" ? null : readParamNumber(params.center_col_top, 0),
-      axis_hit_ratio: readParamNumber(params.axis_hit_ratio, 28) / 100,
-      delay_a_ms: readParamNumber(params.delay_a_ms, 20),
-      delay_b_ms: readParamNumber(params.delay_b_ms, 25),
-      center_delay_ms: readParamNumber(params.center_delay_ms, 0),
-      pair_base_delay_ms: readParamNumber(params.pair_base_delay_ms, 100),
-      merge_same_time: params.merge_same_time,
-    }
-  }
-
-  if (algorithm === "DIAGONAL") {
-    return {
-      ...base,
-      step_delay_ms: readParamNumber(params.step_delay_ms, 25),
-      col_stride: Math.max(1, Math.floor(readParamNumber(params.col_stride, 1))),
-      search_radius: readParamNumber(params.search_radius, 4.5),
-    }
-  }
-
-  const freeFacePoints = readFreeFacePoints()
-  return {
-    ...base,
-    free_face_points: freeFacePoints.length > 0 ? freeFacePoints : undefined,
-    max_span: readParamNumber(params.max_span, 10),
-    max_holes_per_row: Math.max(1, Math.floor(readParamNumber(params.max_holes_per_row, 12))),
-    step_delay_ms: readParamNumber(params.step_delay_ms, 25),
-  }
+  return base
 }
 
 export default function Network() {
@@ -492,6 +398,10 @@ export default function Network() {
     (sequencePage - 1) * sequencePageSize,
     sequencePage * sequencePageSize
   )
+
+  useEffect(() => {
+    if (detonationMode !== selectedMode) setDetonationMode(selectedMode)
+  }, [detonationMode, selectedMode, setDetonationMode])
 
   useEffect(() => {
     if (sequencePage > sequenceTotalPages) setSequencePage(sequenceTotalPages)
@@ -530,7 +440,7 @@ export default function Network() {
     placeholder: string,
     unit: string
   ) => (
-    <Block $style={propertyRowStyle}>
+    <Block $style={compactNetworkPropertyRowStyle}>
       <span style={propertyLabelStyle}>{label}</span>
       <Input
         value={String(networkParams[key])}
@@ -547,17 +457,6 @@ export default function Network() {
       />
     </Block>
   )
-  const renderMergeParam = () => (
-    <Block $style={propertyRowStyle}>
-      <span style={propertyLabelStyle}>合并同一时刻事件</span>
-      <input
-        type="checkbox"
-        checked={networkParams.merge_same_time}
-        onChange={(event) => setNetworkParams((prev) => ({ ...prev, merge_same_time: event.target.checked }))}
-        className={css(propertyToggleStyle)}
-      />
-    </Block>
-  )
   const renderAlgorithmParams = () => {
     if (selectedMode === "inter_row") {
       return renderParamInput("inter_row_delay_ms", "相邻排起爆时差", "25", "ms")
@@ -568,35 +467,7 @@ export default function Network() {
     if (selectedMode === "hole_by_hole") {
       return renderParamInput("hole_delay_ms", "逐孔时差", "25", "ms")
     }
-    if (selectedMode === "v_shaped") {
-      return (
-        <>
-          {renderParamInput("center_col_top", "首排中心孔", "自动", "列")}
-          {renderParamInput("axis_hit_ratio", "中轴命中阈值比例", "28", "%")}
-          {renderParamInput("delay_a_ms", "V型一级延时", "20", "ms")}
-          {renderParamInput("delay_b_ms", "V型二级延时", "25", "ms")}
-          {renderParamInput("center_delay_ms", "中心孔延时", "0", "ms")}
-          {renderParamInput("pair_base_delay_ms", "左右组起始延时", "100", "ms")}
-          {renderMergeParam()}
-        </>
-      )
-    }
-    if (selectedMode === "diagonal") {
-      return (
-        <>
-          {renderParamInput("step_delay_ms", "沿路径步进时差", "25", "ms")}
-          {renderParamInput("col_stride", "对角线步进列跨度", "1", "列")}
-          {renderParamInput("search_radius", "对角线追踪搜索半径", "4.5", "m")}
-        </>
-      )
-    }
-    return (
-      <>
-        {renderParamInput("step_delay_ms", "沿路径步进时差", "25", "ms")}
-        {renderParamInput("max_span", "波浪连线最大允许跨度", "10", "m")}
-        {renderParamInput("max_holes_per_row", "波浪每排最多参与孔数", "12", "个")}
-      </>
-    )
+    return null
   }
   useEffect(() => {
     const checkHolesData = () => {
@@ -1011,7 +882,7 @@ export default function Network() {
           </Block>
 
           {}
-          <Block marginBottom="0.75rem">
+          <Block marginBottom="0.5rem">
             <Select
               options={DETONATION_OPTIONS}
               value={DETONATION_OPTIONS.filter((option) => option.id === selectedMode)}
@@ -1029,8 +900,8 @@ export default function Network() {
             />
           </Block>
 
-          <Block marginBottom="0.75rem">
-            <Block $style={{ ...sectionTitleContainerStyle, marginBottom: "6px" }}>
+          <Block marginBottom="0.5rem">
+            <Block $style={{ ...sectionTitleContainerStyle, marginBottom: "4px" }}>
               <span style={sectionTitleBarStyle}></span>
               <span style={sectionTitleStyle}>起爆参数</span>
             </Block>

@@ -4,9 +4,6 @@ export type DetonationAlgorithm =
   | "INTER_ROW_SEQUENTIAL"
   | "ODD_EVEN_DET"
   | "HOLE_BY_HOLE"
-  | "V_SHAPED"
-  | "DIAGONAL"
-  | "WAVE"
 
 export interface DetonationNetworkHole {
   id: number | string
@@ -60,18 +57,6 @@ export interface DetonationNetworkRequest {
   inter_row_delay_ms?: number
   sequence_delay_ms?: number
   hole_delay_ms?: number
-  step_delay_ms?: number
-  center_col_top?: number | null
-  axis_hit_ratio?: number
-  delay_a_ms?: number
-  delay_b_ms?: number
-  center_delay_ms?: number
-  pair_base_delay_ms?: number
-  merge_same_time?: boolean
-  col_stride?: number
-  search_radius?: number
-  max_span?: number
-  max_holes_per_row?: number
 }
 
 function toFiniteNumber(value: unknown, fallback = 0) {
