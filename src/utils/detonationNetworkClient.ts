@@ -181,7 +181,13 @@ function normalizeDetonationNetworkResponse(value: unknown): DetonationNetworkRe
 }
 
 export async function postDetonationNetwork(payload: DetonationNetworkRequest): Promise<DetonationNetworkResponse> {
-  const response = await fetch(getSlopeLayoutApiUrl("/api/v1/detonation/layout"), {
+  const endpointByAlgorithm: Record<DetonationAlgorithm, string> = {
+    INTER_ROW_SEQUENTIAL: "/api/v1/detonation/inter-row-sequential",
+    ODD_EVEN_DET: "/api/v1/detonation/odd-even",
+    HOLE_BY_HOLE: "/api/v1/detonation/hole-by-hole",
+  }
+
+  const response = await fetch(getSlopeLayoutApiUrl(endpointByAlgorithm[payload.algorithm]), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
