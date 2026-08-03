@@ -1,4 +1,4 @@
-import { getSlopeLayoutApiUrl } from "~/utils/apiConfig"
+import { fetchSlopeLayoutApi, getSlopeLayoutApiUrl } from "~/utils/apiConfig"
 
 export interface ModelCutPoint {
   x: number
@@ -303,8 +303,13 @@ async function parseResponse(response: Response) {
   return root
 }
 
-export function resolveModelCutUrl(path: string) {
+export function resolveModelCutUrl(path: string, responseUrl?: string) {
   if (/^https?:\/\//i.test(path)) return path
+  if (responseUrl) {
+    const origin = new URL(responseUrl).origin
+    const cleanPath = path.startsWith("/") ? path : `/${path}`
+    return `${origin}${cleanPath}`
+  }
   return getSlopeLayoutApiUrl(path)
 }
 
@@ -323,7 +328,7 @@ export async function uploadModelForCut(
     formData.append("target_epsg", String(options.targetEpsg))
   }
 
-  const response = await fetch(getSlopeLayoutApiUrl("/api/v1/model-cut/upload"), {
+  const response = await fetchSlopeLayoutApi(getSlopeLayoutApiUrl("/api/v1/model-cut/upload"), {
     method: "POST",
     body: formData,
     signal,
@@ -355,7 +360,7 @@ export async function cutModel(
   request: ModelCutRequest,
   signal?: AbortSignal
 ): Promise<ModelCutResult> {
-  const response = await fetch(getSlopeLayoutApiUrl("/api/v1/model-cut/cut"), {
+  const response = await fetchSlopeLayoutApi(getSlopeLayoutApiUrl("/api/v1/model-cut/cut"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -378,8 +383,8 @@ export async function cutModel(
 
   return {
     resultId,
-    modelUrl: resolveModelCutUrl(modelPath),
-    downloadUrl: resolveModelCutUrl(downloadPath),
+    modelUrl: resolveModelCutUrl(modelPath, response.url),
+    downloadUrl: resolveModelCutUrl(downloadPath, response.url),
     method: String(data.method ?? ""),
     vertexCount: toFiniteNumber(data.vertex_count),
     faceCount: toFiniteNumber(data.face_count),

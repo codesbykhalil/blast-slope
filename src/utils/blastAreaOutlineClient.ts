@@ -1,7 +1,7 @@
 import * as THREE from "three"
 import { PLYExporter } from "three/examples/jsm/exporters/PLYExporter"
 import { PLYLoader } from "three/examples/jsm/loaders/PLYLoader"
-import { getSlopeLayoutApiUrl } from "~/utils/apiConfig"
+import { fetchSlopeLayoutApi, getSlopeLayoutApiUrl } from "~/utils/apiConfig"
 
 export type OutlinePoint = [number, number, number]
 export type OutlineLine = [number, number]
@@ -140,7 +140,7 @@ export async function fetchOutlineSourceFile(url: string, filename: string, sign
 export async function extractBlastAreaOutline(file: File, signal?: AbortSignal): Promise<BlastAreaOutlineResult> {
   const formData = new FormData()
   formData.append("ply_file", file, file.name)
-  const response = await fetch(getSlopeLayoutApiUrl("/api/v1/blast-area-planning/outline"), {
+  const response = await fetchSlopeLayoutApi(getSlopeLayoutApiUrl("/api/v1/blast-area-planning/outline"), {
     method: "POST",
     body: formData,
     signal,

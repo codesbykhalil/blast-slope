@@ -8,7 +8,7 @@
 const isDevelopment = import.meta.env.DEV || import.meta.env.MODE === 'development';
 
 const LOCAL_SLOPE_LAYOUT_BASE_URL = "http://127.0.0.1:8020"
-const REMOTE_SLOPE_LAYOUT_FALLBACK_URL = "http://bg.aiblast.cn:8020"
+const REMOTE_SLOPE_LAYOUT_FALLBACK_URL = "http://bg.aiblast.cn:9100"
 
 // 布孔和起爆网络统一直连 Python 算法服务，不经过 Spring 代理。
 const slopeLayoutFromEnv =
@@ -20,8 +20,8 @@ const slopeLayoutFromEnv =
 function slopeLayoutBaseRuntime(): string {
   if (slopeLayoutFromEnv) return slopeLayoutFromEnv
   if (isDevelopment) return LOCAL_SLOPE_LAYOUT_BASE_URL
-  if (typeof window !== "undefined" && window.location?.hostname) {
-    return `http://${window.location.hostname}:8020`
+  if (typeof window !== "undefined" && window.location?.origin) {
+    return window.location.origin
   }
   return REMOTE_SLOPE_LAYOUT_FALLBACK_URL
 }
@@ -96,6 +96,10 @@ export function getSlopeLayoutApiUrl(endpoint: string): string {
   const base = slopeLayoutBaseRuntime()
   const cleanEndpoint = endpoint.startsWith("/") ? endpoint : `/${endpoint}`
   return `${base}${cleanEndpoint}`
+}
+
+export async function fetchSlopeLayoutApi(url: string, init?: RequestInit): Promise<Response> {
+  return fetch(url, init)
 }
 
 // 导出当前环境信息

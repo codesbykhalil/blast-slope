@@ -5,7 +5,7 @@ import { Input, SIZE } from "baseui/input"
 import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft"
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
 import Scrollable from "~/components/Scrollable"
-import { useBlastAreaStore } from "~/store/blastAreaStore"
+import { DEFAULT_BENCH_HEIGHT_METERS, useBlastAreaStore } from "~/store/blastAreaStore"
 import {
   type BlastDesignParamGroupKey,
   type BlastDesignParamKey,
@@ -232,6 +232,8 @@ export default function AutoHole() {
   const [currentPage, setCurrentPage] = useState<number>(1)
   const pageSize = 10
   const [localInputs, setLocalInputs] = useState<Record<string, string>>({})
+  const [useThrowDirection, setUseThrowDirection] = useState(false)
+  const [throwDirection, setThrowDirection] = useState(0)
   const upperBoundaryData = useBlastAreaStore((state) => state.upperBoundaryData)
   const coordTableData = useBlastAreaStore((state) => state.coordTableData)
   const blastBoundaryLoopSlopeTopPoints = useBlastAreaStore((state) => state.blastBoundaryLoopSlopeTopPoints)
@@ -262,6 +264,15 @@ export default function AutoHole() {
   const resetAutoHoleState = useAutoHoleStore((state) => state.resetState)
   const rawHoleSpacing = String(paramValues.holeSpacing || "").trim()
   const rawRowSpacing = String(paramValues.rowSpacing || "").trim()
+  const configuredHoleDepth = firstFiniteNumber(designParams.mainBlastParams.holeDepth?.design)
+  const benchHeight = firstFiniteNumber(paramValues.benchHeight) ?? DEFAULT_BENCH_HEIGHT_METERS
+  const overDepthCoefficient = firstFiniteNumber(paramValues.superDepth)
+  const designHoleDepth =
+    configuredHoleDepth !== null && configuredHoleDepth > 0
+      ? configuredHoleDepth
+      : overDepthCoefficient !== null && overDepthCoefficient >= 0
+        ? benchHeight * (1 + overDepthCoefficient)
+        : null
   const recommendedHoleSpacing = formatSpacingForDisplay(RECOMMENDED_HOLE_SPACING)
   const recommendedRowSpacing = formatSpacingForDisplay(RECOMMENDED_ROW_SPACING)
   const nTopBoundary =
@@ -311,7 +322,6 @@ export default function AutoHole() {
       paramValues,
       recommendedHoleSpacing,
       recommendedRowSpacing,
-      lastLayoutSpacing,
       // 后端算法返回
       hasBackendHoleSpacing: rawHoleSpacing !== "",
       hasBackendRowSpacing: rawRowSpacing !== "",
@@ -320,7 +330,6 @@ export default function AutoHole() {
     paramValues,
     recommendedHoleSpacing,
     recommendedRowSpacing,
-    lastLayoutSpacing,
     rawHoleSpacing,
     rawRowSpacing,
   ])
@@ -401,19 +410,6 @@ export default function AutoHole() {
       setHasRestoredHoleData(true)
       setSelectedHoleIndex(null)
       setHasUnsavedChanges(false)
-      setLastLayoutSpacing(null)
-      setHoleSpacingOverride(null)
-      setRowSpacingOverride(null)
-      setHoleSpacingDraft(null)
-      setRowSpacingDraft(null)
-      setFreeFaceSpacingOverride(null)
-      setPeripheralSpacingOverride(null)
-      setBufferSpacingOverride(null)
-      setSmoothLayerThicknessOverride(null)
-      setFreeFaceSpacingDraft(null)
-      setPeripheralSpacingDraft(null)
-      setBufferSpacingDraft(null)
-      setSmoothLayerThicknessDraft(null)
 
       resetBlastAreaState()
 
@@ -925,7 +921,7 @@ export default function AutoHole() {
         selectedHoleMethod === "row" ? 3.0 : Math.max(1e-6, parseFloat(paramValues.minResistanceLine) || 3)
       const maxRows =
         selectedHoleMethod === "row" && rowCount > 0 ? Math.min(500, Math.floor(rowCount)) : 200
-      const spacingSource: LayoutSpacingSnapshot["source"] =
+      const spacingSource =
         selectedHoleMethod === "row"
           ? rawHoleSpacing && rawRowSpacing
             ? "store"
@@ -985,7 +981,7 @@ export default function AutoHole() {
         layoutDesignParams,
       })
 
-      if (!layoutResult.ok) {
+      if (layoutResult.ok === false) {
         console.warn("[AutoHole] 布孔服务返回失败", {
           message: layoutResult.message,
           holeSpacing,
@@ -1036,7 +1032,7 @@ export default function AutoHole() {
           : []
       const zCollar =
         zsLoop.length > 0 ? zsLoop.reduce((a, b) => a + b, 0) / zsLoop.length : 0
-      const depth = designHoleDepth
+      const depth = designHoleDepth ?? 0
 
       const normalized = holesFlat.map((h, idx) =>
         normalizeHoleData(
@@ -1116,6 +1112,8 @@ export default function AutoHole() {
     nTopBoundary,
     nUpperBoundary,
     adaptiveType,
+    rowCount,
+    designHoleDepth,
     updateCanvasHoles,
   ])
 

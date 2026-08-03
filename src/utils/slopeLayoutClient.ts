@@ -1,4 +1,4 @@
-import { getSlopeLayoutApiUrl } from "~/utils/apiConfig"
+import { fetchSlopeLayoutApi, getSlopeLayoutApiUrl } from "~/utils/apiConfig"
 import {
   buildBlastBoundaryLoopPolygon,
   buildBlastBoundaryLogicalGroups,
@@ -371,7 +371,7 @@ export async function postSlopeLayout(
     })
   }
 
-  const res = await fetch(built.url, {
+  const res = await fetchSlopeLayoutApi(built.url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(built.body),
