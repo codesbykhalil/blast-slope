@@ -25,6 +25,7 @@ export interface SaveSiteConditionRequest {
   perimeter_hole_diameter: number
   perimeter_charge_diameter: number
   perimeter_overdrill_coeff: number
+  slope_angle: number
   perimeter_type: string
   buffer_hole_diameter: number
   buffer_charge_diameter: number

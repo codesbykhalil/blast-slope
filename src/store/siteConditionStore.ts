@@ -9,7 +9,7 @@ export type MainHoleKey =
   | 'drillingAngle'
   | 'unitConsumption'
   | 'throwStrengthType'
-export type PerimeterHoleKey = 'diameter' | 'chargeDiameter' | 'overDepthCoefficient' | 'type'
+export type PerimeterHoleKey = 'diameter' | 'chargeDiameter' | 'overDepthCoefficient' | 'slopeAngle' | 'type'
 export type BufferHoleKey = 'diameter' | 'chargeDiameter' | 'overDepthCoefficient'
 
 export interface SiteConditionParams {
@@ -40,6 +40,7 @@ export const initialSiteConditionParams: SiteConditionParams = {
     diameter: '90',
     chargeDiameter: '50',
     overDepthCoefficient: '0.15',
+    slopeAngle: '30',
     type: 'presplit',
   },
   bufferHole: {
@@ -69,6 +70,7 @@ export const emptySiteConditionParams: SiteConditionParams = {
     diameter: '',
     chargeDiameter: '',
     overDepthCoefficient: '',
+    slopeAngle: '',
     type: '',
   },
   bufferHole: {
@@ -77,6 +79,29 @@ export const emptySiteConditionParams: SiteConditionParams = {
     overDepthCoefficient: '',
   },
 }
+
+const normalizeParams = (
+  params: Partial<SiteConditionParams> | undefined,
+  fallback: SiteConditionParams = initialSiteConditionParams
+): SiteConditionParams => ({
+  stepHeight: params?.stepHeight ?? fallback.stepHeight,
+  explosive: {
+    ...fallback.explosive,
+    ...params?.explosive,
+  },
+  mainHole: {
+    ...fallback.mainHole,
+    ...params?.mainHole,
+  },
+  perimeterHole: {
+    ...fallback.perimeterHole,
+    ...params?.perimeterHole,
+  },
+  bufferHole: {
+    ...fallback.bufferHole,
+    ...params?.bufferHole,
+  },
+})
 
 const cloneParams = (params: SiteConditionParams): SiteConditionParams => ({
   stepHeight: params.stepHeight,
@@ -148,6 +173,15 @@ export const useSiteConditionStore = create<SiteConditionStore>()(
     {
       name: 'site-condition-storage',
       getStorage: () => sessionStorage,
+      merge: (persistedState, currentState) => {
+        const persisted = persistedState as Partial<SiteConditionStore> | undefined
+
+        return {
+          ...currentState,
+          ...persisted,
+          params: normalizeParams(persisted?.params, currentState.params),
+        }
+      },
     }
   )
 )

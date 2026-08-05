@@ -43,7 +43,7 @@ import {
 type SectionKey = "step" | "explosive" | "mainHole" | "perimeterHole" | "bufferHole"
 type ExplosiveKey = "type" | "density" | "velocity" | "heat"
 type MainHoleKey = "diameter" | "chargeDiameter" | "densityCoefficient" | "drillingAngle" | "unitConsumption" | "throwStrengthType"
-type PerimeterHoleKey = "diameter" | "chargeDiameter" | "overDepthCoefficient" | "type"
+type PerimeterHoleKey = "diameter" | "chargeDiameter" | "overDepthCoefficient" | "slopeAngle" | "type"
 type BufferHoleKey = "diameter" | "chargeDiameter" | "overDepthCoefficient"
 
 type ParameterDesignState = SiteConditionParams
@@ -384,6 +384,7 @@ export default function SiteCondition() {
     { label: "周边孔炮孔直径", value: perimeterHole.diameter },
     { label: "周边孔炸药直径", value: perimeterHole.chargeDiameter },
     { label: "周边孔超深系数", value: perimeterHole.overDepthCoefficient },
+    { label: "周边孔边坡倾角", value: perimeterHole.slopeAngle },
     { label: "周边孔类型", value: perimeterHole.type },
     { label: "缓冲孔炮孔直径", value: bufferHole.diameter },
     { label: "缓冲孔炸药直径", value: bufferHole.chargeDiameter },
@@ -454,6 +455,7 @@ export default function SiteCondition() {
         perimeter_hole_diameter: toNumber(perimeterHole.diameter),
         perimeter_charge_diameter: toNumber(perimeterHole.chargeDiameter),
         perimeter_overdrill_coeff: toNumber(perimeterHole.overDepthCoefficient),
+        slope_angle: toNumber(perimeterHole.slopeAngle),
         perimeter_type: perimeterTypeLabels[perimeterHole.type] || perimeterHole.type,
         buffer_hole_diameter: toNumber(bufferHole.diameter),
         buffer_charge_diameter: toNumber(bufferHole.chargeDiameter),
@@ -661,6 +663,7 @@ export default function SiteCondition() {
               <InputRow label="炮孔直径" value={perimeterHole.diameter} onChange={(value) => setPerimeterHole({ ...perimeterHole, diameter: value })} unit="mm" />
               <InputRow label="炸药直径" value={perimeterHole.chargeDiameter} onChange={(value) => setPerimeterHole({ ...perimeterHole, chargeDiameter: value })} unit="mm" />
               <InputRow label="超深系数" value={perimeterHole.overDepthCoefficient} onChange={(value) => setPerimeterHole({ ...perimeterHole, overDepthCoefficient: value })} />
+              <InputRow label="边坡倾角" value={perimeterHole.slopeAngle} onChange={(value) => setPerimeterHole({ ...perimeterHole, slopeAngle: value })} unit="deg" />
               <NativeTableSelect
                 label="类型"
                 value={perimeterHole.type}
