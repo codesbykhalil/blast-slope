@@ -62,6 +62,7 @@ const AUTO_HOLE_DEBUG = false
 const BLAST_HOLE_COLOR_RGB: [number, number, number] = [37 / 255, 99 / 255, 235 / 255]
 const RECOMMENDED_HOLE_SPACING = 2.5 //推荐孔距值
 const RECOMMENDED_ROW_SPACING = 3.0  //推荐排距值
+let hasActivatedAutoHoleCanvasPreview = false
 
 const DESIGN_PARAM_GROUPS: Array<{
   key: BlastDesignParamGroupKey
@@ -226,6 +227,9 @@ export default function AutoHole() {
   const [isProcessing, setIsProcessing] = useState(false)
   const [holeTableData, setHoleTableData] = useState<NormalizedHole[]>([])
   const [hasRestoredHoleData, setHasRestoredHoleData] = useState(false)
+  const [isCanvasHolePreviewActive, setIsCanvasHolePreviewActive] = useState(
+    () => hasActivatedAutoHoleCanvasPreview
+  )
   const [selectedHoleIndex, setSelectedHoleIndex] = useState<number | null>(null)
   const holeTableRef = useRef<HTMLDivElement>(null)
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
@@ -408,6 +412,8 @@ export default function AutoHole() {
       setIsProcessing(false)
       setHoleTableData([])
       setHasRestoredHoleData(true)
+      hasActivatedAutoHoleCanvasPreview = false
+      setIsCanvasHolePreviewActive(false)
       setSelectedHoleIndex(null)
       setHasUnsavedChanges(false)
 
@@ -493,10 +499,9 @@ export default function AutoHole() {
     })
   }, [designHoleDepth])
   useEffect(() => {
-    if (!hasRestoredHoleData) return
+    if (!hasRestoredHoleData || !isCanvasHolePreviewActive) return
     updateCanvasHoles(holeTableData, selectedHoleIndex)
-    return () => updateCanvasHoles(holeTableData, null)
-  }, [hasRestoredHoleData, holeTableData, selectedHoleIndex, updateCanvasHoles])
+  }, [hasRestoredHoleData, holeTableData, isCanvasHolePreviewActive, selectedHoleIndex, updateCanvasHoles])
 
   const handleHoleFieldChange = useCallback(
     (rowIndex: number, field: "collar" | "bottom" | "height", axis?: "x" | "y" | "z", value?: string) => {
@@ -1061,6 +1066,8 @@ export default function AutoHole() {
 
       setHoleTableData(normalized)
       setHasRestoredHoleData(true)
+      hasActivatedAutoHoleCanvasPreview = true
+      setIsCanvasHolePreviewActive(true)
       setCurrentPage(1)
       setSelectedHoleIndex(null)
       setHasUnsavedChanges(false)
@@ -1211,7 +1218,6 @@ export default function AutoHole() {
                   if (isProcessing) return
                   setHoleMethod('row')
                   setAdaptiveType(null)
-                  void handleAutoHole('row', null)
                 }}
               >
                 按排布孔
@@ -1237,7 +1243,6 @@ export default function AutoHole() {
                   if (isProcessing) return
                   setHoleMethod('adaptive')
                   setAdaptiveType('rectangular')
-                  void handleAutoHole('adaptive', 'rectangular')
                 }}
               >
                 自适应布孔
