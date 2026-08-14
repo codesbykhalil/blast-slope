@@ -15,8 +15,10 @@ import { ChevronLeft, ChevronRight } from "baseui/icon";
 import { useRockStructureStore } from '~/store/rockStructureStore';
 import { useRockStructureFaceStore } from '~/store/rockStructureFaceStore';
 import { calculateApi } from '~/api/blastlevel2';
+import { rockParameterApi } from '~/api/rockParameter';
 import { toaster } from 'baseui/toast'
 import { useRockStrengthStore } from '~/store/rockStrengthStore';
+import { useSiteConditionStore } from '~/store/siteConditionStore';
 import { RadioGroup, Radio } from "baseui/radio";
 import { Input } from "baseui/input";
 import axios from "axios";
@@ -47,25 +49,13 @@ interface BlastGeotechnicalParams {
 }
 
 const BLAST_GEOTECHNICAL_STORAGE_KEY = 'blast-geotechnical-params';
+const DEFAULT_SLOPE_HEIGHT = 1.5;
+const DEFAULT_DISTURBANCE_FACTOR = 0;
 
-const BLAST_GEOTECHNICAL_PARAMS_MAP: Record<string, BlastGeotechnicalParams> = {
-  "非常易爆破": { internalFrictionAngle: "27", cohesion: "0.2" },
-  "易爆破": { internalFrictionAngle: "27", cohesion: "0.2" },
-  "较易爆破": { internalFrictionAngle: "32", cohesion: "0.5" },
-  "一般": { internalFrictionAngle: "46", cohesion: "1.2" },
-  "较难爆破": { internalFrictionAngle: "55", cohesion: "1.7" },
-  "难爆破": { internalFrictionAngle: "55", cohesion: "1.7" },
-  "非常难爆破": { internalFrictionAngle: "60", cohesion: "2.1" },
-};
-
-const normalizeBlastLevel = (level: string) => level.replace(/\s/g, "");
-
-const getBlastGeotechnicalParams = (level: string): BlastGeotechnicalParams => {
-  return BLAST_GEOTECHNICAL_PARAMS_MAP[normalizeBlastLevel(level)] || {
-    internalFrictionAngle: "",
-    cohesion: "",
-  };
-};
+const formatCalculatedNumber = (value: number, digits = 2) => {
+  if (!Number.isFinite(value)) return "";
+  return Number(value.toFixed(digits)).toString();
+}
 
 const syncBlastGeotechnicalParams = (params: BlastGeotechnicalParams) => {
   try {
@@ -162,13 +152,10 @@ export default function () {
       return "";
     }
   });
-  const [internalFrictionAngle, setInternalFrictionAngle] = useState<string>(() => {
-    return getBlastGeotechnicalParams(readStoredBlastLevel()).internalFrictionAngle;
-  });
-  const [cohesion, setCohesion] = useState<string>(() => {
-    return getBlastGeotechnicalParams(readStoredBlastLevel()).cohesion;
-  });
+  const [internalFrictionAngle, setInternalFrictionAngle] = useState<string>("");
+  const [cohesion, setCohesion] = useState<string>("");
   const [dataValueUsing, setDataValueUsing] = useState("");
+  const stepHeight = useSiteConditionStore((state) => state.params.stepHeight);
   const rockStrengthStr = useRockStrengthStore((state) => state.selectedStrength);
   const rockStrength = rockStrengthStr
     ? parseFloat(rockStrengthStr.replace(/[^\d.-]/g, ''))
@@ -183,6 +170,7 @@ export default function () {
   }
 
   const ucs = Number(Number(rockStrength) * 1000000);
+  const slopeHeight = Number(stepHeight) > 0 ? Number(stepHeight) : DEFAULT_SLOPE_HEIGHT;
   const structureScore = String(rockStructureStore);
   const structuralPlaneScore = Number(totalScore);
   useEffect(() => {
@@ -242,10 +230,50 @@ export default function () {
   }, [rockId, ucs, structureScore, structuralPlaneScore]);
 
   useEffect(() => {
-    const params = getBlastGeotechnicalParams(blastLevel);
-    setInternalFrictionAngle(params.internalFrictionAngle);
-    setCohesion(params.cohesion);
-  }, [blastLevel]);
+    const calculateGeotechnicalParams = async () => {
+      if (!rockId || !(rockStrength > 0) || !(Number(rockStructureStore) > 0) || !(structuralPlaneScore > 0)) {
+        setInternalFrictionAngle("");
+        setCohesion("");
+        return;
+      }
+
+      try {
+        const response = await rockParameterApi.calculate({
+          rock_type_id: rockId,
+          ucs: rockStrength,
+          structure_score: Number(rockStructureStore),
+          structural_plane_score: structuralPlaneScore,
+          slope_height: slopeHeight,
+          D: DEFAULT_DISTURBANCE_FACTOR,
+        });
+        const result = response.data;
+
+        if (!result.success || !result.data) {
+          throw new Error(result.message || "Hoek-Brown 参数计算失败");
+        }
+
+        const friction = result.data.internal_friction_angle_deg;
+        const cohesionMpa = result.data.cohesion_mpa;
+
+        if (typeof friction === "number" && typeof cohesionMpa === "number") {
+          setInternalFrictionAngle(formatCalculatedNumber(friction));
+          setCohesion(formatCalculatedNumber(cohesionMpa));
+        } else {
+          setInternalFrictionAngle("");
+          setCohesion("");
+          console.warn(result.data.hoek_brown_equivalent_parameters_message || "未返回等效 c、φ");
+        }
+      } catch (error: any) {
+        setInternalFrictionAngle("");
+        setCohesion("");
+        const message = error?.response?.data?.message || error?.message || "Hoek-Brown 参数计算失败";
+        console.error("Hoek-Brown 等效参数计算失败:", error);
+        toaster.negative(message);
+      }
+    };
+
+    calculateGeotechnicalParams();
+  }, [rockId, rockStrength, rockStructureStore, structuralPlaneScore, slopeHeight]);
 
   useEffect(() => {
     syncBlastGeotechnicalParams({
