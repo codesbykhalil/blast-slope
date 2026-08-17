@@ -5,6 +5,7 @@ import {
   type BlastAreaPlaneHole,
   type BlastAreaPlaneSegmentType,
 } from "~/store/blastAreaStore"
+import { useAutoHoleStore } from "~/store/autoHoleStore"
 import { Z_INDEX } from "~/constants/zIndex"
 
 type SegmentType = BlastAreaPlaneSegmentType
@@ -100,12 +101,13 @@ export default function Canvas2D() {
   const [highlightPulse, setHighlightPulse] = useState<HoleHighlightPulse | null>(null)
   const [selectedSegmentIndex, setSelectedSegmentIndex] = useState<number | null>(null)
   const [segmentPopover, setSegmentPopover] = useState<SegmentPopover | null>(null)
-
   const blastAreaPlaneOpen = useBlastAreaStore((state) => state.blastAreaPlaneOpen)
   const blastAreaPlaneAvailable = useBlastAreaStore((state) => state.blastAreaPlaneAvailable)
   const blastAreaPlaneData = useBlastAreaStore((state) => state.blastAreaPlaneData)
   const setBlastAreaPlaneHoles = useBlastAreaStore((state) => state.setBlastAreaPlaneHoles)
   const setBlastAreaPlaneSegmentType = useBlastAreaStore((state) => state.setBlastAreaPlaneSegmentType)
+  const useThrowDirection = useAutoHoleStore((state) => state.useThrowDirection)
+  const throwDirection = useAutoHoleStore((state) => state.throwDirection)
 
   const syncSelectedSegmentPopover = useCallback((index: number) => {
     const canvas = canvasRef.current
@@ -452,6 +454,89 @@ export default function Canvas2D() {
       ctx.restore()
     })
 
+    if (useThrowDirection && Number.isFinite(throwDirection)) {
+      const normalizedDirection = ((throwDirection % 360) + 360) % 360
+      const radians = (normalizedDirection * Math.PI) / 180
+      const vectorX = Math.sin(radians)
+      const vectorY = -Math.cos(radians)
+      const center = toScreen({
+        x: (minX + maxX) / 2,
+        y: (minY + maxY) / 2,
+      })
+      const arrowLength = Math.max(56, Math.min(drawWidth, drawHeight) * 0.28)
+      const startX = center.x
+      const startY = center.y
+      const endX = center.x + vectorX * arrowLength
+      const endY = center.y + vectorY * arrowLength
+      const headLength = Math.max(14, Math.min(22, arrowLength * 0.24))
+      const headHalfWidth = Math.max(7, Math.min(12, arrowLength * 0.12))
+      const normalX = -vectorY
+      const normalY = vectorX
+      const headBaseX = endX - vectorX * headLength
+      const headBaseY = endY - vectorY * headLength
+      const headLeftX = headBaseX + normalX * headHalfWidth
+      const headLeftY = headBaseY + normalY * headHalfWidth
+      const headRightX = headBaseX - normalX * headHalfWidth
+      const headRightY = headBaseY - normalY * headHalfWidth
+
+      ctx.save()
+      ctx.lineCap = "round"
+      ctx.lineJoin = "round"
+      ctx.shadowColor = "rgba(15, 23, 42, 0.16)"
+      ctx.shadowBlur = 8
+      ctx.shadowOffsetY = 2
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.95)"
+      ctx.lineWidth = 7
+      ctx.beginPath()
+      ctx.moveTo(startX, startY)
+      ctx.lineTo(headBaseX, headBaseY)
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.moveTo(endX, endY)
+      ctx.lineTo(headLeftX, headLeftY)
+      ctx.lineTo(headRightX, headRightY)
+      ctx.closePath()
+      ctx.fillStyle = "rgba(255, 255, 255, 0.95)"
+      ctx.fill()
+
+      ctx.strokeStyle = "#f97316"
+      ctx.fillStyle = "#f97316"
+      ctx.lineWidth = 3.5
+      ctx.beginPath()
+      ctx.moveTo(startX, startY)
+      ctx.lineTo(headBaseX, headBaseY)
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.moveTo(endX, endY)
+      ctx.lineTo(headLeftX, headLeftY)
+      ctx.lineTo(headRightX, headRightY)
+      ctx.closePath()
+      ctx.fill()
+
+      ctx.beginPath()
+      ctx.arc(startX, startY, 4.5, 0, Math.PI * 2)
+      ctx.fillStyle = "#fff7ed"
+      ctx.fill()
+      ctx.lineWidth = 2
+      ctx.strokeStyle = "#f97316"
+      ctx.stroke()
+
+      const label = `${formatNumber(normalizedDirection, 1)}°`
+      const labelGapX = vectorX >= 0 ? 10 : -10
+      const labelX = Math.min(width - 12, Math.max(12, endX + labelGapX))
+      const labelY = Math.min(height - 14, Math.max(14, endY - 10))
+      ctx.shadowColor = "transparent"
+      ctx.font = "750 12px system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial"
+      ctx.textAlign = vectorX >= 0 ? "left" : "right"
+      ctx.textBaseline = "middle"
+      ctx.lineWidth = 4
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.95)"
+      ctx.strokeText(label, labelX, labelY)
+      ctx.fillStyle = "#c2410c"
+      ctx.fillText(label, labelX, labelY)
+      ctx.restore()
+    }
+
     const targetScaleWidth = Math.min(180, Math.max(84, width * 0.14))
     const rawWorldLength = targetScaleWidth / scale
     const exponent = Math.floor(Math.log10(rawWorldLength || 1))
@@ -491,6 +576,8 @@ export default function Canvas2D() {
     blastAreaPlaneAvailable,
     blastAreaPlaneData,
     selectedSegmentIndex,
+    throwDirection,
+    useThrowDirection,
   ])
 
   useEffect(() => {

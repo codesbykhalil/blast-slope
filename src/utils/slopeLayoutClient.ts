@@ -1,4 +1,4 @@
-import { fetchSlopeLayoutApi, getSlopeLayoutApiUrl } from "~/utils/apiConfig"
+import { fetchSpringApi, getSpringApiUrl } from "~/utils/apiConfig"
 import {
   buildBlastBoundaryLoopPolygon,
   buildBlastBoundaryLogicalGroups,
@@ -13,14 +13,20 @@ const SLOPE_LAYOUT_DEBUG = false
 
 export interface SlopeLayoutHoleItem {
   seq: number
+  id?: number
   x: number
   y: number
+  x1?: number
+  y1?: number
+  z1?: number
   chargeAmount?: number | string
   charge_amount?: number | string
   label?: string
   display_row?: number
   col_in_row?: number
   row_index?: number
+  hole_type?: string
+  hole_subtype?: string | null
   pattern?: string
 }
 
@@ -258,6 +264,8 @@ export interface BuildSlopeLayoutRequestContext {
   holeMethod: "row" | "adaptive"
   /** 永久边自适应孔距（<=0 或 undefined 时按孔距一半发送） */
   permanentBoundarySpacing?: number
+  /** Java PolygonOffset 方位角：0° 指向 +Y，90° 指向 +X */
+  azimuth?: number
   layoutDesignParams?: {
     mainBlastParams: Record<string, unknown>
     presplitParams: Record<string, unknown>
@@ -265,10 +273,18 @@ export interface BuildSlopeLayoutRequestContext {
   }
 }
 
+const firstFiniteNumber = (...values: unknown[]) => {
+  for (const value of values) {
+    if (value === undefined || value === null) continue
+    if (typeof value === "string" && value.trim() === "") continue
+    const numeric = Number(value)
+    if (Number.isFinite(numeric)) return numeric
+  }
+  return null
+}
+
 /**
- * 组装请求体并选择端点：
- * - 按排布孔 -> /api/v1/hole-layout/variable
- * - 自适应布孔 -> /api/v1/hole-layout/permanent/rectangular 或 /api/v1/hole-layout/permanent/triangular
+ * 组装 Spring Boot 多边形偏移布孔请求体。
  */
 export function buildSlopeLayoutRequestPayload(ctx: BuildSlopeLayoutRequestContext): {
   url: string
@@ -307,48 +323,44 @@ export function buildSlopeLayoutRequestPayload(ctx: BuildSlopeLayoutRequestConte
       ? ctx.permanentBoundarySpacing
       : ctx.holeSpacing / 2
 
-  const base = {
+  const mainBlastParams = ctx.layoutDesignParams?.mainBlastParams ?? {}
+  const presplitParams = ctx.layoutDesignParams?.presplitParams ?? {}
+  const bufferParams = ctx.layoutDesignParams?.bufferParams ?? {}
+  const contourSpacing = Math.max(
+    1e-6,
+    firstFiniteNumber(
+      (presplitParams as Record<string, unknown>).holeSpacing,
+      (presplitParams as Record<string, unknown>).rowSpacing,
+      ctx.holeSpacing
+    ) ?? ctx.holeSpacing
+  )
+
+  const body = {
     polygon_vertices: polygonVertices,
     boundary_types: boundaryTypes,
-    minimum_resistance_line: ctx.minResistanceLine,
-    row_spacing: ctx.rowSpacing,
+    free_offset: ctx.minResistanceLine,
+    contour_offset: normalizedPBS,
+    contour_spacing: contourSpacing,
+    azimuth: firstFiniteNumber(ctx.azimuth) ?? 0,
     hole_spacing: ctx.holeSpacing,
-    target_zone_index: 0,
-    permanent_boundary_spacing: normalizedPBS,
-    tolerance_ratio: ctx.toleranceRatio,
-    mainBlastParams: ctx.layoutDesignParams?.mainBlastParams ?? {},
-    presplitParams: ctx.layoutDesignParams?.presplitParams ?? {},
-    bufferParams: ctx.layoutDesignParams?.bufferParams ?? {},
-  }
-
-  if (ctx.holeMethod === "adaptive") {
-    const endpoint =
-      ctx.holePattern === "TRIANGULAR"
-        ? "/api/v1/hole-layout/permanent/triangular"
-        : "/api/v1/hole-layout/permanent/rectangular"
-
-    return {
-      url: getSlopeLayoutApiUrl(endpoint),
-      body: {
-        algorithm: "ADAPTIVE",
-        ...base,
-      },
-    }
+    row_spacing: ctx.rowSpacing,
+    stagger: ctx.holePattern === "TRIANGULAR",
+    z: 0,
+    relax: {
+      enabled: true,
+      iterations: 80,
+      fscale: 0.2,
+      edge_factor: 1.5,
+      dptol: 0.01,
+    },
+    mainBlastParams,
+    presplitParams,
+    bufferParams,
   }
 
   return {
-    url: getSlopeLayoutApiUrl("/api/v1/hole-layout/variable"),
-    body: {
-      polygon_vertices: polygonVertices,
-      boundary_types: boundaryTypes,
-      minimum_resistance_line: ctx.minResistanceLine,
-      hole_spacing: ctx.holeSpacing,
-      row_spacing: ctx.rowSpacing,
-      target_zone_index: 0,
-      mainBlastParams: ctx.layoutDesignParams?.mainBlastParams ?? {},
-      presplitParams: ctx.layoutDesignParams?.presplitParams ?? {},
-      bufferParams: ctx.layoutDesignParams?.bufferParams ?? {},
-    },
+    url: getSpringApiUrl("/api/hole-arrangement/polygon-offset/layout"),
+    body,
   }
 }
 
@@ -371,7 +383,7 @@ export async function postSlopeLayout(
     })
   }
 
-  const res = await fetchSlopeLayoutApi(built.url, {
+  const res = await fetchSpringApi(built.url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(built.body),

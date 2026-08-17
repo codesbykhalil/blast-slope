@@ -9,6 +9,7 @@ const isDevelopment = import.meta.env.DEV || import.meta.env.MODE === 'developme
 
 const LOCAL_SLOPE_LAYOUT_BASE_URL = "http://127.0.0.1:8020"
 const REMOTE_SLOPE_LAYOUT_FALLBACK_URL = "http://bg.aiblast.cn:9100"
+const LOCAL_SPRING_API_BASE_URL = "http://127.0.0.1:8057"
 
 // 布孔和起爆网络统一直连 Python 算法服务，不经过 Spring 代理。
 const slopeLayoutFromEnv =
@@ -99,6 +100,21 @@ export function getSlopeLayoutApiUrl(endpoint: string): string {
 }
 
 export async function fetchSlopeLayoutApi(url: string, init?: RequestInit): Promise<Response> {
+  return fetch(url, init)
+}
+
+export function getSpringApiUrl(endpoint: string): string {
+  const envBase =
+    typeof import.meta.env.VITE_API_BASE_URL === "string" &&
+    import.meta.env.VITE_API_BASE_URL.trim() !== ""
+      ? import.meta.env.VITE_API_BASE_URL.trim().replace(/\/$/, "")
+      : null
+  const base = envBase ?? (isDevelopment ? LOCAL_SPRING_API_BASE_URL : "")
+  const cleanEndpoint = endpoint.startsWith("/") ? endpoint : `/${endpoint}`
+  return `${base}${cleanEndpoint}`
+}
+
+export async function fetchSpringApi(url: string, init?: RequestInit): Promise<Response> {
   return fetch(url, init)
 }
 

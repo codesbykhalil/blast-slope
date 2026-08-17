@@ -12,6 +12,7 @@ import {
   pickDesignBlastParams,
   useAutoHoleStore,
 } from "~/store/autoHoleStore"
+import { useSiteConditionStore } from "~/store/siteConditionStore"
 import {
   buildBlastBoundaryLoopPolygon,
   computeBlastBoundaryConfigSignature,
@@ -236,8 +237,6 @@ export default function AutoHole() {
   const [currentPage, setCurrentPage] = useState<number>(1)
   const pageSize = 10
   const [localInputs, setLocalInputs] = useState<Record<string, string>>({})
-  const [useThrowDirection, setUseThrowDirection] = useState(false)
-  const [throwDirection, setThrowDirection] = useState(0)
   const upperBoundaryData = useBlastAreaStore((state) => state.upperBoundaryData)
   const coordTableData = useBlastAreaStore((state) => state.coordTableData)
   const blastBoundaryLoopSlopeTopPoints = useBlastAreaStore((state) => state.blastBoundaryLoopSlopeTopPoints)
@@ -254,18 +253,19 @@ export default function AutoHole() {
   const designParams = useAutoHoleStore((state) => state.designParams)
   const result = useAutoHoleStore((state) => state.result)
   const setResult = useAutoHoleStore((state) => state.setResult)
-  const holeMethod = useAutoHoleStore((state) => state.holeMethod)
-  const setHoleMethod = useAutoHoleStore((state) => state.setHoleMethod)
   const adaptiveType = useAutoHoleStore((state) => state.adaptiveType)
   const setAdaptiveType = useAutoHoleStore((state) => state.setAdaptiveType)
-  const rowCount = useAutoHoleStore((state) => state.rowCount)
-  const setRowCount = useAutoHoleStore((state) => state.setRowCount)
   const toleranceThreshold = useAutoHoleStore((state) => state.toleranceThreshold)
   const setToleranceThreshold = useAutoHoleStore((state) => state.setToleranceThreshold)
   const adjustmentThreshold = useAutoHoleStore((state) => state.adjustmentThreshold)
   const setAdjustmentThreshold = useAutoHoleStore((state) => state.setAdjustmentThreshold)
+  const useThrowDirection = useAutoHoleStore((state) => state.useThrowDirection)
+  const setUseThrowDirection = useAutoHoleStore((state) => state.setUseThrowDirection)
+  const throwDirection = useAutoHoleStore((state) => state.throwDirection)
+  const setThrowDirection = useAutoHoleStore((state) => state.setThrowDirection)
   const updateDesignParam = useAutoHoleStore((state) => state.updateDesignParam)
   const resetAutoHoleState = useAutoHoleStore((state) => state.resetState)
+  const siteConditionParams = useSiteConditionStore((state) => state.params)
   const rawHoleSpacing = String(paramValues.holeSpacing || "").trim()
   const rawRowSpacing = String(paramValues.rowSpacing || "").trim()
   const configuredHoleDepth = firstFiniteNumber(designParams.mainBlastParams.holeDepth?.design)
@@ -817,6 +817,12 @@ export default function AutoHole() {
             const nextValue = event.currentTarget.value
             handler.handleInputChange(nextValue)
             setLocalInputs(prev => ({ ...prev, [key]: nextValue }))
+            if (key === "throwDirection") {
+              const numeric = Number(nextValue)
+              if (Number.isFinite(numeric)) {
+                updateFunction(numeric / displayMultiplier)
+              }
+            }
           }}
           onBlur={(event) => {
             handler.handleInputComplete(event.currentTarget.value)
@@ -873,10 +879,9 @@ export default function AutoHole() {
     }
   }, [getCurrentBoundarySignature, hasUnsavedChanges, holeTableData])
   const handleAutoHole = useCallback(async (
-    holeMethodOverride?: 'row' | 'adaptive',
     adaptiveTypeOverride?: 'rectangular' | 'plum' | null
   ) => {
-    const selectedHoleMethod = holeMethodOverride ?? holeMethod
+    const selectedHoleMethod = 'adaptive'
     const selectedAdaptiveType = adaptiveTypeOverride ?? adaptiveType
 
     if (!hasValidData) {
@@ -884,13 +889,8 @@ export default function AutoHole() {
       return
     }
 
-    if (!selectedHoleMethod) {
-      setResult("请先选择布孔方式")
-      return
-    }
-
-    if (selectedHoleMethod === 'adaptive' && !selectedAdaptiveType) {
-      setResult("请先选择自适应布孔方式（矩形或梅花形）")
+    if (!selectedAdaptiveType) {
+      setResult("请先选择矩形布孔或梅花形布孔")
       return
     }
 
@@ -912,7 +912,32 @@ export default function AutoHole() {
             )
           : "0"
 
-      const layoutDesignParams = pickDesignBlastParams(designParams)
+      const pickedDesignParams = pickDesignBlastParams(designParams)
+      const layoutDesignParams = {
+        mainBlastParams: {
+          ...pickedDesignParams.mainBlastParams,
+          chargeDiameter: firstFiniteNumber(siteConditionParams.mainHole.chargeDiameter),
+          main_charge_diameter: firstFiniteNumber(siteConditionParams.mainHole.chargeDiameter),
+          explosiveDensity: firstFiniteNumber(siteConditionParams.explosive.density),
+          explosive_density: firstFiniteNumber(siteConditionParams.explosive.density),
+        },
+        presplitParams: {
+          ...pickedDesignParams.presplitParams,
+          chargeDiameter: firstFiniteNumber(siteConditionParams.perimeterHole.chargeDiameter),
+          perimeter_charge_diameter: firstFiniteNumber(siteConditionParams.perimeterHole.chargeDiameter),
+          explosiveDensity: firstFiniteNumber(siteConditionParams.explosive.density),
+          explosive_density: firstFiniteNumber(siteConditionParams.explosive.density),
+          chargingFactor: pickedDesignParams.mainBlastParams.chargingFactor,
+          chargeFactor: pickedDesignParams.mainBlastParams.chargingFactor,
+        },
+        bufferParams: {
+          ...pickedDesignParams.bufferParams,
+          chargeDiameter: firstFiniteNumber(siteConditionParams.bufferHole.chargeDiameter),
+          buffer_charge_diameter: firstFiniteNumber(siteConditionParams.bufferHole.chargeDiameter),
+          explosiveDensity: firstFiniteNumber(siteConditionParams.explosive.density),
+          explosive_density: firstFiniteNumber(siteConditionParams.explosive.density),
+        },
+      }
       const mainDesignParams = layoutDesignParams.mainBlastParams
       const holeSpacing = Math.max(
         1e-6,
@@ -922,22 +947,13 @@ export default function AutoHole() {
         1e-6,
         parseFloat(String(mainDesignParams.rowSpacing ?? paramValues.rowSpacing)) || RECOMMENDED_ROW_SPACING
       )
-      const minResistanceLine =
-        selectedHoleMethod === "row" ? 3.0 : Math.max(1e-6, parseFloat(paramValues.minResistanceLine) || 3)
-      const maxRows =
-        selectedHoleMethod === "row" && rowCount > 0 ? Math.min(500, Math.floor(rowCount)) : 200
-      const spacingSource =
-        selectedHoleMethod === "row"
-          ? rawHoleSpacing && rawRowSpacing
-            ? "store"
-            : "row-default"
-          : rawHoleSpacing && rawRowSpacing
-            ? "store"
-            : "fallback"
+      const minResistanceLine = Math.max(1e-6, parseFloat(paramValues.minResistanceLine) || 3)
+      const maxRows = 200
+      const spacingSource = rawHoleSpacing && rawRowSpacing ? "store" : "fallback"
+      const azimuth = useThrowDirection ? throwDirection : 0
 
       const holePattern = selectedAdaptiveType === "plum" ? "TRIANGULAR" : "RECTANGULAR"
-      const permanentBoundarySpacing =
-        selectedHoleMethod === "adaptive" ? Math.max(0, adjustmentThreshold) : undefined
+      const permanentBoundarySpacing = Math.max(0, adjustmentThreshold)
 
       if (AUTO_HOLE_DEBUG) {
         console.info("[AutoHole] layout request", {
@@ -947,6 +963,7 @@ export default function AutoHole() {
           holePattern,
           holeSpacing,
           rowSpacing,
+          azimuth,
           minResistanceLine,
           toleranceRatio: Math.max(0, toleranceThreshold),
           maxRows,
@@ -959,7 +976,7 @@ export default function AutoHole() {
           boundarySegmentTypes,
         })
       }
-      if (selectedHoleMethod === "adaptive" && spacingSource === "fallback") {
+      if (spacingSource === "fallback") {
         console.warn("[AutoHole] paramValues 中缺少孔距/排距，已使用前端兜底值", {
           fallbackHoleSpacing: holeSpacing,
           fallbackRowSpacing: rowSpacing,
@@ -983,6 +1000,7 @@ export default function AutoHole() {
         holePattern,
         holeMethod: selectedHoleMethod,
         permanentBoundarySpacing,
+        azimuth,
         layoutDesignParams,
       })
 
@@ -1057,10 +1075,7 @@ export default function AutoHole() {
         )
       )
 
-      const methodLabel =
-        selectedHoleMethod === "adaptive"
-          ? `自适应布孔（${selectedAdaptiveType === "plum" ? "梅花形" : "矩形"}）`
-          : "按排布孔（可变边）"
+      const methodLabel = `${selectedAdaptiveType === "plum" ? "梅花形" : "矩形"}布孔`
       let resultMsg = `布孔成功（${methodLabel}）！共 ${holesFlat.length} 个炮孔`
       setResult(resultMsg)
 
@@ -1100,7 +1115,8 @@ export default function AutoHole() {
   }, [
     hasValidData,
     upperBoundaryData,
-    holeMethod,
+    useThrowDirection,
+    throwDirection,
     toleranceThreshold,
     adjustmentThreshold,
     blastBoundaryLoopSlopeTopPoints,
@@ -1109,6 +1125,7 @@ export default function AutoHole() {
     boundaryConfigSignature,
     boundarySegmentTypes,
     designParams,
+    siteConditionParams,
     paramValues,
     setParamValues,
     rawHoleSpacing,
@@ -1119,7 +1136,6 @@ export default function AutoHole() {
     nTopBoundary,
     nUpperBoundary,
     adaptiveType,
-    rowCount,
     designHoleDepth,
     updateCanvasHoles,
   ])
@@ -1157,101 +1173,7 @@ export default function AutoHole() {
             )}
           </Block>
 
-          {}
           <Block marginBottom="0.75rem">
-            <Block
-              $style={{
-                ...sectionTitleContainerStyle,
-                marginBottom: "8px",
-                display: "flex",
-                alignItems: "center",
-                gap: "6px"
-              }}
-            >
-              <div style={sectionTitleBarStyle} />
-              <span style={sectionTitleStyle}>布孔方式</span>
-            </Block>
-            <Block
-              $style={{
-                position: "relative",
-                display: "flex",
-                backgroundColor: "#ffffff",
-                borderRadius: "18px",
-                boxShadow: "0 2px 8px rgba(0, 0, 0, 0.12)",
-                padding: "2px",
-                overflow: "hidden"
-              }}
-            >
-              <Block
-                $style={{
-                  position: "absolute",
-                  top: "2px",
-                  left: holeMethod === "adaptive" ? "calc(50% + 1px)" : "2px",
-                  width: "calc(50% - 3px)",
-                  height: "calc(100% - 4px)",
-                  backgroundColor: "#2855fc",
-                  borderRadius: "18px",
-                  transition: "left 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
-                  zIndex: 0,
-                  pointerEvents: "none",
-                  opacity: holeMethod ? 1 : 0
-                }}
-              />
-              <Block
-                $style={{
-                  flex: 1,
-                  padding: "8px 0",
-                  textAlign: "center",
-                  cursor: "pointer",
-                  transition: "color 0.2s ease, font-weight 0.2s ease",
-                  borderRadius: "18px",
-                  color: holeMethod === "row" ? "#ffffff" : "#000000",
-                  fontSize: "12px",
-                  fontWeight: holeMethod === "row" ? 600 : 500,
-                  position: "relative",
-                  zIndex: 1,
-                  ":hover": {
-                    backgroundColor: holeMethod === "row" ? "transparent" : "rgba(40, 85, 252, 0.08)"
-                  }
-                }}
-                onClick={() => {
-                  if (isProcessing) return
-                  setHoleMethod('row')
-                  setAdaptiveType(null)
-                }}
-              >
-                按排布孔
-              </Block>
-              <Block
-                $style={{
-                  flex: 1,
-                  padding: "8px 0",
-                  textAlign: "center",
-                  cursor: "pointer",
-                  transition: "color 0.2s ease, font-weight 0.2s ease",
-                  borderRadius: "18px",
-                  color: holeMethod === "adaptive" ? "#ffffff" : "#000000",
-                  fontSize: "12px",
-                  fontWeight: holeMethod === "adaptive" ? 600 : 500,
-                  position: "relative",
-                  zIndex: 1,
-                  ":hover": {
-                    backgroundColor: holeMethod === "adaptive" ? "transparent" : "rgba(40, 85, 252, 0.08)"
-                  }
-                }}
-                onClick={() => {
-                  if (isProcessing) return
-                  setHoleMethod('adaptive')
-                  setAdaptiveType('rectangular')
-                }}
-              >
-                自适应布孔
-              </Block>
-            </Block>
-          </Block>
-
-          {holeMethod === 'adaptive' && (
-            <Block marginBottom="0.75rem">
               <Block
                 $style={{
                   ...sectionTitleContainerStyle,
@@ -1330,8 +1252,7 @@ export default function AutoHole() {
                   梅花形布孔
                 </Block>
               </Block>
-            </Block>
-          )}
+          </Block>
 
               <Block
                 $style={{
@@ -1377,27 +1298,16 @@ export default function AutoHole() {
 
           <div style={{ height: "1px", margin: "0 0 8px", backgroundColor: "#eef2f7" }} />
 
-          {holeMethod === 'adaptive' && (
-            <Block $style={{ ...propertyPanelStyle, marginBottom: "8px" }}>
-              {renderHoleParamInput("永久边自适应孔距", "adjustmentThreshold", adjustmentThreshold, setAdjustmentThreshold, "0", "m")}
-            </Block>
-          )}
-
-          {}
-          {holeMethod === 'row' && (
-            <Block marginBottom="0.75rem">
-              <Block $style={propertyPanelStyle}>
-                {renderHoleParamInput("容差阈值", "toleranceThreshold", toleranceThreshold, setToleranceThreshold, "10", "%", 100)}
-              </Block>
-            </Block>
-          )}
+          <Block $style={{ ...propertyPanelStyle, marginBottom: "8px" }}>
+            {renderHoleParamInput("永久边自适应孔距", "adjustmentThreshold", adjustmentThreshold, setAdjustmentThreshold, "0", "m")}
+          </Block>
 
           <div
-            className={css((hasValidData && holeMethod && (holeMethod === 'row' || (holeMethod === 'adaptive' && adaptiveType))) ? primaryButtonStyle : primaryDisabledStyle)}
-            onClick={(hasValidData && holeMethod && (holeMethod === 'row' || (holeMethod === 'adaptive' && adaptiveType)) && !isProcessing) ? () => { void handleAutoHole() } : undefined}
+            className={css((hasValidData && adaptiveType) ? primaryButtonStyle : primaryDisabledStyle)}
+            onClick={(hasValidData && adaptiveType && !isProcessing) ? () => { void handleAutoHole() } : undefined}
             style={isProcessing ? { cursor: "wait" } : undefined}
           >
-            <div style={(hasValidData && holeMethod && (holeMethod === 'row' || (holeMethod === 'adaptive' && adaptiveType))) ? primaryButtonTextStyle : disabledTextStyle}>
+            <div style={(hasValidData && adaptiveType) ? primaryButtonTextStyle : disabledTextStyle}>
               {isProcessing ? "布孔中..." : "一键布孔"}
             </div>
           </div>

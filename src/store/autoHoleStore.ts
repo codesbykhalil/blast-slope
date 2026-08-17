@@ -102,6 +102,8 @@ interface AutoHoleStore {
   rowCount: number
   toleranceThreshold: number
   adjustmentThreshold: number
+  useThrowDirection: boolean
+  throwDirection: number
 
   // 设置方法
   setResult: (result: string | null) => void
@@ -116,6 +118,8 @@ interface AutoHoleStore {
   setRowCount: (count: number) => void
   setToleranceThreshold: (threshold: number) => void
   setAdjustmentThreshold: (threshold: number) => void
+  setUseThrowDirection: (enabled: boolean) => void
+  setThrowDirection: (direction: number) => void
 
   // 重置方法
   resetState: () => void
@@ -127,11 +131,13 @@ export const useAutoHoleStore = create<AutoHoleStore>()(
       // 初始状态
       result: null,
       designParams: createEmptyBlastDesignParams(),
-      holeMethod: null,
-      adaptiveType: null,
+      holeMethod: 'adaptive',
+      adaptiveType: 'rectangular',
       rowCount: 0,
       toleranceThreshold: 0.1,
       adjustmentThreshold: 0,
+      useThrowDirection: false,
+      throwDirection: 0,
 
       // 设置方法
       setResult: (result) => set({ result }),
@@ -174,31 +180,42 @@ export const useAutoHoleStore = create<AutoHoleStore>()(
       setRowCount: (count) => set({ rowCount: count }),
       setToleranceThreshold: (threshold) => set({ toleranceThreshold: threshold }),
       setAdjustmentThreshold: (threshold) => set({ adjustmentThreshold: threshold }),
+      setUseThrowDirection: (enabled) => set({ useThrowDirection: enabled }),
+      setThrowDirection: (direction) => set({ throwDirection: direction }),
 
       // 重置方法
       resetState: () => set({
         result: null,
         designParams: createEmptyBlastDesignParams(),
-        holeMethod: null,
-        adaptiveType: null,
+        holeMethod: 'adaptive',
+        adaptiveType: 'rectangular',
         rowCount: 0,
         toleranceThreshold: 0.1,
         adjustmentThreshold: 0,
+        useThrowDirection: false,
+        throwDirection: 0,
       })
     }),
     {
       name: 'auto-hole-storage',
       getStorage: () => sessionStorage,
-      version: 2,
-      migrate: (persistedState, version) => {
-        if (version >= 2 || !persistedState || typeof persistedState !== 'object') {
+      version: 3,
+      migrate: (persistedState, _version) => {
+        if (!persistedState || typeof persistedState !== 'object') {
           return persistedState as AutoHoleStore
         }
 
         return {
           ...(persistedState as Partial<AutoHoleStore>),
-          holeMethod: null,
-          adaptiveType: null,
+          holeMethod: 'adaptive',
+          adaptiveType:
+            (persistedState as Partial<AutoHoleStore>).adaptiveType === 'plum'
+              ? 'plum'
+              : 'rectangular',
+          useThrowDirection: Boolean((persistedState as Partial<AutoHoleStore>).useThrowDirection),
+          throwDirection: Number.isFinite(Number((persistedState as Partial<AutoHoleStore>).throwDirection))
+            ? Number((persistedState as Partial<AutoHoleStore>).throwDirection)
+            : 0,
         }
       }
     }
