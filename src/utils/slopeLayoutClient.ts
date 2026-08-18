@@ -1,3 +1,4 @@
+import { API_STATUS_CODE, API_STATUS_TEXT } from "~/constants/apiStatusCode"
 import { fetchSpringApi, getSpringApiUrl } from "~/utils/apiConfig"
 import {
   buildBlastBoundaryLoopPolygon,
@@ -50,12 +51,27 @@ export interface SlopeLayoutSuccessBody {
 }
 
 function parseFastApiError(body: unknown): string {
+  if (body && typeof body === "object") {
+    const obj = body as Record<string, unknown>
+    const message = obj.msg ?? obj.message ?? obj.error
+    if (typeof message === "string" && message.trim()) return message
+  }
+
   if (body && typeof body === "object" && "detail" in body) {
     const d = (body as { detail: unknown }).detail
     if (typeof d === "string") return d
     if (Array.isArray(d)) return JSON.stringify(d)
   }
   return typeof body === "string" ? body : JSON.stringify(body)
+}
+
+function hasErrorFlag(value: Record<string, unknown>): boolean {
+  return (
+    value.code === API_STATUS_CODE.ERROR ||
+    value.status === API_STATUS_CODE.ERROR ||
+    value.success === false ||
+    value.ok === false
+  )
 }
 
 function normalizeHoleItem(raw: unknown, fallbackSeq: number): SlopeLayoutHoleItem | null {
@@ -176,12 +192,10 @@ function hasSuccessFlag(value: Record<string, unknown>): boolean {
   return (
     value.success === true ||
     value.ok === true ||
-    value.code === 0 ||
-    value.code === 1 ||
-    value.code === 200 ||
-    value.status === 0 ||
-    value.status === 200 ||
-    value.status === "success"
+    value.code === API_STATUS_CODE.LEGACY_SUCCESS ||
+    value.code === API_STATUS_CODE.SUCCESS ||
+    value.status === API_STATUS_CODE.SUCCESS ||
+    value.status === API_STATUS_TEXT.SUCCESS
   )
 }
 
@@ -413,6 +427,10 @@ export async function postSlopeLayout(
 
   if (!res.ok) {
     return { ok: false, message: parseFastApiError(json) || `HTTP ${res.status}` }
+  }
+
+  if (json && typeof json === "object" && hasErrorFlag(json as Record<string, unknown>)) {
+    return { ok: false, message: parseFastApiError(json) || "布孔服务返回失败" }
   }
 
   const data = normalizeSlopeLayoutResponse(json)

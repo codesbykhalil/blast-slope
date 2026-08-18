@@ -20,6 +20,7 @@ import {
 } from "~/utils/slopeLayoutBoundary"
 import { postSlopeLayout } from "~/utils/slopeLayoutClient"
 import eventBus from "~/utils/eventBus"
+import { showGlobalMessage } from "~/components/GlobalMessage/messageBus"
 import {
   primaryButtonStyle,
   primaryButtonTextStyle,
@@ -1005,13 +1006,15 @@ export default function AutoHole() {
       })
 
       if (layoutResult.ok === false) {
+        const failureMessage = `布孔失败：${layoutResult.message}`
         console.warn("[AutoHole] 布孔服务返回失败", {
           message: layoutResult.message,
           holeSpacing,
           rowSpacing,
           spacingSource,
         })
-        setResult(`布孔失败: ${layoutResult.message}`)
+        showGlobalMessage("error", failureMessage, 4000)
+        setResult(failureMessage)
         return
       }
 

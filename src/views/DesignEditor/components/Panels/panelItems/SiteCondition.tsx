@@ -8,6 +8,7 @@ import Scrollable from "~/components/Scrollable"
 import eventBus from "~/utils/eventBus"
 import { showGlobalMessage } from "~/components/GlobalMessage/messageBus"
 import siteConditionApi, { SaveSiteConditionRequest } from "~/api/siteCondition"
+import { API_STATUS_CODE } from "~/constants/apiStatusCode"
 import { useUserStore } from "~/store/userStore"
 import ProjectManager from "~/utils/projectManager"
 import { getProjectData, readStoredBlastLevel, syncProjectDataFromStores, updateProjectData } from "~/utils/projectDataManager"
@@ -106,6 +107,43 @@ const firstFiniteNumber = (...values: unknown[]) => {
     if (Number.isFinite(parsed)) return parsed
   }
   return null
+}
+
+const getServiceMessage = (data: unknown): string => {
+  if (!data || typeof data !== "object") return ""
+
+  const responseData = data as Record<string, unknown>
+  const message = responseData.msg || responseData.error || responseData.message || responseData.detail
+
+  if (typeof message === "string") return message
+  if (Array.isArray(message)) return message.map(String).join("；")
+  if (message && typeof message === "object") return JSON.stringify(message)
+
+  return ""
+}
+
+const isSuccessResponse = (data: unknown) => {
+  if (!data || typeof data !== "object") return false
+
+  const responseData = data as Record<string, unknown>
+  const code = responseData.code
+  return code === API_STATUS_CODE.SUCCESS
+    || code === String(API_STATUS_CODE.SUCCESS)
+    || (code === undefined && responseData.success === true)
+}
+
+const getRequestErrorMessage = (error: any) => {
+  const responseData = error?.response?.data
+  const serviceMessage = getServiceMessage(responseData)
+
+  if (serviceMessage) return serviceMessage
+  if (error?.response?.status) {
+    const statusText = error.response.statusText ? ` ${error.response.statusText}` : ""
+    return `服务返回状态 ${error.response.status}${statusText}`
+  }
+  if (error?.message) return error.message
+
+  return "未知错误"
 }
 
 const getCurrentUserId = () => {
@@ -340,30 +378,36 @@ export default function SiteCondition() {
   const setStoredBufferHole = useSiteConditionStore((state) => state.setBufferHole)
   const resetSiteConditionState = useSiteConditionStore((state) => state.resetState)
   const [isCalculating, setIsCalculating] = useState(false)
+  const [calculationMessageType, setCalculationMessageType] = useState<"success" | "error" | null>(null)
 
   const setStepHeight = (stepHeight: string) => {
     setStoredStepHeight(stepHeight)
     setStoredCalculationText("")
+    setCalculationMessageType(null)
   }
 
   const setExplosive = (nextExplosive: ParameterDesignState["explosive"]) => {
     setStoredExplosive(nextExplosive)
     setStoredCalculationText("")
+    setCalculationMessageType(null)
   }
 
   const setMainHole = (nextMainHole: ParameterDesignState["mainHole"]) => {
     setStoredMainHole(nextMainHole)
     setStoredCalculationText("")
+    setCalculationMessageType(null)
   }
 
   const setPerimeterHole = (nextPerimeterHole: ParameterDesignState["perimeterHole"]) => {
     setStoredPerimeterHole(nextPerimeterHole)
     setStoredCalculationText("")
+    setCalculationMessageType(null)
   }
 
   const setBufferHole = (nextBufferHole: ParameterDesignState["bufferHole"]) => {
     setStoredBufferHole(nextBufferHole)
     setStoredCalculationText("")
+    setCalculationMessageType(null)
   }
 
   const { stepHeight, explosive, mainHole, perimeterHole, bufferHole } = params
@@ -398,11 +442,14 @@ export default function SiteCondition() {
     if (isCalculating) return
 
     if (!hasValidParamData) {
-      setCalculationText(`请完善以下必填参数：${missingRequiredFields.map((field) => field.label).join("、")}`)
+      setCalculationMessageType("error")
+      setStoredCalculationText(`请完善以下必填参数：${missingRequiredFields.map((field) => field.label).join("、")}`)
       return
     }
 
     setIsCalculating(true)
+    setCalculationMessageType(null)
+    setStoredCalculationText("")
     try {
       syncProjectDataFromStores()
       const projectData = getProjectData()
@@ -470,6 +517,11 @@ export default function SiteCondition() {
       }
 
       const response = await siteConditionApi.saveProjects(payload)
+      const saveResponseData = response.data
+      if (!isSuccessResponse(saveResponseData)) {
+        throw new Error(getServiceMessage(saveResponseData) || "保存现场工况失败，服务端未返回失败原因")
+      }
+
       const result = response.data?.data ?? response.data
 
       console.log("保存好的工况信息:", result)
@@ -496,6 +548,10 @@ export default function SiteCondition() {
         rock_cohesion: projectData.cohesion ?? null,
         internal_friction_angle: projectData.internalFrictionAngle ?? null,
       })
+
+      if (!isSuccessResponse(spacingResult?.data)) {
+        throw new Error(getServiceMessage(spacingResult?.data) || "孔排距算法计算失败，服务端未返回失败原因")
+      }
 
       const spacingData = spacingResult?.data?.data
       const mainBlastParams = (spacingData?.mainBlastParams ?? {}) as Record<string, unknown>
@@ -542,11 +598,24 @@ export default function SiteCondition() {
         d: payload.detonation_velocity,
       })
 
-      setCalculationText("")
+      const saveMessage = getServiceMessage(saveResponseData)
+      const successMessage = saveMessage
+        ? `提交参数成功：${saveMessage.toLowerCase() === "success" ? "现场工况已保存，孔排距参数已更新。" : saveMessage}`
+        : "提交参数成功：现场工况已保存，孔排距参数已更新。"
+      setCalculationMessageType("success")
+      setStoredCalculationText(successMessage)
       showGlobalMessage("success", "参数提交成功", 3000)
     } catch (error: any) {
       console.error("保存现场工况失败:", error)
-      setCalculationText(error?.message || "保存现场工况失败，请稍后重试。")
+      const errorMessage = getRequestErrorMessage(error)
+      const displayMessage = errorMessage.startsWith("保存现场工况失败")
+        || errorMessage.startsWith("提交参数失败")
+        || errorMessage.startsWith("孔排距算法")
+        ? errorMessage
+        : `提交参数失败：${errorMessage}`
+      setCalculationMessageType("error")
+      setStoredCalculationText(displayMessage)
+      showGlobalMessage("error", displayMessage, 4000)
     } finally {
       setIsCalculating(false)
     }
@@ -555,6 +624,7 @@ export default function SiteCondition() {
   useEffect(() => {
     const handleClearAll = () => {
       resetSiteConditionState()
+      setCalculationMessageType(null)
     }
     const unsubscribe = eventBus.on("clearAllSceneArtifacts", handleClearAll)
     return () => unsubscribe()
@@ -707,9 +777,9 @@ export default function SiteCondition() {
               <Block
                 marginTop="10px"
                 $style={{
-                  border: "1px solid #fecaca",
-                  backgroundColor: "#fef2f2",
-                  color: "#991b1b",
+                  border: calculationMessageType === "success" ? "1px solid #bbf7d0" : "1px solid #fecaca",
+                  backgroundColor: calculationMessageType === "success" ? "#f0fdf4" : "#fef2f2",
+                  color: calculationMessageType === "success" ? "#166534" : "#991b1b",
                   borderRadius: "10px",
                   padding: "10px 12px",
                   fontSize: "12px",
