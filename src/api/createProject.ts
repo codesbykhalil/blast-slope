@@ -122,6 +122,8 @@ const normalizeProjectsTreeResponse = (payload: any): ProjectsTreeResponse => {
   return { code: 0, msg: "工程树响应格式错误", data: [] }
 }
 
+const isSuccessCode = (code: unknown) => code === 1 || code === 200 || code === "1" || code === "200"
+
 export const createProjectApi = {
   async getProjectsTree(): Promise<ProjectsTreeResponse> {
     try {
@@ -158,10 +160,12 @@ export const createProjectApi = {
         data,
       })
 
-      const created = response.data?.data || {}
+      const created = response.data?.data || response.data?.map || response.data || {}
+      const code = response.data?.code ?? response.status
+      const createdProjectId = created.project_id ?? created.projectId ?? created.id ?? ""
 
       return {
-        code: Number(response.data?.code ?? 1),
+        code: isSuccessCode(code) ? 1 : Number(code ?? 0),
         msg: String(response.data?.msg ?? "success"),
         data: {
           ...data,
@@ -170,7 +174,7 @@ export const createProjectApi = {
           admin_project_name: created.admin_project_name ?? created.name ?? data.name,
           sub_project_id: created.sub_project_id ?? created.subproject_id ?? data.subproject_id,
           sub_project_name: created.sub_project_name ?? created.subproject_name ?? data.subproject_name,
-          project_id: created.project_id || "",
+          project_id: String(createdProjectId || ""),
         },
       }
     } catch (error) {

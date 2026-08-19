@@ -7,6 +7,7 @@ import { Z_INDEX } from "~/constants/zIndex"
 import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft"
 import UndoIcon from "~/components/Icons/toolbar/Undo"
 import RedoIcon from "~/components/Icons/toolbar/Redo"
+import DeleteIcon from "~/components/Icons/toolbar/Delete"
 import Scrollable from "~/components/Scrollable"
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
 import eventBus from "~/utils/eventBus"
@@ -535,6 +536,47 @@ export default function BlastArea({
     }
   }
 
+  const manualBoundaryDeleteButtonStyle: React.CSSProperties = {
+    width: "24px",
+    height: "24px",
+    padding: 0,
+    border: "1px solid rgba(239, 68, 68, 0.18)",
+    borderRadius: "50%",
+    backgroundColor: "#fff5f5",
+    color: "#ef4444",
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    cursor: "pointer",
+    transition: buttonEffects.transition,
+    ":hover": {
+      backgroundColor: "#fee2e2",
+      borderColor: "rgba(239, 68, 68, 0.34)",
+      color: "#dc2626",
+    },
+    ":active": {
+      backgroundColor: "#fecaca",
+      borderColor: "rgba(220, 38, 38, 0.42)",
+    }
+  }
+
+  const manualBoundaryDeleteButtonDisabledStyle: React.CSSProperties = {
+    ...manualBoundaryDeleteButtonStyle,
+    backgroundColor: "#f8fafc",
+    borderColor: "rgba(148, 163, 184, 0.22)",
+    color: "#cbd5e1",
+    cursor: "not-allowed",
+    ":hover": {
+      backgroundColor: "#f8fafc",
+      borderColor: "rgba(148, 163, 184, 0.22)",
+      color: "#cbd5e1",
+    },
+    ":active": {
+      backgroundColor: "#f8fafc",
+      borderColor: "rgba(148, 163, 184, 0.22)",
+    }
+  }
+
   const manualBoundaryClearButtonStyle: React.CSSProperties = {
     ...manualBoundaryControlButtonStyle,
     flex: "1 1 0",
@@ -840,6 +882,25 @@ export default function BlastArea({
     setBlastAreaPlaneData(null)
     eventBus.emit("drawSlopeLines", { topPoints: [], bottomPoints: [] })
     showGlobalMessage("success", "清空成功")
+  }
+
+  const handleManualBoundaryDelete = (id: number) => {
+    const target = manualBoundaryRows.find((row) => row.id === id)
+    if (!target) return
+    if (isRecognizedCrestEndpoint(target)) {
+      showGlobalMessage("error", "识别坡顶端点不可删除")
+      return
+    }
+
+    pushManualBoundaryHistory(manualBoundaryRows)
+    const nextRows = normalizeManualBoundaryRows(manualBoundaryRows.filter((row) => row.id !== id))
+    setManualBoundaryRows(nextRows)
+    syncManualBoundarySegmentTypes(nextRows)
+    setSelectedSegmentIndex(null)
+    setBlastAreaPlaneAvailable(false)
+    setShowBlastAreaPlane(false)
+    setBlastAreaPlaneData(null)
+    showGlobalMessage("success", "删除成功")
   }
 
   const handleManualBoundaryFileImportImplemented = (
@@ -2132,12 +2193,13 @@ export default function BlastArea({
               <table style={blastAreaTableStyle}>
                 <thead>
                   <tr>
-                    <th style={{ ...manualBoundaryTableHeaderStyle, width: "16%" }}>控制点</th>
-                    <th style={{ ...manualBoundaryTableHeaderStyle, width: "12%" }}>x</th>
-                    <th style={{ ...manualBoundaryTableHeaderStyle, width: "12%" }}>y</th>
-                    <th style={{ ...manualBoundaryTableHeaderStyle, width: "12%" }}>z</th>
-                    <th style={{ ...manualBoundaryTableHeaderStyle, width: "18%" }}>边界线</th>
-                    <th style={{ ...manualBoundaryTableHeaderStyle, width: "30%" }}>边界类型</th>
+                    <th style={{ ...manualBoundaryTableHeaderStyle, width: "14%" }}>控制点</th>
+                    <th style={{ ...manualBoundaryTableHeaderStyle, width: "11%" }}>x</th>
+                    <th style={{ ...manualBoundaryTableHeaderStyle, width: "11%" }}>y</th>
+                    <th style={{ ...manualBoundaryTableHeaderStyle, width: "11%" }}>z</th>
+                    <th style={{ ...manualBoundaryTableHeaderStyle, width: "16%" }}>边界线</th>
+                    <th style={{ ...manualBoundaryTableHeaderStyle, width: "27%" }}>边界类型</th>
+                    <th style={{ ...manualBoundaryTableHeaderStyle, width: "10%" }}>操作</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -2219,6 +2281,26 @@ export default function BlastArea({
                           </td>
                         )
                       })}
+                      <td style={rowCellStyle}>
+                        <button
+                          type="button"
+                          aria-label={`删除手动边界控制点${row.controlPoint}`}
+                          title={isRecognizedEndpoint ? "识别坡顶端点不可删除" : "删除边界点/线"}
+                          disabled={isRecognizedEndpoint}
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            handleManualBoundaryDelete(row.id)
+                          }}
+                          className={css(
+                            isRecognizedEndpoint
+                              ? manualBoundaryDeleteButtonDisabledStyle
+                              : manualBoundaryDeleteButtonStyle
+                          )}
+                        >
+                          <DeleteIcon size={13} />
+                        </button>
+                      </td>
                     </tr>
                     )
                   })}

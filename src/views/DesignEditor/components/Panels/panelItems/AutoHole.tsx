@@ -238,6 +238,7 @@ export default function AutoHole() {
   const [currentPage, setCurrentPage] = useState<number>(1)
   const pageSize = 10
   const [localInputs, setLocalInputs] = useState<Record<string, string>>({})
+  const [focusedDesignParamKey, setFocusedDesignParamKey] = useState<string | null>(null)
   const upperBoundaryData = useBlastAreaStore((state) => state.upperBoundaryData)
   const coordTableData = useBlastAreaStore((state) => state.coordTableData)
   const blastBoundaryLoopSlopeTopPoints = useBlastAreaStore((state) => state.blastBoundaryLoopSlopeTopPoints)
@@ -246,8 +247,6 @@ export default function AutoHole() {
   )
   const boundaryConfigSignature = useBlastAreaStore((state) => state.boundaryConfigSignature)
   const boundarySegmentTypes = useBlastAreaStore((state) => state.boundarySegmentTypes)
-  const blastAreaPlaneAvailable = useBlastAreaStore((state) => state.blastAreaPlaneAvailable)
-  const blastAreaPlaneData = useBlastAreaStore((state) => state.blastAreaPlaneData)
   const paramValues = useBlastAreaStore((state) => state.paramValues)
   const setParamValues = useBlastAreaStore((state) => state.setParamValues)
   const resetBlastAreaState = useBlastAreaStore((state) => state.resetState)
@@ -296,10 +295,8 @@ export default function AutoHole() {
     upperBoundaryData,
   })
 
-  const hasDrawableBlastAreaPlane =
-    blastAreaPlaneAvailable === true && (blastAreaPlaneData?.points.length ?? 0) >= 3
-  const hasValidData =
-    hasDrawableBlastAreaPlane && loopPreview !== null && (loopPreview.polygonVertices?.length ?? 0) >= 3
+  const hasValidData = loopPreview !== null && (loopPreview.polygonVertices?.length ?? 0) >= 3
+  const effectiveAdaptiveType = adaptiveType ?? 'rectangular'
 
   const getCurrentBoundarySignature = useCallback(() => {
     const sorted = getSortedTopUpperForBoundary({
@@ -625,16 +622,21 @@ export default function AutoHole() {
     }
   }
 
-  const formatRecommendedParamValue = (value: number | string | null | undefined) => {
-    if (value === null || value === undefined || value === "") return "--"
-    if (typeof value === "number") return formatSpacingForDisplay(value)
-    return String(value)
+  const formatBlastDesignParamValue = (value: number | string | null | undefined, emptyValue: string) => {
+    if (value === null || value === undefined || value === "") return emptyValue
+    const numeric = Number(value)
+    return Number.isFinite(numeric) ? formatNumber(numeric, 1) : String(value)
   }
 
-  const formatDesignParamValue = (value: number | string | null | undefined) => {
+  const formatRecommendedParamValue = (value: number | string | null | undefined) => {
+    if (value === null || value === undefined || value === "") return "--"
+    return formatBlastDesignParamValue(value, "--")
+  }
+
+  const formatDesignParamValue = (value: number | string | null | undefined, isFocused = false) => {
     if (value === null || value === undefined) return ""
-    if (typeof value === "number") return formatSpacingForDisplay(value)
-    return String(value)
+    if (isFocused) return String(value)
+    return formatBlastDesignParamValue(value, "")
   }
 
   const renderDesignParamsSection = (
@@ -671,8 +673,10 @@ export default function AutoHole() {
         <span style={{ fontWeight: 600, color: "#2f3b4c", textAlign: "center" }}>设计值</span>
         {fields.map((field) => {
           const param = designParams[groupKey][field.key]
+          const inputKey = `${groupKey}-${field.key}`
+          const isDesignParamFocused = focusedDesignParamKey === inputKey
           const recommendedValue = formatRecommendedParamValue(param?.recommended)
-          const designValue = formatDesignParamValue(param?.design)
+          const designValue = formatDesignParamValue(param?.design, isDesignParamFocused)
 
           return (
             <React.Fragment key={`${groupKey}-${field.key}`}>
@@ -700,6 +704,8 @@ export default function AutoHole() {
                 type="text"
                 value={designValue}
                 onChange={(event) => handleDesignParamChange(groupKey, field.key, event.currentTarget.value)}
+                onFocus={() => setFocusedDesignParamKey(inputKey)}
+                onBlur={() => setFocusedDesignParamKey((current) => current === inputKey ? null : current)}
                 placeholder="--"
                 style={{
                   width: "100%",
@@ -883,15 +889,10 @@ export default function AutoHole() {
     adaptiveTypeOverride?: 'rectangular' | 'plum' | null
   ) => {
     const selectedHoleMethod = 'adaptive'
-    const selectedAdaptiveType = adaptiveTypeOverride ?? adaptiveType
+    const selectedAdaptiveType = adaptiveTypeOverride ?? effectiveAdaptiveType
 
     if (!hasValidData) {
       setResult(DATA_INSUFFICIENT_MSG)
-      return
-    }
-
-    if (!selectedAdaptiveType) {
-      setResult("请先选择矩形布孔或梅花形布孔")
       return
     }
 
@@ -1138,7 +1139,7 @@ export default function AutoHole() {
     loopPreview,
     nTopBoundary,
     nUpperBoundary,
-    adaptiveType,
+    effectiveAdaptiveType,
     designHoleDepth,
     updateCanvasHoles,
   ])
@@ -1204,7 +1205,7 @@ export default function AutoHole() {
                   $style={{
                     position: "absolute",
                     top: "2px",
-                    left: adaptiveType === "plum" ? "calc(50% + 1px)" : "2px",
+                    left: effectiveAdaptiveType === "plum" ? "calc(50% + 1px)" : "2px",
                     width: "calc(50% - 3px)",
                     height: "calc(100% - 4px)",
                     backgroundColor: "#2855fc",
@@ -1221,9 +1222,9 @@ export default function AutoHole() {
                     textAlign: "center",
                     cursor: "pointer",
                     borderRadius: "18px",
-                    color: adaptiveType !== "plum" ? "#ffffff" : "#000000",
+                    color: effectiveAdaptiveType !== "plum" ? "#ffffff" : "#000000",
                     fontSize: "12px",
-                    fontWeight: adaptiveType !== "plum" ? 600 : 500,
+                    fontWeight: effectiveAdaptiveType !== "plum" ? 600 : 500,
                     position: "relative",
                     zIndex: 1,
                   }}
@@ -1241,9 +1242,9 @@ export default function AutoHole() {
                     textAlign: "center",
                     cursor: "pointer",
                     borderRadius: "18px",
-                    color: adaptiveType === "plum" ? "#ffffff" : "#000000",
+                    color: effectiveAdaptiveType === "plum" ? "#ffffff" : "#000000",
                     fontSize: "12px",
-                    fontWeight: adaptiveType === "plum" ? 600 : 500,
+                    fontWeight: effectiveAdaptiveType === "plum" ? 600 : 500,
                     position: "relative",
                     zIndex: 1,
                   }}
@@ -1306,11 +1307,11 @@ export default function AutoHole() {
           </Block>
 
           <div
-            className={css((hasValidData && adaptiveType) ? primaryButtonStyle : primaryDisabledStyle)}
-            onClick={(hasValidData && adaptiveType && !isProcessing) ? () => { void handleAutoHole() } : undefined}
+            className={css(hasValidData ? primaryButtonStyle : primaryDisabledStyle)}
+            onClick={(hasValidData && !isProcessing) ? () => { void handleAutoHole() } : undefined}
             style={isProcessing ? { cursor: "wait" } : undefined}
           >
-            <div style={(hasValidData && adaptiveType) ? primaryButtonTextStyle : disabledTextStyle}>
+            <div style={hasValidData ? primaryButtonTextStyle : disabledTextStyle}>
               {isProcessing ? "布孔中..." : "一键布孔"}
             </div>
           </div>
