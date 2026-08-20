@@ -1188,73 +1188,122 @@ export default function AutoHole() {
                 }}
               >
                 <div style={sectionTitleBarStyle} />
-                <span style={sectionTitleStyle}>布孔规则</span>
+                <span style={sectionTitleStyle}>布孔类型</span>
               </Block>
               <Block
                 $style={{
-                  position: "relative",
                   display: "flex",
+                  flexDirection: "row",
                   backgroundColor: "#ffffff",
-                  borderRadius: "18px",
-                  boxShadow: "0 2px 8px rgba(0, 0, 0, 0.12)",
-                  padding: "2px",
-                  overflow: "hidden",
+                  borderRadius: "10px",
+                  boxShadow: "0 1px 4px rgba(0, 0, 0, 0.06)",
+                  padding: "8px 6px",
+                  gap: "6px",
+                  border: "1px solid #eef2f7",
                 }}
               >
-                <Block
-                  $style={{
-                    position: "absolute",
-                    top: "2px",
-                    left: effectiveAdaptiveType === "plum" ? "calc(50% + 1px)" : "2px",
-                    width: "calc(50% - 3px)",
-                    height: "calc(100% - 4px)",
-                    backgroundColor: "#2855fc",
-                    borderRadius: "18px",
-                    transition: "left 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
-                    zIndex: 0,
-                    pointerEvents: "none"
-                  }}
-                />
-                <Block
-                  $style={{
+                <label
+                  style={{
                     flex: 1,
-                    padding: "8px 0",
-                    textAlign: "center",
-                    cursor: "pointer",
-                    borderRadius: "18px",
-                    color: effectiveAdaptiveType !== "plum" ? "#ffffff" : "#000000",
-                    fontSize: "12px",
-                    fontWeight: effectiveAdaptiveType !== "plum" ? 600 : 500,
-                    position: "relative",
-                    zIndex: 1,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "10px",
+                    padding: "10px 12px",
+                    borderRadius: "8px",
+                    cursor: isProcessing ? "not-allowed" : "pointer",
+                    backgroundColor: effectiveAdaptiveType !== "plum" ? "#eef4ff" : "transparent",
+                    transition: "background-color 0.2s",
                   }}
                   onClick={() => {
                     if (isProcessing) return
                     setAdaptiveType('rectangular')
                   }}
                 >
-                  矩形布孔
-                </Block>
-                <Block
-                  $style={{
+                  <div
+                    style={{
+                      width: 18,
+                      height: 18,
+                      borderRadius: "50%",
+                      border: `2px solid ${effectiveAdaptiveType !== "plum" ? "#2855fc" : "#cbd5e1"}`,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      flexShrink: 0,
+                      transition: "all 0.2s",
+                    }}
+                  >
+                    {effectiveAdaptiveType !== "plum" && (
+                      <div
+                        style={{
+                          width: 10,
+                          height: 10,
+                          borderRadius: "50%",
+                          backgroundColor: "#2855fc",
+                        }}
+                      />
+                    )}
+                  </div>
+                  <span
+                    style={{
+                      fontSize: "13px",
+                      fontWeight: effectiveAdaptiveType !== "plum" ? 600 : 500,
+                      color: effectiveAdaptiveType !== "plum" ? "#1e3a8a" : "#475569",
+                    }}
+                  >
+                    矩形布孔
+                  </span>
+                </label>
+                <label
+                  style={{
                     flex: 1,
-                    padding: "8px 0",
-                    textAlign: "center",
-                    cursor: "pointer",
-                    borderRadius: "18px",
-                    color: effectiveAdaptiveType === "plum" ? "#ffffff" : "#000000",
-                    fontSize: "12px",
-                    fontWeight: effectiveAdaptiveType === "plum" ? 600 : 500,
-                    position: "relative",
-                    zIndex: 1,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "10px",
+                    padding: "10px 12px",
+                    borderRadius: "8px",
+                    cursor: isProcessing ? "not-allowed" : "pointer",
+                    backgroundColor: effectiveAdaptiveType === "plum" ? "#eef4ff" : "transparent",
+                    transition: "background-color 0.2s",
                   }}
                   onClick={() => {
                     if (isProcessing) return
                     setAdaptiveType('plum')
                   }}
                 >
-                  梅花形布孔
-                </Block>
+                  <div
+                    style={{
+                      width: 18,
+                      height: 18,
+                      borderRadius: "50%",
+                      border: `2px solid ${effectiveAdaptiveType === "plum" ? "#2855fc" : "#cbd5e1"}`,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      flexShrink: 0,
+                      transition: "all 0.2s",
+                    }}
+                  >
+                    {effectiveAdaptiveType === "plum" && (
+                      <div
+                        style={{
+                          width: 10,
+                          height: 10,
+                          borderRadius: "50%",
+                          backgroundColor: "#2855fc",
+                        }}
+                      />
+                    )}
+                  </div>
+                  <span
+                    style={{
+                      fontSize: "13px",
+                      fontWeight: effectiveAdaptiveType === "plum" ? 600 : 500,
+                      color: effectiveAdaptiveType === "plum" ? "#1e3a8a" : "#475569",
+                    }}
+                  >
+                    梅花形布孔
+                  </span>
+                </label>
               </Block>
           </Block>
 
@@ -1347,8 +1396,8 @@ export default function AutoHole() {
                       <th style={{ ...tableHeaderStyle, width: '45px' }} rowSpan={2}>序号</th>
                       <th style={{ ...tableHeaderStyle, width: '55px' }} colSpan={3}>孔口坐标/m</th>
                       <th style={{ ...tableHeaderStyle, width: '55px' }} colSpan={3}>孔底坐标/m</th>
-                      <th style={{ ...tableHeaderStyle, width: '55px' }} rowSpan={2}>孔深</th>
-                      <th style={{ ...tableHeaderStyle, width: '70px' }} rowSpan={2}>装药量(g)</th>
+                      <th style={{ ...tableHeaderStyle, width: '55px' }} rowSpan={2}>孔深/m</th>
+                      <th style={{ ...tableHeaderStyle, width: '70px' }} rowSpan={2}>装药量(kg)</th>
                     </tr>
                     <tr>
                       <th style={{ ...tableHeaderStyle, width: '55px' }}>x</th>
@@ -1389,7 +1438,7 @@ export default function AutoHole() {
                             <input
                               type="text"
                               style={activeInputStyle}
-                              value={localInputs[`hole-${hole.index}-collar-x`] !== undefined ? localInputs[`hole-${hole.index}-collar-x`] : formatNumber(hole.collar.x)}
+                              value={localInputs[`hole-${hole.index}-collar-x`] !== undefined ? localInputs[`hole-${hole.index}-collar-x`] : formatNumber(hole.collar.x, 3)}
                               onChange={(e) => {
                                 const handler = createCoordInputHandler(hole.index, "collar", "x")
                                 handler.handleInputChange(e.target.value)
@@ -1413,7 +1462,7 @@ export default function AutoHole() {
                             <input
                               type="text"
                               style={activeInputStyle}
-                              value={localInputs[`hole-${hole.index}-collar-y`] !== undefined ? localInputs[`hole-${hole.index}-collar-y`] : formatNumber(hole.collar.y)}
+                              value={localInputs[`hole-${hole.index}-collar-y`] !== undefined ? localInputs[`hole-${hole.index}-collar-y`] : formatNumber(hole.collar.y, 3)}
                               onChange={(e) => {
                                 const handler = createCoordInputHandler(hole.index, "collar", "y")
                                 handler.handleInputChange(e.target.value)
@@ -1437,7 +1486,7 @@ export default function AutoHole() {
                             <input
                               type="text"
                               style={activeInputStyle}
-                              value={localInputs[`hole-${hole.index}-collar-z`] !== undefined ? localInputs[`hole-${hole.index}-collar-z`] : formatNumber(hole.collar.z)}
+                              value={localInputs[`hole-${hole.index}-collar-z`] !== undefined ? localInputs[`hole-${hole.index}-collar-z`] : formatNumber(hole.collar.z, 3)}
                               onChange={(e) => {
                                 const handler = createCoordInputHandler(hole.index, "collar", "z")
                                 handler.handleInputChange(e.target.value)
@@ -1461,7 +1510,7 @@ export default function AutoHole() {
                             <input
                               type="text"
                               style={activeInputStyle}
-                              value={localInputs[`hole-${hole.index}-bottom-x`] !== undefined ? localInputs[`hole-${hole.index}-bottom-x`] : formatNumber(hole.bottom.x)}
+                              value={localInputs[`hole-${hole.index}-bottom-x`] !== undefined ? localInputs[`hole-${hole.index}-bottom-x`] : formatNumber(hole.bottom.x, 3)}
                               onChange={(e) => {
                                 const handler = createCoordInputHandler(hole.index, "bottom", "x")
                                 handler.handleInputChange(e.target.value)
@@ -1485,7 +1534,7 @@ export default function AutoHole() {
                             <input
                               type="text"
                               style={activeInputStyle}
-                              value={localInputs[`hole-${hole.index}-bottom-y`] !== undefined ? localInputs[`hole-${hole.index}-bottom-y`] : formatNumber(hole.bottom.y)}
+                              value={localInputs[`hole-${hole.index}-bottom-y`] !== undefined ? localInputs[`hole-${hole.index}-bottom-y`] : formatNumber(hole.bottom.y, 3)}
                               onChange={(e) => {
                                 const handler = createCoordInputHandler(hole.index, "bottom", "y")
                                 handler.handleInputChange(e.target.value)
@@ -1509,7 +1558,7 @@ export default function AutoHole() {
                             <input
                               type="text"
                               style={activeInputStyle}
-                              value={localInputs[`hole-${hole.index}-bottom-z`] !== undefined ? localInputs[`hole-${hole.index}-bottom-z`] : formatNumber(hole.bottom.z)}
+                              value={localInputs[`hole-${hole.index}-bottom-z`] !== undefined ? localInputs[`hole-${hole.index}-bottom-z`] : formatNumber(hole.bottom.z, 3)}
                               onChange={(e) => {
                                 const handler = createCoordInputHandler(hole.index, "bottom", "z")
                                 handler.handleInputChange(e.target.value)
@@ -1529,9 +1578,9 @@ export default function AutoHole() {
                               onFocus={() => handleRowClick(hole.index)}
                             />
                           </td>
-                          <td style={activeCellStyle}>{formatNumber(hole.height)}</td>
+                          <td style={activeCellStyle}>{formatNumber(hole.height, 3)}</td>
                           <td style={activeCellStyle}>
-                            {hole.chargeAmount === undefined ? "" : formatNumber(hole.chargeAmount)}
+                            {hole.chargeAmount === undefined ? "" : formatNumber(hole.chargeAmount / 1000, 3)}
                           </td>
                           {}
                         </tr>
