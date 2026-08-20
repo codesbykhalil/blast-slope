@@ -633,10 +633,9 @@ export default function AutoHole() {
     return formatBlastDesignParamValue(value, "--")
   }
 
-  const formatDesignParamValue = (value: number | string | null | undefined, isFocused = false) => {
+  const formatDesignParamValue = (value: number | string | null | undefined) => {
     if (value === null || value === undefined) return ""
-    if (isFocused) return String(value)
-    return formatBlastDesignParamValue(value, "")
+    return String(value)
   }
 
   const renderDesignParamsSection = (
@@ -674,9 +673,9 @@ export default function AutoHole() {
         {fields.map((field) => {
           const param = designParams[groupKey][field.key]
           const inputKey = `${groupKey}-${field.key}`
-          const isDesignParamFocused = focusedDesignParamKey === inputKey
+          const cachedInput = localInputs[inputKey]
           const recommendedValue = formatRecommendedParamValue(param?.recommended)
-          const designValue = formatDesignParamValue(param?.design, isDesignParamFocused)
+          const designValue = cachedInput !== undefined ? cachedInput : formatDesignParamValue(param?.design)
 
           return (
             <React.Fragment key={`${groupKey}-${field.key}`}>
@@ -703,9 +702,20 @@ export default function AutoHole() {
               <input
                 type="text"
                 value={designValue}
-                onChange={(event) => handleDesignParamChange(groupKey, field.key, event.currentTarget.value)}
+                onChange={(event) => {
+                  const value = event.currentTarget.value
+                  setLocalInputs(prev => ({ ...prev, [inputKey]: value }))
+                  handleDesignParamChange(groupKey, field.key, value)
+                }}
                 onFocus={() => setFocusedDesignParamKey(inputKey)}
-                onBlur={() => setFocusedDesignParamKey((current) => current === inputKey ? null : current)}
+                onBlur={() => {
+                  setFocusedDesignParamKey((current) => current === inputKey ? null : current)
+                  setLocalInputs(prev => {
+                    const next = { ...prev }
+                    delete next[inputKey]
+                    return next
+                  })
+                }}
                 placeholder="--"
                 style={{
                   width: "100%",
