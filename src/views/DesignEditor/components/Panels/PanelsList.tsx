@@ -158,7 +158,7 @@ function PanelListItem({ label, icon, activePanel, name }: any) {
         justifyContent: "center",
         fontFamily: "Uber Move Text",
         fontWeight: 500,
-        fontSize: "0.7rem",
+        fontSize: "1rem",
         userSelect: "none",
         padding: "6px",
         transition: "all 0.2s ease",
@@ -193,11 +193,11 @@ function PanelListItem({ label, icon, activePanel, name }: any) {
         $style={{
           color: isActive ? "#2855fc" : "#8E8E8E",
           transition: "color 0.3s ease",
-          fontSize: "0.65rem",
+          fontSize: "0.95rem",
           fontWeight: 500,
           lineHeight: "1.2",
           textAlign: "center",
-          maxWidth: "70px",
+          maxWidth: "100px",
           overflow: "hidden",
           textOverflow: "ellipsis",
           display: "block"

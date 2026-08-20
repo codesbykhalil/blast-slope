@@ -9,6 +9,7 @@ const authDebugEnabled = isDev && import.meta.env.VITE_AUTH_DEBUG !== 'false'
 
 // Token 过期时间（天）
 const TOKEN_EXPIRES_DAYS = 7
+export const isAuthSuccessCode = (code: unknown) => code === 200 
 
 const normalizeRole = (role: unknown): UserRole => {
   const value = String(role ?? '').trim().toLowerCase()
@@ -65,7 +66,7 @@ export const normalizeLoginUser = (response: UserResponse): CurrentUser => {
     ...(response.map || {}),
   }
   const role = normalizeRole(firstDefined(source.role, source.userRole, source.admin))
-  const username = String(firstDefined(source.username, source.name, source.phone) || '')
+  const username = String(firstDefined(source.username, source.userName, source.realName, source.name, source.phone) || '')
 
   return {
     id: firstDefined(source.id, source.userId, source.user_id),
@@ -144,7 +145,7 @@ authRequest.interceptors.request.use(
 authRequest.interceptors.response.use(
   response => {
     const url = response.config.url || ''
-    const isSuccess = response.data.code === 1
+    const isSuccess = isAuthSuccessCode(response.data?.code)
     logAuthDebug(`[Auth API] <- ${response.status} ${url}`, {
       httpStatus: response.status,
       code: response.data?.code,
@@ -187,7 +188,7 @@ authRequest.interceptors.response.use(
 )
 
 interface UserResponse {
-  code: number
+  code: number | string
   msg: string | null
   data: {
     user_info?: {
@@ -229,7 +230,7 @@ interface UserResponse {
 }
 
 interface SanitizedUserResponse {
-  code: number
+  code: number | string
   msg: string | null
   data: {
     id?: string | number

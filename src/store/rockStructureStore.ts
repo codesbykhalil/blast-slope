@@ -10,11 +10,14 @@ interface RockStructureState {
   resetStructure: () => void
 }
 
+const DEFAULT_STRUCTURE_TYPE = 'type0'
+const DEFAULT_SELECTED_SCORE = '15'
+
 export const useRockStructureStore = create<RockStructureState>()(
   persist(
     (set) => ({
-      activeType: '',
-      selectedScore: '',
+      activeType: DEFAULT_STRUCTURE_TYPE,
+      selectedScore: DEFAULT_SELECTED_SCORE,
       rockClassification: '',
       setStructure: (params, structureType) => set({
         activeType: structureType,
@@ -24,14 +27,23 @@ export const useRockStructureStore = create<RockStructureState>()(
         rockClassification: value
       }),
       resetStructure: () => set({
-        activeType: '',
-        selectedScore: '',
+        activeType: DEFAULT_STRUCTURE_TYPE,
+        selectedScore: DEFAULT_SELECTED_SCORE,
         rockClassification: ''
       })
     }),
     {
       name: 'rock-structure', // sessionStorage中的键名
       getStorage: () => sessionStorage, // 使用sessionStorage作为存储
+      merge: (persistedState, currentState) => {
+        const savedState = persistedState as Partial<RockStructureState> | undefined
+        return {
+          ...currentState,
+          ...savedState,
+          activeType: savedState?.activeType || DEFAULT_STRUCTURE_TYPE,
+          selectedScore: savedState?.selectedScore || DEFAULT_SELECTED_SCORE,
+        }
+      },
     }
   )
 )

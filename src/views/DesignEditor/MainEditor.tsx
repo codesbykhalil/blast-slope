@@ -4,7 +4,7 @@ import { ChevronRight, ChevronLeft } from "baseui/icon"
 import useDesignEditorContext from "~/hooks/useDesignEditorContext"
 import { useNavigate } from "react-router-dom"
 import { useUserStore } from '~/store/userStore'
-import { sanitizeLoginResponse, userApi } from '~/api/user'
+import { isAuthSuccessCode, sanitizeLoginResponse, userApi } from '~/api/user'
 import { showGlobalMessage } from '~/components/GlobalMessage/messageBus'
 import { SITE_LOGO_URL } from "~/constants/siteLogo"
 import cookie from 'js-cookie'
@@ -477,7 +477,7 @@ function MainEditor() {
         password: loginForm.password 
       })
       
-      if (loginResponse.data.code === 1) {
+      if (isAuthSuccessCode(loginResponse.data.code)) {
         const userInfo = sanitizeLoginResponse(loginResponse.data)
         setIsLoggedIn(true)
         setUserInfo(userInfo)
