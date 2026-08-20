@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { Block } from "baseui/block";
 import { useStyletron } from "baseui";
 import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft";
@@ -8,7 +9,6 @@ import DropZone from "~/components/Dropzone";
 import { useEditor } from "@layerhub-io/react";
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen";
 import { nanoid } from "nanoid";
-import { Modal, ModalHeader, ModalBody, ModalFooter, SIZE, ROLE } from "baseui/modal";
 import { useImageStore, useRockStore } from "~/store/imageStore";
 import { useRockSpeciesStore } from "~/store/rockSpeciesStore";
 import { ChevronLeft, ChevronRight } from "baseui/icon";
@@ -22,6 +22,7 @@ import { useSiteConditionStore } from '~/store/siteConditionStore';
 import { RadioGroup, Radio } from "baseui/radio";
 import { Input } from "baseui/input";
 import axios from "axios";
+import { Z_INDEX } from "~/constants/zIndex";
 import "~/styles/easyButton.css";
 import {
   panelTitleStyle,
@@ -865,68 +866,80 @@ export default function () {
       </Block>
 
       {/* 未导入随钻参数文件提示弹窗 */}
-      <Modal
-        onClose={() => setShowNoFileModal(false)}
-        isOpen={showNoFileModal}
-        animate
-        autoFocus
-        size={SIZE.default}
-        role={ROLE.dialog}
-        overrides={{
-          Dialog: {
-            style: {
-              width: '480px',
-              borderRadius: '12px'
-            }
-          }
-        }}
-      >
-        <Block padding="24px">
-          <Block marginBottom="20px">
-            <h3 style={{ 
-              margin: 0, 
-              color: '#dc2626', 
-              fontSize: '18px', 
-              fontWeight: 600,
-              textAlign: 'center'
-            }}>
-              提示
-            </h3>
-          </Block>
-          
-          <Block marginBottom="24px" $style={{ textAlign: 'center' }}>
-            <p style={{ 
-              margin: 0, 
-              color: '#374151', 
-              fontSize: '16px', 
-              lineHeight: '1.5' 
-            }}>
-              未导入随钻参数文件，无法绘制可爆性云图<br />
-              (请前往第四模块"岩石强度"进行随钻参数文件的上传)
-            </p>
-          </Block>
-
-          <Block display="flex" justifyContent="center" $style={{ gap: '12px' }}>
-            <Button
-              onClick={() => setShowNoFileModal(false)}
-              overrides={{
-                Root: {
-                  style: {
-                    width: '120px',
-                    backgroundColor: '#3b82f6',
-                    color: '#ffffff',
-                    ':hover': {
-                      backgroundColor: '#2563eb'
-                    }
-                  }
-                }
+      {showNoFileModal && createPortal(
+        <div
+          role="presentation"
+          onClick={() => setShowNoFileModal(false)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: Z_INDEX.modalBackdrop,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "20px",
+            backgroundColor: "rgba(15, 23, 42, 0.42)",
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="blast-level-no-file-title"
+            onClick={(event) => event.stopPropagation()}
+            style={{
+              width: "min(360px, 100%)",
+              padding: "24px",
+              borderRadius: "8px",
+              backgroundColor: "#ffffff",
+              boxShadow: "0 16px 40px rgba(15, 23, 42, 0.22)",
+            }}
+          >
+            <h2
+              id="blast-level-no-file-title"
+              style={{
+                margin: 0,
+                color: "#1f2937",
+                fontSize: "16px",
+                fontWeight: 600,
+                lineHeight: 1.4,
               }}
             >
-              我知道了
-            </Button>
-          </Block>
-        </Block>
-      </Modal>
+              提示
+            </h2>
+            <p
+              style={{
+                margin: "10px 0 20px",
+                color: "#64748b",
+                fontSize: "13px",
+                lineHeight: 1.6,
+              }}
+            >
+              未导入随钻参数文件，无法绘制可爆性云图。请前往“岩石强度”模块上传随钻参数文件。
+            </p>
+            <div style={{ display: "flex", justifyContent: "flex-end" }}>
+              <button
+                type="button"
+                onClick={() => setShowNoFileModal(false)}
+                style={{
+                  minWidth: "88px",
+                  height: "32px",
+                  padding: "0 10px",
+                  border: "1px solid #2855fc",
+                  borderRadius: "16px",
+                  backgroundColor: "#2855fc",
+                  color: "#ffffff",
+                  fontSize: "12px",
+                  fontWeight: 500,
+                  cursor: "pointer",
+                }}
+              >
+                我知道了
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
     </DropZone>
   );
 }    

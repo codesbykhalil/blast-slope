@@ -39,6 +39,18 @@ export default function () {
   }, [blastAreaPlaneOpen])
 
   useEffect(() => {
+    const switchTo2DView = () => {
+      setIs3D(false)
+      setIs2D(true)
+      if (blastAreaPlaneAvailable && blastAreaPlaneData && !blastAreaPlaneOpen) {
+        setBlastAreaPlaneOpen(true)
+      }
+    }
+    const unsubscribe = eventBus.on("switchTo2DView", switchTo2DView)
+    return () => unsubscribe()
+  }, [blastAreaPlaneAvailable, blastAreaPlaneData, blastAreaPlaneOpen, setBlastAreaPlaneOpen])
+
+  useEffect(() => {
     const show3DView = () => {
       setBlastAreaPlaneOpen(false)
       setIs3D(true)

@@ -6,7 +6,10 @@ import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft";
 import Scrollable from "~/components/Scrollable";
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen";
 import { FileSpreadsheet, FileImage, FileText } from "~/components/Icons/export";
-import { exportHoleInfoToExcel } from "~/utils/exportExcel";
+import {
+  exportHoleInfoToExcel,
+  exportHoleLayoutAndSequenceToWord,
+} from "~/utils/exportExcel";
 import {
   panelTitleStyle,
   panelTitleContainerStyle,
@@ -46,7 +49,7 @@ const exportOptions: ExportOption[] = [
   {
     id: "hole-layout",
     title: "炮孔布置与起爆顺序图",
-    description: "CAD图纸 (.dxf)",
+    description: "Word 图文文档 (.doc)",
     icon: FileImage,
   },
   {
@@ -115,8 +118,8 @@ export default function SchemeExport() {
       
       // TODO: 处理其他导出选项
       if (selectedOptions.includes("hole-layout")) {
-        console.log("导出炮孔布置与起爆顺序图 - 待实现");
-        // successCount++;
+        await exportHoleLayoutAndSequenceToWord();
+        successCount++;
       }
       if (selectedOptions.includes("blast-plan")) {
         console.log("导出爆破方案文档 - 待实现");

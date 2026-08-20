@@ -6,6 +6,8 @@ import {
   type BlastAreaPlaneSegmentType,
 } from "~/store/blastAreaStore"
 import { useAutoHoleStore } from "~/store/autoHoleStore"
+import { useNetworkStore } from "~/store/networkStore"
+import { usePanelStore } from "~/store/panelStore"
 import { Z_INDEX } from "~/constants/zIndex"
 
 type SegmentType = BlastAreaPlaneSegmentType
@@ -59,6 +61,15 @@ const segmentTypeColorMap: Record<SegmentType, string> = {
 
 const segmentTypeOptions: SegmentType[] = ["FREE_FACE", "VARIABLE", "PERMANENT"]
 
+const initiationSequenceColors = [
+  "#ef4444", "#f97316", "#f59e0b", "#eab308", "#84cc16",
+  "#22c55e", "#10b981", "#14b8a6", "#06b6d4", "#0ea5e9",
+  "#3b82f6", "#6366f1", "#8b5cf6", "#a855f7", "#d946ef",
+]
+
+const getInitiationSequenceColor = (sequence: number) =>
+  initiationSequenceColors[(Math.max(1, sequence) - 1) % initiationSequenceColors.length]
+
 const normalizeSegmentType = (value: unknown): SegmentType => {
   if (value === "FREE_FACE" || value === "VARIABLE" || value === "PERMANENT") return value
   return "VARIABLE"
@@ -108,6 +119,8 @@ export default function Canvas2D() {
   const setBlastAreaPlaneSegmentType = useBlastAreaStore((state) => state.setBlastAreaPlaneSegmentType)
   const useThrowDirection = useAutoHoleStore((state) => state.useThrowDirection)
   const throwDirection = useAutoHoleStore((state) => state.throwDirection)
+  const initiations = useNetworkStore((state) => state.initiations)
+  const showOrderChart = usePanelStore((state) => state.networkOrderChart)
 
   const syncSelectedSegmentPopover = useCallback((index: number) => {
     const canvas = canvasRef.current
@@ -315,6 +328,7 @@ export default function Canvas2D() {
       x: (point.x - minX) * scale + offsetX,
       y: (maxY - point.y) * scale + offsetY,
     })
+    const holes = blastAreaPlaneData.holes
 
     const segments = points.map((start, index) => {
       const end = points[(index + 1) % points.length]
@@ -332,6 +346,21 @@ export default function Canvas2D() {
     })
     screenSegmentsRef.current = segments
 
+    const orderInitiationPoints = showOrderChart
+      ? initiations
+        .map((initiation, index) => ({
+          x: Number(initiation.x1),
+          y: Number(initiation.y1),
+          sequence: Number(initiation.sequence),
+          holeIndex: Number(initiation.hole_index ?? initiation.col_in_row ?? initiation.id ?? index + 1),
+        }))
+        .filter((point) =>
+          Number.isFinite(point.x) &&
+          Number.isFinite(point.y) &&
+          Number.isFinite(point.sequence) &&
+          point.sequence > 0
+        )
+      : []
     ctx.save()
     ctx.strokeStyle = "rgba(148, 163, 184, 0.16)"
     ctx.lineWidth = 1
@@ -351,6 +380,7 @@ export default function Canvas2D() {
     ctx.restore()
 
     segments.forEach((segment) => {
+      if (showOrderChart) return
       const isSelected = selectedSegmentIndex === segment.index
       ctx.beginPath()
       ctx.moveTo(segment.x1, segment.y1)
@@ -362,7 +392,8 @@ export default function Canvas2D() {
       ctx.globalAlpha = 1
     })
 
-    const geometry = blastAreaPlaneData.geometry
+    // 起爆顺序图开启时仅保留爆区边界，避免原有内部虚线干扰顺序连线。
+    const geometry = showOrderChart ? null : blastAreaPlaneData.geometry
     if (geometry) {
       if (geometry.offsetPolygon && geometry.offsetPolygon.length >= 3) {
         const validOffsetPoints = geometry.offsetPolygon.filter(
@@ -423,7 +454,7 @@ export default function Canvas2D() {
       }
     }
 
-    points.forEach((point, index) => {
+    if (!showOrderChart) points.forEach((point, index) => {
       const screenPoint = toScreen(point)
       ctx.save()
       ctx.beginPath()
@@ -438,7 +469,6 @@ export default function Canvas2D() {
       ctx.restore()
     })
 
-    const holes = blastAreaPlaneData.holes
     if (holes.length > 0) {
       const statLabel = UI_TEXT.holes
       const statCount = `${holes.length} 个`
@@ -493,7 +523,7 @@ export default function Canvas2D() {
     }
 
     const markerRadius = holes.length > 220 ? 4.5 : 5.5
-    holes.forEach((hole) => {
+    if (!showOrderChart) holes.forEach((hole) => {
       if (!Number.isFinite(hole.x) || !Number.isFinite(hole.y)) return
       const point = toScreen(hole)
       const isHighlighted = blastAreaPlaneData.highlightedHoleSeq === hole.seq
@@ -514,6 +544,132 @@ export default function Canvas2D() {
 
       ctx.restore()
     })
+
+    if (showOrderChart && orderInitiationPoints.length > 0) {
+      const initiationPoints = orderInitiationPoints
+
+      const pointsBySequence = new Map<number, typeof initiationPoints>()
+      initiationPoints.forEach((point) => {
+        const group = pointsBySequence.get(point.sequence) ?? []
+        group.push(point)
+        pointsBySequence.set(point.sequence, group)
+      })
+
+      const sequenceMarkerRadius = holes.length > 220 ? 8 : 10
+      const sequenceGroups = new Map<number, {
+        screenPoints: Array<{ x: number; y: number }>
+        labelPoints: Array<{ x: number; y: number }>
+      }>()
+      pointsBySequence.forEach((group, sequence) => {
+        const screenPoints = group.map(toScreen)
+        const groupCenterX = screenPoints.reduce((sum, point) => sum + point.x, 0) / screenPoints.length
+        const groupCenterY = screenPoints.reduce((sum, point) => sum + point.y, 0) / screenPoints.length
+        const collisionDistance = sequenceMarkerRadius * 2.4
+        const collisionNeighbors = screenPoints.map((point, pointIndex) =>
+          screenPoints.reduce<number[]>((neighbors, otherPoint, otherIndex) => {
+            if (
+              pointIndex !== otherIndex &&
+              Math.hypot(point.x - otherPoint.x, point.y - otherPoint.y) < collisionDistance
+            ) {
+              neighbors.push(otherIndex)
+            }
+            return neighbors
+          }, [])
+        )
+        const visibleLabelIndexes = new Set<number>()
+        const visitedCollisionIndexes = new Set<number>()
+        collisionNeighbors.forEach((neighbors, pointIndex) => {
+          if (neighbors.length === 0) visibleLabelIndexes.add(pointIndex)
+        })
+        collisionNeighbors.forEach((neighbors, pointIndex) => {
+          if (neighbors.length === 0 || visitedCollisionIndexes.has(pointIndex)) return
+          const componentIndexes: number[] = []
+          const pendingIndexes = [pointIndex]
+          visitedCollisionIndexes.add(pointIndex)
+          while (pendingIndexes.length > 0) {
+            const currentIndex = pendingIndexes.pop()!
+            componentIndexes.push(currentIndex)
+            collisionNeighbors[currentIndex].forEach((neighborIndex) => {
+              if (visitedCollisionIndexes.has(neighborIndex)) return
+              visitedCollisionIndexes.add(neighborIndex)
+              pendingIndexes.push(neighborIndex)
+            })
+          }
+          const outerIndex = componentIndexes.reduce((candidateIndex, currentIndex) => {
+            const candidate = screenPoints[candidateIndex]
+            const current = screenPoints[currentIndex]
+            const candidateDistance = Math.hypot(candidate.x - groupCenterX, candidate.y - groupCenterY)
+            const currentDistance = Math.hypot(current.x - groupCenterX, current.y - groupCenterY)
+            if (currentDistance !== candidateDistance) return currentDistance > candidateDistance ? currentIndex : candidateIndex
+            return Math.hypot(current.x - width / 2, current.y - height / 2) >
+              Math.hypot(candidate.x - width / 2, candidate.y - height / 2)
+              ? currentIndex
+              : candidateIndex
+          })
+          visibleLabelIndexes.add(outerIndex)
+        })
+        const sorted = [...group].sort((a, b) => a.holeIndex - b.holeIndex)
+        const lineClearance = sequenceMarkerRadius + 2
+        const labelPointsAtBreak = new Map<string, { x: number; y: number }>()
+        for (let index = 0; index < sorted.length - 1; index += 1) {
+          const start = toScreen(sorted[index])
+          const end = toScreen(sorted[index + 1])
+          const distance = Math.hypot(end.x - start.x, end.y - start.y)
+          if (distance <= lineClearance * 2) continue
+          const crossesOtherSequence = initiationPoints.some((otherPoint) => {
+            if (otherPoint.sequence === sequence) return false
+            const otherScreenPoint = toScreen(otherPoint)
+            return pointToSegmentDistance(
+              otherScreenPoint.x,
+              otherScreenPoint.y,
+              start.x,
+              start.y,
+              end.x,
+              end.y
+            ) <= lineClearance
+          })
+          if (crossesOtherSequence) {
+            labelPointsAtBreak.set(`${start.x},${start.y}`, start)
+            labelPointsAtBreak.set(`${end.x},${end.y}`, end)
+          }
+        }
+        sequenceGroups.set(sequence, {
+          screenPoints,
+          labelPoints: [
+            ...Array.from(visibleLabelIndexes).map((index) => screenPoints[index]),
+            ...Array.from(labelPointsAtBreak.values()),
+          ],
+        })
+      })
+
+      ctx.save()
+      ctx.lineCap = "round"
+      ctx.lineJoin = "round"
+      initiationPoints.forEach((point) => {
+        const screenPoint = toScreen(point)
+        const color = getInitiationSequenceColor(point.sequence)
+
+        ctx.beginPath()
+        ctx.arc(screenPoint.x, screenPoint.y, sequenceMarkerRadius, 0, Math.PI * 2)
+        ctx.strokeStyle = color
+        ctx.lineWidth = 2
+        ctx.stroke()
+
+        const group = sequenceGroups.get(point.sequence)
+        const isCollisionLabelPoint = group?.labelPoints.some((labelPoint) =>
+          labelPoint.x === screenPoint.x && labelPoint.y === screenPoint.y
+        ) ?? false
+        if (isCollisionLabelPoint) {
+          ctx.fillStyle = color
+          ctx.font = `${holes.length > 220 ? "700 9px" : "700 10px"} system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial`
+          ctx.textAlign = "center"
+          ctx.textBaseline = "middle"
+          ctx.fillText(String(point.sequence), screenPoint.x, screenPoint.y + 0.5)
+        }
+      })
+
+      ctx.restore()
+    }
 
     if (useThrowDirection && Number.isFinite(throwDirection)) {
       const normalizedDirection = ((throwDirection % 360) + 360) % 360
@@ -639,6 +795,8 @@ export default function Canvas2D() {
     selectedSegmentIndex,
     throwDirection,
     useThrowDirection,
+    initiations,
+    showOrderChart,
   ])
 
   useEffect(() => {

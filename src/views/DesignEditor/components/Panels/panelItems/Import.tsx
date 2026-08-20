@@ -5,7 +5,6 @@ import { PLYExporter } from "three/examples/jsm/exporters/PLYExporter"
 import { Block } from "baseui/block"
 import { useStyletron } from "baseui"
 import { Slider } from "baseui/slider"
-import { Input, SIZE } from "baseui/input"
 import { createPortal } from "react-dom"
 import { Download, RotateCcw, Trash2, Undo2 } from "lucide-react"
 import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft"
@@ -41,13 +40,7 @@ import {
   buttonEffects,
   buttonTypography,
 } from "~/styles/buttonStyles"
-import {
-  propertyInputOverrides,
-  propertyLabelStyle,
-  propertyPanelStyle,
-  propertyRowStyle,
-  propertyToggleStyle,
-} from "~/styles/paramInputStyles"
+import { propertyLabelStyle, propertyToggleStyle } from "~/styles/paramInputStyles"
 import {
   tableCellStyle,
   tableContainerStyle,
@@ -646,32 +639,6 @@ const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
   const canSelectModelCut = modelCutReady && hasLoadedModel && modelCut.cutStatus !== "loading"
   const canRunModelCut =
     modelCutReady && modelCut.selectedPoints.length >= 3 && modelCut.cutStatus !== "loading"
-  const renderModelCutParamInput = (
-    label: string,
-    key: "alphaScale" | "smoothIterations" | "maxEdgeFactor",
-    min: number,
-    step: number
-  ) => (
-    <Block $style={propertyRowStyle}>
-      <span style={propertyLabelStyle}>{label}</span>
-      <Input
-        type="number"
-        min={min}
-        step={step}
-        value={String(modelCut[key])}
-        size={SIZE.compact}
-        disabled={modelCut.cutStatus === "loading"}
-        onChange={(event) => {
-          const numeric = Number(event.currentTarget.value)
-          if (!Number.isFinite(numeric)) return
-          const nextValue = key === "smoothIterations" ? Math.floor(numeric) : numeric
-          modelCut.setParameters({ [key]: Math.max(min, nextValue) })
-        }}
-        overrides={propertyInputOverrides}
-      />
-    </Block>
-  )
-
   return (
     <Block $style={{ flex: 1, display: "flex", flexDirection: "column" }}>
       {/* 顶部标题区域 */}
@@ -1242,25 +1209,6 @@ const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
                 </table>
               </div>
             )}
-
-            <details style={{ marginBottom: "8px" }}>
-              <summary
-                style={{
-                  padding: "5px 0",
-                  color: "#64748b",
-                  fontSize: "11px",
-                  fontWeight: 500,
-                  cursor: "pointer",
-                }}
-              >
-                高级参数
-              </summary>
-              <Block $style={propertyPanelStyle}>
-                {renderModelCutParamInput("边界倍数", "alphaScale", 0.1, 0.1)}
-                {renderModelCutParamInput("平滑次数", "smoothIterations", 0, 1)}
-                {renderModelCutParamInput("最大边长倍数", "maxEdgeFactor", 0.1, 0.1)}
-              </Block>
-            </details>
 
             <div
               className={css(canRunModelCut ? primaryButtonStyle : primaryDisabledStyle)}

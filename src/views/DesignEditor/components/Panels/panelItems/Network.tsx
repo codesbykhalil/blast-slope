@@ -10,8 +10,6 @@ import eventBus from "~/utils/eventBus"
 import { usePanelStore } from "~/store/panelStore"
 import { useNetworkStore } from "~/store/networkStore"
 import { useBlastAreaStore, type BlastAreaPlaneSegmentType } from "~/store/blastAreaStore"
-import NetworkLegend from "~/views/DesignEditor/components/Canvas/NetworkLegend"
-import CanvasOverlayPanel from "~/views/DesignEditor/components/Canvas/CanvasOverlayPanel"
 import {
   computeBlastBoundaryConfigSignature,
   getSortedTopUpperForBoundary,
@@ -21,6 +19,7 @@ import {
   type DetonationAlgorithm,
   type DetonationNetworkHole,
   type DetonationNetworkInitiation,
+  type DetonationNetworkResponse,
 } from "~/utils/detonationNetworkClient"
 import {
   primaryButtonStyle,
@@ -314,6 +313,16 @@ const DEFAULT_DETONATION_PARAMS: DetonationParameterState = {
   hole_delay_ms: "25",
 }
 
+const NETWORK_PERSISTENCE_KEY = "slope-detonation-network"
+
+interface PersistedDetonationNetwork {
+  boundarySignature: string
+  result: string | null
+  networkData: DetonationNetworkResponse
+  initiations: DetonationNetworkInitiation[]
+  detonationMode: FrontendDetonationMode
+}
+
 const preventWheelChange = (event: React.WheelEvent<HTMLInputElement>) => {
   event.currentTarget.blur()
 }
@@ -365,6 +374,41 @@ function buildDetonationRequest(
   }
 
   return base
+}
+
+function clearPersistedDetonationNetwork() {
+  localStorage.removeItem(NETWORK_PERSISTENCE_KEY)
+}
+
+function persistDetonationNetwork(data: PersistedDetonationNetwork) {
+  localStorage.setItem(NETWORK_PERSISTENCE_KEY, JSON.stringify(data))
+}
+
+function readPersistedDetonationNetwork(boundarySignature: string): PersistedDetonationNetwork | null {
+  try {
+    const raw = localStorage.getItem(NETWORK_PERSISTENCE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<PersistedDetonationNetwork>
+    if (
+      parsed.boundarySignature !== boundarySignature ||
+      !parsed.networkData ||
+      !Array.isArray(parsed.initiations)
+    ) {
+      clearPersistedDetonationNetwork()
+      return null
+    }
+    return {
+      boundarySignature,
+      result: typeof parsed.result === "string" ? parsed.result : null,
+      networkData: parsed.networkData as DetonationNetworkResponse,
+      initiations: parsed.initiations as DetonationNetworkInitiation[],
+      detonationMode: coerceDetonationMode(parsed.detonationMode),
+    }
+  } catch (error) {
+    console.warn("[Network] 读取起爆网络缓存失败:", error)
+    clearPersistedDetonationNetwork()
+    return null
+  }
 }
 
 export default function Network() {
@@ -490,16 +534,26 @@ export default function Network() {
     }
   }, [blastBoundaryLoopSignature, boundaryConfigSignature])
   useEffect(() => {
+    const currentBoundarySignature = readCurrentBoundarySignature()
+    if (!currentBoundarySignature) return
+    const persisted = readPersistedDetonationNetwork(currentBoundarySignature)
+    if (!persisted) return
 
-    const hasModel = sessionStorage.getItem('currentModelFileName')
-    if (!hasModel) {
-      setResult(null)
-      setNetworkData(null)
-      setInitiations([])
-      setShowOrderChart(false)
-      setHasModified(false)
-    }
-  }, [setResult, setNetworkData, setInitiations, setShowOrderChart])
+    setNetworkData(persisted.networkData)
+    setInitiations(persisted.initiations)
+    setResult(persisted.result ?? `已恢复起爆网络：共 ${persisted.networkData.total_sequences} 个起爆段，${persisted.networkData.total_holes} 个炮孔`)
+    setDetonationMode(persisted.detonationMode)
+    setEditingTimes({})
+    setSequencePage(1)
+    setHasModified(false)
+  }, [
+    blastBoundaryLoopSignature,
+    boundaryConfigSignature,
+    setDetonationMode,
+    setInitiations,
+    setNetworkData,
+    setResult,
+  ])
   useEffect(() => {
     return () => {
       setShowOrderChart(false)
@@ -507,6 +561,7 @@ export default function Network() {
   }, [setShowOrderChart])
   useEffect(() => {
     const handleClearAll = () => {
+      clearPersistedDetonationNetwork()
       setResult(null)
       setIsProcessing(false)
       setNetworkData(null)
@@ -520,6 +575,7 @@ export default function Network() {
   }, [setResult, setNetworkData, setInitiations, setShowOrderChart])
   useEffect(() => {
     const handleModelUpdate = () => {
+      clearPersistedDetonationNetwork()
       setResult(null)
       setIsProcessing(false)
       setNetworkData(null)
@@ -531,6 +587,7 @@ export default function Network() {
     return () => unsubscribe()
   }, [setResult, setNetworkData, setInitiations, setShowOrderChart])
   const handleCalculateNetwork = useCallback(async () => {
+    clearPersistedDetonationNetwork()
     setIsProcessing(true)
     setResult(null)
     setNetworkData(null)
@@ -552,14 +609,25 @@ export default function Network() {
         setInitiations(data.initiations)
         setEditingTimes({})
         setSequencePage(1)
-        setResult(`起爆网络设计成功: ${data.total_sequences} sequences, ${data.total_holes} holes`)
+        const successMessage = `起爆网络设计成功：共 ${data.total_sequences} 个起爆段，${data.total_holes} 个炮孔`
+        setResult(successMessage)
+        const currentBoundarySignature = readCurrentBoundarySignature()
+        if (currentBoundarySignature) {
+          persistDetonationNetwork({
+            boundarySignature: currentBoundarySignature,
+            result: successMessage,
+            networkData: data,
+            initiations: data.initiations,
+            detonationMode: selectedMode,
+          })
+        }
         setHasModified(false)
       } else {
-        setResult(`起爆网络设计失败: ${data.error || "Unknown error"}`)
+        setResult(`起爆网络设计失败：${data.error || "未知错误"}`)
       }
     } catch (error) {
       console.error("[Network] 起爆网络设计失败:", error)
-      setResult(`起爆网络设计失败: ${error instanceof Error ? error.message : "Unknown error"}`)
+      setResult(`起爆网络设计失败：${error instanceof Error ? error.message : "未知错误"}`)
     } finally {
       setIsProcessing(false)
     }
@@ -569,24 +637,39 @@ export default function Network() {
     setInitiations,
     setShowOrderChart,
     selectedAlgorithm,
+    selectedMode,
     networkParams,
   ])
   const handleToggleOrderChart = useCallback(() => {
-    setShowOrderChart(!showOrderChart)
+    const nextVisible = !showOrderChart
+    setShowOrderChart(nextVisible)
+    if (nextVisible) eventBus.emit("switchTo2DView")
   }, [showOrderChart, setShowOrderChart])
   const handleSaveModifications = useCallback(() => {
 
     setInitiations([...initiations])
+    const successMessage = "起爆时间修改保存成功！"
     if (networkData) {
-      setNetworkData({
+      const nextNetworkData = {
         ...networkData,
         initiations
-      })
+      }
+      setNetworkData(nextNetworkData)
+      const currentBoundarySignature = readCurrentBoundarySignature()
+      if (currentBoundarySignature) {
+        persistDetonationNetwork({
+          boundarySignature: currentBoundarySignature,
+          result: successMessage,
+          networkData: nextNetworkData,
+          initiations,
+          detonationMode: selectedMode,
+        })
+      }
     }
     setEditingTimes({})
-    setResult("起爆时间修改保存成功！")
+    setResult(successMessage)
     setHasModified(false)
-  }, [initiations, networkData, setInitiations, setNetworkData, setResult])
+  }, [initiations, networkData, selectedMode, setInitiations, setNetworkData, setResult])
   useEffect(() => {
     const canvas = canvasRef.current
     if (!showOrderChart || !canvas) return
@@ -933,6 +1016,15 @@ export default function Network() {
             </div>
           </div>
 
+          {result && (
+            <Block
+              marginTop="0.5rem"
+              $style={result.startsWith("起爆网络设计成功") || result === "起爆时间修改保存成功！" ? successBoxStyle : errorBoxStyle}
+            >
+              {result}
+            </Block>
+          )}
+
           {}
           <Block marginTop="1rem">
             <Block $style={sectionTitleContainerStyle}>
@@ -1091,38 +1183,9 @@ export default function Network() {
             </div>
           )}
 
-          {result && (
-            <Block
-              marginTop="1rem"
-              $style={result.startsWith("起爆网络设计成功") || result === "起爆时间修改保存成功！" ? successBoxStyle : errorBoxStyle}
-            >
-              {result}
-            </Block>
-          )}
         </Block>
       </Scrollable>
 
-      <CanvasOverlayPanel
-        open={showOrderChart}
-        title="起爆顺序图"
-        contentStyle={{ borderRadius: "8px" }}
-      >
-        <canvas
-          ref={canvasRef}
-          style={{
-            position: "absolute",
-            inset: 0,
-            width: "100%",
-            height: "100%",
-            display: "block",
-            cursor: "grab",
-            touchAction: "none",
-          }}
-        />
-        {showOrderChart && initiations.length > 0 && (
-          <NetworkLegend initiations={initiations} />
-        )}
-      </CanvasOverlayPanel>
     </Block>
   )
 }
