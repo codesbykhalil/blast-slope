@@ -62,11 +62,18 @@ export interface BlastAreaPlaneHole {
   z?: number;
 }
 
+export interface BlastAreaPlaneGeometry {
+  offsetPolygon: Array<{ x: number; y: number }>;
+  cutSegments: Array<[{ x: number; y: number }, { x: number; y: number }]>;
+  contourPoints: Array<{ x: number; y: number }>;
+}
+
 export interface BlastAreaPlaneData {
   points: BlastAreaPlanePoint[];
   segmentTypes: BlastAreaPlaneSegmentType[];
   holes: BlastAreaPlaneHole[];
   highlightedHoleSeq: number | null;
+  geometry?: BlastAreaPlaneGeometry | null;
 }
 
 interface BlastAreaState {
@@ -118,6 +125,7 @@ interface BlastAreaState {
   setBlastAreaPlaneHoles: (holes: BlastAreaPlaneHole[], highlightedHoleSeq?: number | null) => void;
   setBlastAreaPlaneHighlightedHole: (seq: number | null) => void;
   setBlastAreaPlaneSegmentType: (index: number, segmentType: BlastAreaPlaneSegmentType) => void;
+  setBlastAreaPlaneGeometry: (geometry: BlastAreaPlaneGeometry | null) => void;
   setBlastBoundaryLoop: (payload: {
     signature: string;
     slopeTopPoints: CoordPoint3D[];
@@ -284,6 +292,15 @@ export const useBlastAreaStore = create<BlastAreaState>()(
             ? {
                 ...state.blastAreaPlaneData,
                 highlightedHoleSeq: seq,
+              }
+            : null,
+        })),
+      setBlastAreaPlaneGeometry: (geometry) =>
+        set((state) => ({
+          blastAreaPlaneData: state.blastAreaPlaneData
+            ? {
+                ...state.blastAreaPlaneData,
+                geometry,
               }
             : null,
         })),

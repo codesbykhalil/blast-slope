@@ -362,6 +362,67 @@ export default function Canvas2D() {
       ctx.globalAlpha = 1
     })
 
+    const geometry = blastAreaPlaneData.geometry
+    if (geometry) {
+      if (geometry.offsetPolygon && geometry.offsetPolygon.length >= 3) {
+        const validOffsetPoints = geometry.offsetPolygon.filter(
+          (p) => Number.isFinite(p.x) && Number.isFinite(p.y)
+        )
+        if (validOffsetPoints.length >= 3) {
+          ctx.save()
+          ctx.beginPath()
+          validOffsetPoints.forEach((point, index) => {
+            const screenPoint = toScreen(point)
+            if (index === 0) {
+              ctx.moveTo(screenPoint.x, screenPoint.y)
+            } else {
+              ctx.lineTo(screenPoint.x, screenPoint.y)
+            }
+          })
+          ctx.closePath()
+          ctx.fillStyle = "rgba(26, 152, 80, 0.08)"
+          ctx.fill()
+          ctx.strokeStyle = "#1a9850"
+          ctx.lineWidth = 2.2
+          ctx.stroke()
+          ctx.restore()
+        }
+      }
+
+      if (geometry.cutSegments && geometry.cutSegments.length > 0) {
+        ctx.save()
+        ctx.strokeStyle = "#dc143c"
+        ctx.lineWidth = 1.5
+        ctx.setLineDash([6, 4])
+        geometry.cutSegments.forEach((seg) => {
+          if (!seg || seg.length < 2) return
+          const [a, b] = seg
+          if (!a || !b) return
+          if (!Number.isFinite(a.x) || !Number.isFinite(a.y) || !Number.isFinite(b.x) || !Number.isFinite(b.y)) return
+          const sa = toScreen(a)
+          const sb = toScreen(b)
+          ctx.beginPath()
+          ctx.moveTo(sa.x, sa.y)
+          ctx.lineTo(sb.x, sb.y)
+          ctx.stroke()
+        })
+        ctx.restore()
+      }
+
+      if (geometry.contourPoints && geometry.contourPoints.length > 0) {
+        ctx.save()
+        geometry.contourPoints.forEach((point) => {
+          if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return
+          const sp = toScreen(point)
+          ctx.beginPath()
+          ctx.arc(sp.x, sp.y, 4.2, 0, Math.PI * 2)
+          ctx.fillStyle = "#dc2626"
+          ctx.fill()
+        })
+        ctx.restore()
+      }
+    }
+
     points.forEach((point, index) => {
       const screenPoint = toScreen(point)
       ctx.save()

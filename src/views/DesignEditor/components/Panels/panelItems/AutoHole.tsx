@@ -249,6 +249,7 @@ export default function AutoHole() {
   const boundarySegmentTypes = useBlastAreaStore((state) => state.boundarySegmentTypes)
   const paramValues = useBlastAreaStore((state) => state.paramValues)
   const setParamValues = useBlastAreaStore((state) => state.setParamValues)
+  const setBlastAreaPlaneGeometry = useBlastAreaStore((state) => state.setBlastAreaPlaneGeometry)
   const resetBlastAreaState = useBlastAreaStore((state) => state.resetState)
   const designParams = useAutoHoleStore((state) => state.designParams)
   const result = useAutoHoleStore((state) => state.result)
@@ -1093,6 +1094,37 @@ export default function AutoHole() {
       let resultMsg = `布孔成功（${methodLabel}）！共 ${holesFlat.length} 个炮孔`
       setResult(resultMsg)
 
+      const rawGeometry = (data as any).geometry
+      if (rawGeometry) {
+        const offsetPolygon = Array.isArray(rawGeometry.offset_polygon)
+          ? rawGeometry.offset_polygon
+              .filter((p: any) => Array.isArray(p) && p.length >= 2)
+              .map((p: any) => ({ x: Number(p[0]), y: Number(p[1]) }))
+              .filter((p: any) => Number.isFinite(p.x) && Number.isFinite(p.y))
+          : []
+        const cutSegments = Array.isArray(rawGeometry.cut_segments)
+          ? rawGeometry.cut_segments
+              .filter((seg: any) => Array.isArray(seg) && seg.length >= 2)
+              .map((seg: any) => {
+                const a = Array.isArray(seg[0]) ? seg[0] : null
+                const b = Array.isArray(seg[1]) ? seg[1] : null
+                if (!a || !b || a.length < 2 || b.length < 2) return null
+                const p1 = { x: Number(a[0]), y: Number(a[1]) }
+                const p2 = { x: Number(b[0]), y: Number(b[1]) }
+                if (!Number.isFinite(p1.x) || !Number.isFinite(p1.y) || !Number.isFinite(p2.x) || !Number.isFinite(p2.y)) return null
+                return [p1, p2] as [{ x: number; y: number }, { x: number; y: number }]
+              })
+              .filter(Boolean) as Array<[{ x: number; y: number }, { x: number; y: number }]>
+          : []
+        const contourPoints = Array.isArray(rawGeometry.contour_points)
+          ? rawGeometry.contour_points
+              .filter((p: any) => Array.isArray(p) && p.length >= 2)
+              .map((p: any) => ({ x: Number(p[0]), y: Number(p[1]) }))
+              .filter((p: any) => Number.isFinite(p.x) && Number.isFinite(p.y))
+          : []
+        setBlastAreaPlaneGeometry({ offsetPolygon, cutSegments, contourPoints })
+      }
+
       setHoleTableData(normalized)
       setHasRestoredHoleData(true)
       hasActivatedAutoHoleCanvasPreview = true
@@ -1358,12 +1390,6 @@ export default function AutoHole() {
               {renderHoleParamInput("抛掷方向", "throwDirection", throwDirection, setThrowDirection, "0", "°")}
             </Block>
           )}
-
-          <div style={{ height: "1px", margin: "0 0 8px", backgroundColor: "#eef2f7" }} />
-
-          <Block $style={{ ...propertyPanelStyle, marginBottom: "8px" }}>
-            {renderHoleParamInput("永久边自适应孔距", "adjustmentThreshold", adjustmentThreshold, setAdjustmentThreshold, "0", "m")}
-          </Block>
 
           <div
             className={css(hasValidData ? primaryButtonStyle : primaryDisabledStyle)}
