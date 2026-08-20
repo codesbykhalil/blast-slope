@@ -577,6 +577,52 @@ export default function BlastArea({
     }
   }
 
+  const manualBoundaryTableAddButtonStyle: React.CSSProperties = {
+    position: "absolute",
+    left: "-11px",
+    bottom: "-11px",
+    zIndex: 1,
+    width: "22px",
+    height: "22px",
+    padding: 0,
+    border: "1px solid rgba(37, 99, 235, 0.28)",
+    borderRadius: "50%",
+    backgroundColor: "#ffffff",
+    color: buttonColors.primary,
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    cursor: "pointer",
+    transition: buttonEffects.transition,
+    boxShadow: "0 2px 6px rgba(15, 23, 42, 0.12)",
+    ":hover": {
+      backgroundColor: "#eff6ff",
+      borderColor: "rgba(37, 99, 235, 0.46)",
+    },
+    ":active": {
+      backgroundColor: "#dbeafe",
+      borderColor: "rgba(37, 99, 235, 0.58)",
+    }
+  }
+
+  const manualBoundaryTableAddIconLineStyle: React.CSSProperties = {
+    position: "absolute",
+    left: "50%",
+    top: "50%",
+    width: "10px",
+    height: "2px",
+    borderRadius: "1px",
+    backgroundColor: "currentColor",
+    transform: "translate(-50%, -50%)",
+    pointerEvents: "none"
+  }
+
+  const manualBoundaryTableAddIconVerticalLineStyle: React.CSSProperties = {
+    ...manualBoundaryTableAddIconLineStyle,
+    width: "2px",
+    height: "10px"
+  }
+
   const manualBoundaryClearButtonStyle: React.CSSProperties = {
     ...manualBoundaryControlButtonStyle,
     flex: "1 1 0",
@@ -1974,7 +2020,7 @@ export default function BlastArea({
             } as any}
           >
             <span style={panelTitleNumberStyle}>2</span>
-            <span style={panelTitleStyle}>二维爆区规划</span>
+            <span style={panelTitleStyle}>爆区规划</span>
           </Block>
           <Block onClick={() => setIsSidebarOpen(false)} $style={{ cursor: "pointer", display: "flex" }}>
             <AngleDoubleLeft size={18} />
@@ -2189,7 +2235,7 @@ export default function BlastArea({
               <span style={sectionTitleStyle}>手动定义爆破区域边界(段)</span>
             </Block>
 
-            <div style={{ ...blastAreaTableContainerStyle, overflow: "hidden" }}>
+            <div style={{ ...blastAreaTableContainerStyle, position: "relative", overflow: "visible" }}>
               <table style={blastAreaTableStyle}>
                 <thead>
                   <tr>
@@ -2306,6 +2352,16 @@ export default function BlastArea({
                   })}
                 </tbody>
               </table>
+              <button
+                type="button"
+                aria-label="添加边界点/线"
+                title="添加边界点/线"
+                onClick={handleManualBoundaryAddPointOrLineImplemented}
+                className={css(manualBoundaryTableAddButtonStyle)}
+              >
+                <span style={manualBoundaryTableAddIconLineStyle} />
+                <span style={manualBoundaryTableAddIconVerticalLineStyle} />
+              </button>
             </div>
 
             <div style={manualBoundaryControlsStyle}>
@@ -2340,15 +2396,6 @@ export default function BlastArea({
                 </div>
                 <button type="button" onClick={handleManualBoundaryClear} className={css(manualBoundaryClearButtonStyle)}>
                   清空
-                </button>
-              </div>
-              <div style={manualBoundaryControlRowStyle}>
-                <button
-                  type="button"
-                  onClick={handleManualBoundaryAddPointOrLineImplemented}
-                  className={css(auxiliaryButtonStyle)}
-                >
-                  <div style={auxiliaryButtonTextStyle}>添加边界点/线</div>
                 </button>
               </div>
               {OUTLINE_RECOGNITION_ENABLED && (
