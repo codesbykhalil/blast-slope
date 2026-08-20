@@ -1090,16 +1090,13 @@ export default function BlastArea({
     const projectData = getProjectData()
     const rawProjectId = projectData.id ?? ProjectManager.getProjectId()
     const projectIdText = String(rawProjectId ?? "").trim()
-    if (!projectIdText) {
-      showGlobalMessage("error", "未获取到项目ID，请先创建项目")
-      return
-    }
+    const hasProjectId = Boolean(projectIdText)
 
-    const projectIdNumber = Number(projectIdText)
-    const projectId =
-      /^\d+$/.test(projectIdText) && Number.isSafeInteger(projectIdNumber)
-        ? projectIdNumber
+    const projectId = hasProjectId
+      ? /^\d+$/.test(projectIdText) && Number.isSafeInteger(Number(projectIdText))
+        ? Number(projectIdText)
         : projectIdText
+      : undefined
     const stakeNumber = projectData.pileNumber || ""
     const areaName = projectData.workArea
       ? stakeNumber
@@ -1120,12 +1117,20 @@ export default function BlastArea({
       })),
     }
 
+    let savedBlastAreaId: string | number | null = null
+    let saveTemporary = false
+
     setIsSavingManualBoundary(true)
     try {
       const response = await blastAreaApi.saveBlastArea(payload)
       const result = response.data
       if (typeof result?.code === "number" && result.code !== 0 && result.code !== 200) {
-        throw new Error(result.msg || "保存爆区失败")
+        throw new Error(result.msg || result.message || "保存爆区失败")
+      }
+      savedBlastAreaId = result?.blastAreaId ?? result?.data?.blastAreaId ?? null
+      saveTemporary = result?.temporary === true || result?.data?.temporary === true
+      if (savedBlastAreaId != null) {
+        sessionStorage.setItem("temporaryBlastAreaId", String(savedBlastAreaId))
       }
       console.log("[BlastArea] 保存爆区成功:", payload, result)
     } catch (error) {
@@ -1191,7 +1196,11 @@ export default function BlastArea({
       segmentTypes: segmentTypesForLoop,
     })
     eventBus.emit("setBlastAreaClosedLoopVisible", true)
-    showGlobalMessage("success", "爆区保存并绘制成功")
+    if (!saveTemporary) {
+      showGlobalMessage("success", "爆区保存并绘制成功")
+    } else {
+      showGlobalMessage("success", "爆区边界已暂存（未关联项目，稍后创建项目可自动绑定）")
+    }
   }
 
   const handleRecognizeModelOutline = async () => {

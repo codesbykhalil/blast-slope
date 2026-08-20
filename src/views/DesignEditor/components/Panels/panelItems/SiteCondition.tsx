@@ -457,7 +457,10 @@ export default function SiteCondition() {
       const userId = getCurrentUserId()
 
       if (!projectId) {
-        throw new Error("未获取到项目ID，请先创建项目")
+        showGlobalMessage("warning", "未获取到项目ID，请先创建项目", 4000)
+        eventBus.emit("openCreateProjectModal")
+        setIsCalculating(false)
+        return
       }
 
       if (userId === undefined || userId === null || userId === "") {

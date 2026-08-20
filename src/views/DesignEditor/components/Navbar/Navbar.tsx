@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react"
+import React, { useEffect, useRef, useState } from "react"
 import { styled } from "baseui"
 import { Button } from "baseui/button"
 import { useEditor } from "@layerhub-io/react"
@@ -438,6 +438,14 @@ const Navbar = () => {
   // 获取用户信息 - 优先使用单独存储的用户名
   const { currentUser, userInfo, username: storedUsername } = useUserStore()
   const username = currentUser?.username || storedUsername || userInfo?.map?.username || '用户'
+
+  useEffect(() => {
+    const unsubscribe = eventBus.on("openCreateProjectModal", () => {
+      closeAllPanels()
+      setDropdownVisible(true)
+    })
+    return () => unsubscribe()
+  }, [closeAllPanels])
 
   const clearProjectSession = () => {
     setCurrentProjectTitle('')

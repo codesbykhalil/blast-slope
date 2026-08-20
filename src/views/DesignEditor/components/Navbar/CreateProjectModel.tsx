@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from "react"
 import { createProjectApi } from "~/api/createProject"
 import { projectsTree, Project } from "~/api/projectsTree"
+import { blastAreaApi } from "~/api/blastArea"
 import { initProjectData } from "~/utils/projectDataManager"
 import ProjectManager from "~/utils/projectManager"
 import { useUserStore } from "~/store/userStore"
+import { showGlobalMessage } from "~/components/GlobalMessage/messageBus"
 
 const StakeNumberInputModal: React.FC<{
   visible: boolean
@@ -289,6 +291,21 @@ const CreateProjectModel: React.FC<{
         workArea: created.work_area_name,
         pileNumber: created.stake_number,
       })
+
+      const temporaryBlastAreaId = sessionStorage.getItem("temporaryBlastAreaId")
+      if (temporaryBlastAreaId) {
+        try {
+          await blastAreaApi.bindBlastAreaToProject({
+            blastAreaId: temporaryBlastAreaId,
+            projectId: createdProjectId,
+          })
+          sessionStorage.removeItem("temporaryBlastAreaId")
+          showGlobalMessage("success", "爆区数据已绑定到新项目")
+        } catch (bindError: any) {
+          console.error("绑定爆区到项目失败:", bindError)
+          showGlobalMessage("warning", "项目创建成功，但爆区绑定失败，请稍后重试")
+        }
+      }
 
       onConfirm(
         created.admin_project_name || created.name || currentProject.name,

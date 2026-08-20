@@ -30,7 +30,7 @@ export interface SaveBlastAreaGeometry {
 }
 
 export interface SaveBlastAreaRequest {
-  projectId: string | number
+  projectId?: string | number
   areaName: string
   stakeNumber: string
   geometries: SaveBlastAreaGeometry[]
@@ -39,7 +39,22 @@ export interface SaveBlastAreaRequest {
 export interface SaveBlastAreaResponse {
   code?: number
   msg?: string | null
-  data?: unknown
+  message?: string
+  blastAreaId?: number | string | null
+  projectId?: number | string | null
+  temporary?: boolean
+  geometries?: unknown
+  data?: {
+    blastAreaId?: number | string | null
+    projectId?: number | string | null
+    temporary?: boolean
+    geometries?: unknown
+  }
+}
+
+export interface BindBlastAreaRequest {
+  blastAreaId: number | string
+  projectId: number | string
 }
 
 export const blastAreaApi = {
@@ -64,6 +79,14 @@ export const blastAreaApi = {
   saveBlastArea: (data: SaveBlastAreaRequest): Promise<{ data: SaveBlastAreaResponse }> => {
     return request({
       url: "/api/blast-area/saveBlastArea",
+      method: "post",
+      data,
+    })
+  },
+
+  bindBlastAreaToProject: (data: BindBlastAreaRequest): Promise<{ data: SaveBlastAreaResponse }> => {
+    return request({
+      url: "/api/blast-area/bindBlastAreaToProject",
       method: "post",
       data,
     })
