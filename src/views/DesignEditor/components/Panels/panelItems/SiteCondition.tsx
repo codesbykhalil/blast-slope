@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react"
+import React, { useEffect, useRef, useState } from "react"
 import { useStyletron } from "baseui"
 import { Block } from "baseui/block"
 import { Input, SIZE } from "baseui/input"
@@ -379,6 +379,8 @@ export default function SiteCondition() {
   const resetSiteConditionState = useSiteConditionStore((state) => state.resetState)
   const [isCalculating, setIsCalculating] = useState(false)
   const [calculationMessageType, setCalculationMessageType] = useState<"success" | "error" | null>(null)
+  const pendingSubmitAfterCreateRef = useRef(false)
+  const handleCalculateRef = useRef<() => Promise<void>>()
 
   const setStepHeight = (stepHeight: string) => {
     setStoredStepHeight(stepHeight)
@@ -457,7 +459,8 @@ export default function SiteCondition() {
       const userId = getCurrentUserId()
 
       if (!projectId) {
-        showGlobalMessage("warning", "未获取到项目ID，请先创建项目", 4000)
+        pendingSubmitAfterCreateRef.current = true
+        showGlobalMessage("warning", "未获取到项目ID，请先创建项目，创建完成后将自动提交参数", 4000)
         eventBus.emit("openCreateProjectModal")
         setIsCalculating(false)
         return
@@ -608,6 +611,7 @@ export default function SiteCondition() {
       setCalculationMessageType("success")
       setStoredCalculationText(successMessage)
       showGlobalMessage("success", "参数提交成功", 3000)
+      pendingSubmitAfterCreateRef.current = false
     } catch (error: any) {
       console.error("保存现场工况失败:", error)
       const errorMessage = getRequestErrorMessage(error)
@@ -619,10 +623,13 @@ export default function SiteCondition() {
       setCalculationMessageType("error")
       setStoredCalculationText(displayMessage)
       showGlobalMessage("error", displayMessage, 4000)
+      pendingSubmitAfterCreateRef.current = false
     } finally {
       setIsCalculating(false)
     }
   }
+
+  handleCalculateRef.current = handleCalculate
 
   useEffect(() => {
     const handleClearAll = () => {
@@ -632,6 +639,19 @@ export default function SiteCondition() {
     const unsubscribe = eventBus.on("clearAllSceneArtifacts", handleClearAll)
     return () => unsubscribe()
   }, [resetSiteConditionState])
+
+  useEffect(() => {
+    const handleProjectCreated = () => {
+      if (pendingSubmitAfterCreateRef.current) {
+        setTimeout(() => {
+          showGlobalMessage("info", "项目创建成功，正在自动提交参数...", 3000)
+          handleCalculateRef.current?.()
+        }, 300)
+      }
+    }
+    const unsubscribe = eventBus.on("projectCreated", handleProjectCreated)
+    return () => unsubscribe()
+  }, [])
 
   return (
     <Block $style={{ flex: 1, display: "flex", flexDirection: "column" }}>

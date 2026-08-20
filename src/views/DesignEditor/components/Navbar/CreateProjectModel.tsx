@@ -6,6 +6,7 @@ import { initProjectData } from "~/utils/projectDataManager"
 import ProjectManager from "~/utils/projectManager"
 import { useUserStore } from "~/store/userStore"
 import { showGlobalMessage } from "~/components/GlobalMessage/messageBus"
+import eventBus from "~/utils/eventBus"
 
 const StakeNumberInputModal: React.FC<{
   visible: boolean
@@ -315,6 +316,10 @@ const CreateProjectModel: React.FC<{
         createdProjectId,
         createdProjectName
       )
+      eventBus.emit("projectCreated", {
+        projectId: createdProjectId,
+        projectName: createdProjectName,
+      })
       setShowInputModal(false)
       onClose()
     } catch (error) {

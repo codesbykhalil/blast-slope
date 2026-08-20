@@ -21,7 +21,7 @@ export interface SiteConditionParams {
 }
 
 export const initialSiteConditionParams: SiteConditionParams = {
-  stepHeight: '12',
+  stepHeight: '15',
   explosive: {
     type: 'emulsion',
     density: '1100',
