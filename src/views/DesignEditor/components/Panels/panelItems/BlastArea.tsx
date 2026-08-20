@@ -908,17 +908,10 @@ export default function BlastArea({
 
   const handleManualBoundaryClear = () => {
     pushManualBoundaryHistory(manualBoundaryRows)
-    const nextRows = manualBoundaryRows
-      .filter((row) => !isRecognizedCrestEndpoint(row))
-      .map((row) => ({
-        ...row,
-        x: "",
-        y: "",
-        z: "",
-        boundaryType: "-",
-      }))
+    const nextRows: ManualBoundaryRow[] = []
     setManualBoundaryRows(nextRows)
     syncManualBoundarySegmentTypes(nextRows)
+    setSelectedSegmentIndex(null)
     setUpperBoundaryData([])
     setLowerBoundaryData([])
     setSlopeTopData([])
