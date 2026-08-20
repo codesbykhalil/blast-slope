@@ -798,8 +798,6 @@ const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
           
           </Block>
 
-          {hasLoadedModel && (
-            <>
           <Block marginTop="0.75rem">
             <Block $style={sectionTitleContainerStyle}>
               <span style={sectionTitleBarStyle}></span>
@@ -1295,8 +1293,6 @@ const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
               </div>
             )}
           </Block>
-            </>
-          )}
 
         </Block>
       </Scrollable>
