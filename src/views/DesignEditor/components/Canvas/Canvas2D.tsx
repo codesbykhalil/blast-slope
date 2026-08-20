@@ -449,8 +449,8 @@ export default function Canvas2D() {
       const countWidth = ctx.measureText(statCount).width
       const statWidth = Math.ceil(labelWidth + countWidth + 48)
       const statHeight = 24
-      const statX = Math.max(12, drawingLeftX - 22)
-      const statY = Math.max(8, offsetY - statHeight - 20)
+      const statX = (width - statWidth) / 2
+      const statY = 12
       const statRadius = 12
 
       ctx.beginPath()

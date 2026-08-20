@@ -123,7 +123,7 @@ export default function Toolbar({ is3D, activeView, onViewChange }: ToolbarProps
         className={css({
           position: "absolute",
           top: "10px",
-          right: "10px",
+          left: "10px",
           width: "max-content",
           maxWidth: "calc(100% - 20px)",
           zIndex: Z_INDEX.blastAreaPlaneChild + 100,
