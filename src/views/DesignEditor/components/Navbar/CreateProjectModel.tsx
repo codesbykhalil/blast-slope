@@ -327,6 +327,47 @@ const CreateProjectModel: React.FC<{
 
   if (!visible) return null
 
+  const StepIndicator = ({ step, label, active, done }: { step: number; label: string; active: boolean; done: boolean }) => (
+    <div style={{ display: "flex", alignItems: "center", flex: 1 }}>
+      <div
+        style={{
+          width: 28,
+          height: 28,
+          borderRadius: "50%",
+          background: done ? "linear-gradient(90deg, #4a90e2 0%, #7a2de7 100%)" : active ? "linear-gradient(90deg, #4a90e2 0%, #7a2de7 100%)" : "#e8e8e8",
+          color: done || active ? "#fff" : "#999",
+          fontSize: 13,
+          fontWeight: 600,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          flexShrink: 0,
+          boxShadow: done || active ? "0 2px 8px rgba(74,144,226,0.3)" : "none",
+        }}
+      >
+        {done ? "✓" : step}
+      </div>
+      <div
+        style={{
+          marginLeft: 10,
+          fontSize: 14,
+          fontWeight: active || done ? 600 : 400,
+          color: done ? "#4a90e2" : active ? "#333" : "#bbb",
+          whiteSpace: "nowrap",
+        }}
+      >
+        {label}
+      </div>
+    </div>
+  )
+
+  const step1Done = selectedProject !== null
+  const step2Done = selectedTunnel !== null
+  const step3Done = selectedWorkArea !== null
+  const step1Active = true
+  const step2Active = step1Done
+  const step3Active = step1Done && step2Done
+
   return (
     <>
       <div
@@ -336,115 +377,428 @@ const CreateProjectModel: React.FC<{
           top: "110%",
           left: 0,
           zIndex: 2000,
-          minWidth: 528,
+          minWidth: 420,
+          width: 460,
           background: "#fff",
-          borderRadius: 10,
+          borderRadius: 12,
           boxShadow: "0 4px 24px rgba(74,144,226,0.18)",
           display: "flex",
-          padding: 0,
+          flexDirection: "column",
+          overflow: "hidden",
         }}
       >
-        <div style={{ borderRight: "1px solid #e6e6e6", padding: "18px 0 18px 18px", minWidth: 132, background: "#f6faff", borderRadius: "10px 0 0 10px" }}>
-          <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 12 }}>选择工程</div>
-          {loading ? (
-            <div style={{ color: "#666", fontSize: 14, padding: "8px 16px" }}>加载中...</div>
-          ) : projects.length === 0 ? (
-            <div style={{ color: "#bbb", fontSize: 14, padding: "8px 16px" }}>暂无工程</div>
-          ) : (
-            projects.map((project) => (
-              <div
-                key={project.id}
-                style={{
-                  padding: "8px 16px",
-                  borderRadius: 6,
-                  marginBottom: 6,
-                  cursor: "pointer",
-                  fontSize: 14,
-                  color: selectedProject === project.id ? "#357abd" : "#333",
-                  background: selectedProject === project.id ? "#e3edfa" : "transparent",
-                  fontWeight: selectedProject === project.id ? 600 : 400,
-                }}
-                onClick={() => {
-                  setSelectedProject(project.id)
-                  setSelectedTunnel(null)
-                  setSelectedWorkArea(null)
-                }}
-              >
-                {project.name}
-              </div>
-            ))
-          )}
-          {errorMessage && <div style={{ color: "#d4380d", fontSize: 12, padding: "8px 16px" }}>{errorMessage}</div>}
+        <div style={{
+          padding: "18px 24px",
+          background: "linear-gradient(135deg, #f6faff 0%, #f0f4ff 100%)",
+          borderBottom: "1px solid #eef2f7",
+        }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+            <div style={{ fontSize: 16, fontWeight: 700, color: "#222" }}>创建项目</div>
+            {errorMessage && <div style={{ color: "#d4380d", fontSize: 12 }}>{errorMessage}</div>}
+          </div>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 10 }}>
+            <StepIndicator step={1} label="选择工程" active={step1Active} done={step1Done} />
+            <div style={{ width: 28, height: 2, background: step2Done ? "#4a90e2" : "#e0e0e0", margin: "0 8px", borderRadius: 1 }} />
+            <StepIndicator step={2} label="选择分项工程" active={step2Active} done={step2Done} />
+            <div style={{ width: 28, height: 2, background: step3Done ? "#4a90e2" : "#e0e0e0", margin: "0 8px", borderRadius: 1 }} />
+            <StepIndicator step={3} label="选择工区" active={step3Active} done={step3Done} />
+          </div>
         </div>
 
-        <div style={{ borderRight: "1px solid #e6e6e6", padding: "18px", minWidth: 150, background: "#fff" }}>
-          <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 12 }}>选择分项工程</div>
-          {!selectedProject && <div style={{ color: "#bbb", marginTop: 10, fontSize: 14 }}>请先选择工程</div>}
-          {currentProject?.subprojects.map((tunnel) => (
-            <div
-              key={tunnel.id}
-              style={{
-                padding: "8px 16px",
-                borderRadius: 6,
-                marginBottom: 6,
-                cursor: "pointer",
-                fontSize: 14,
-                color: selectedTunnel === tunnel.id ? "#357abd" : "#333",
-                background: selectedTunnel === tunnel.id ? "#e3edfa" : "transparent",
-                fontWeight: selectedTunnel === tunnel.id ? 600 : 400,
-              }}
-              onClick={() => {
-                setSelectedTunnel(tunnel.id)
-                setSelectedWorkArea(null)
-              }}
-            >
-              {tunnel.name}
+        <div style={{
+          flex: 1,
+          display: "flex",
+          flexDirection: "column",
+          padding: "8px 0",
+          maxHeight: 440,
+        }}>
+          <div style={{
+            padding: "14px 24px",
+            borderBottom: step1Done ? "1px solid #f0f0f0" : "none",
+            background: step1Active && !step1Done ? "#fafcff" : "transparent",
+            transition: "background 0.2s",
+          }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: step1Done ? 6 : 10 }}>
+              <div style={{ display: "flex", alignItems: "center" }}>
+                <div
+                  style={{
+                    width: 22,
+                    height: 22,
+                    borderRadius: 6,
+                    background: step1Done ? "rgba(74,144,226,0.1)" : "rgba(74,144,226,0.15)",
+                    color: step1Done ? "#4a90e2" : "#4a90e2",
+                    fontSize: 12,
+                    fontWeight: 700,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    marginRight: 8,
+                  }}
+                >
+                  1
+                </div>
+                <span style={{ fontSize: 14, fontWeight: 600, color: "#333" }}>选择工程</span>
+              </div>
+              {step1Done && (
+                <div style={{
+                  fontSize: 13,
+                  color: "#357abd",
+                  background: "#e8f0fa",
+                  padding: "3px 10px",
+                  borderRadius: 4,
+                  cursor: "pointer",
+                  fontWeight: 500,
+                }}
+                  onClick={() => {
+                    setSelectedProject(null)
+                    setSelectedTunnel(null)
+                    setSelectedWorkArea(null)
+                  }}
+                >
+                  重新选择
+                </div>
+              )}
             </div>
-          ))}
+            {step1Done ? (
+              <div style={{
+                padding: "10px 14px",
+                background: "linear-gradient(90deg, #e3edfa 0%, #eef5ff 100%)",
+                borderRadius: 6,
+                fontSize: 14,
+                color: "#357abd",
+                fontWeight: 500,
+                borderLeft: "3px solid #4a90e2",
+              }}>
+                {currentProject?.name}
+              </div>
+            ) : (
+              <div style={{
+                maxHeight: 160,
+                overflowY: "auto",
+                padding: "4px",
+                background: "#fafbfc",
+                borderRadius: 8,
+              }}>
+                {loading ? (
+                  <div style={{ color: "#666", fontSize: 14, padding: "12px 16px", textAlign: "center" }}>加载中...</div>
+                ) : projects.length === 0 ? (
+                  <div style={{ color: "#bbb", fontSize: 14, padding: "12px 16px", textAlign: "center" }}>暂无工程</div>
+                ) : (
+                  projects.map((project) => (
+                    <div
+                      key={project.id}
+                      style={{
+                        padding: "10px 14px",
+                        borderRadius: 6,
+                        marginBottom: 4,
+                        cursor: "pointer",
+                        fontSize: 14,
+                        color: selectedProject === project.id ? "#357abd" : "#444",
+                        background: selectedProject === project.id ? "#e3edfa" : "transparent",
+                        fontWeight: selectedProject === project.id ? 600 : 400,
+                        transition: "all 0.15s",
+                      }}
+                      onClick={() => {
+                        setSelectedProject(project.id)
+                        setSelectedTunnel(null)
+                        setSelectedWorkArea(null)
+                      }}
+                      onMouseEnter={(e) => {
+                        if (selectedProject !== project.id) {
+                          e.currentTarget.style.background = "#f3f7fd"
+                        }
+                      }}
+                      onMouseLeave={(e) => {
+                        if (selectedProject !== project.id) {
+                          e.currentTarget.style.background = "transparent"
+                        }
+                      }}
+                    >
+                      {project.name}
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+
+          <div style={{
+            padding: "14px 24px",
+            borderBottom: step2Done ? "1px solid #f0f0f0" : "none",
+            background: step2Active && !step2Done ? "#fafcff" : "transparent",
+            opacity: step2Active ? 1 : 0.45,
+            pointerEvents: step2Active ? "auto" : "none",
+            transition: "all 0.2s",
+          }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: step2Done ? 6 : 10 }}>
+              <div style={{ display: "flex", alignItems: "center" }}>
+                <div
+                  style={{
+                    width: 22,
+                    height: 22,
+                    borderRadius: 6,
+                    background: step2Done ? "rgba(74,144,226,0.1)" : "rgba(74,144,226,0.15)",
+                    color: step2Done ? "#4a90e2" : "#4a90e2",
+                    fontSize: 12,
+                    fontWeight: 700,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    marginRight: 8,
+                  }}
+                >
+                  2
+                </div>
+                <span style={{ fontSize: 14, fontWeight: 600, color: "#333" }}>选择分项工程</span>
+              </div>
+              {step2Done && (
+                <div style={{
+                  fontSize: 13,
+                  color: "#357abd",
+                  background: "#e8f0fa",
+                  padding: "3px 10px",
+                  borderRadius: 4,
+                  cursor: "pointer",
+                  fontWeight: 500,
+                }}
+                  onClick={() => {
+                    setSelectedTunnel(null)
+                    setSelectedWorkArea(null)
+                  }}
+                >
+                  重新选择
+                </div>
+              )}
+            </div>
+            {step2Done ? (
+              <div style={{
+                padding: "10px 14px",
+                background: "linear-gradient(90deg, #e3edfa 0%, #eef5ff 100%)",
+                borderRadius: 6,
+                fontSize: 14,
+                color: "#357abd",
+                fontWeight: 500,
+                borderLeft: "3px solid #4a90e2",
+              }}>
+                {currentTunnel?.name}
+              </div>
+            ) : !step2Active ? (
+              <div style={{
+                padding: "14px",
+                background: "#fafafa",
+                borderRadius: 6,
+                fontSize: 13,
+                color: "#bbb",
+                textAlign: "center",
+                border: "1px dashed #e5e5e5",
+              }}>
+                ↑ 请先完成上一步：选择工程
+              </div>
+            ) : (
+              <div style={{
+                maxHeight: 160,
+                overflowY: "auto",
+                padding: "4px",
+                background: "#fafbfc",
+                borderRadius: 8,
+              }}>
+                {!currentProject?.subprojects?.length ? (
+                  <div style={{ color: "#bbb", fontSize: 14, padding: "12px 16px", textAlign: "center" }}>暂无分项工程</div>
+                ) : (
+                  currentProject.subprojects.map((tunnel) => (
+                    <div
+                      key={tunnel.id}
+                      style={{
+                        padding: "10px 14px",
+                        borderRadius: 6,
+                        marginBottom: 4,
+                        cursor: "pointer",
+                        fontSize: 14,
+                        color: selectedTunnel === tunnel.id ? "#357abd" : "#444",
+                        background: selectedTunnel === tunnel.id ? "#e3edfa" : "transparent",
+                        fontWeight: selectedTunnel === tunnel.id ? 600 : 400,
+                        transition: "all 0.15s",
+                      }}
+                      onClick={() => {
+                        setSelectedTunnel(tunnel.id)
+                        setSelectedWorkArea(null)
+                      }}
+                      onMouseEnter={(e) => {
+                        if (selectedTunnel !== tunnel.id) {
+                          e.currentTarget.style.background = "#f3f7fd"
+                        }
+                      }}
+                      onMouseLeave={(e) => {
+                        if (selectedTunnel !== tunnel.id) {
+                          e.currentTarget.style.background = "transparent"
+                        }
+                      }}
+                    >
+                      {tunnel.name}
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+
+          <div style={{
+            padding: "14px 24px",
+            background: step3Active && !step3Done ? "#fafcff" : "transparent",
+            opacity: step3Active ? 1 : 0.45,
+            pointerEvents: step3Active ? "auto" : "none",
+            transition: "all 0.2s",
+          }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: step3Done ? 6 : 10 }}>
+              <div style={{ display: "flex", alignItems: "center" }}>
+                <div
+                  style={{
+                    width: 22,
+                    height: 22,
+                    borderRadius: 6,
+                    background: step3Done ? "rgba(74,144,226,0.1)" : "rgba(74,144,226,0.15)",
+                    color: step3Done ? "#4a90e2" : "#4a90e2",
+                    fontSize: 12,
+                    fontWeight: 700,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    marginRight: 8,
+                  }}
+                >
+                  3
+                </div>
+                <span style={{ fontSize: 14, fontWeight: 600, color: "#333" }}>选择工区</span>
+              </div>
+              {step3Done && (
+                <div style={{
+                  fontSize: 13,
+                  color: "#357abd",
+                  background: "#e8f0fa",
+                  padding: "3px 10px",
+                  borderRadius: 4,
+                  cursor: "pointer",
+                  fontWeight: 500,
+                }}
+                  onClick={() => setSelectedWorkArea(null)}
+                >
+                  重新选择
+                </div>
+              )}
+            </div>
+            {step3Done ? (
+              <div style={{
+                padding: "10px 14px",
+                background: "linear-gradient(90deg, #e3edfa 0%, #eef5ff 100%)",
+                borderRadius: 6,
+                fontSize: 14,
+                color: "#357abd",
+                fontWeight: 500,
+                borderLeft: "3px solid #4a90e2",
+              }}>
+                {currentWorkArea?.name}
+              </div>
+            ) : !step3Active ? (
+              <div style={{
+                padding: "14px",
+                background: "#fafafa",
+                borderRadius: 6,
+                fontSize: 13,
+                color: "#bbb",
+                textAlign: "center",
+                border: "1px dashed #e5e5e5",
+              }}>
+                ↑ 请先完成上一步：选择分项工程
+              </div>
+            ) : (
+              <div style={{
+                maxHeight: 160,
+                overflowY: "auto",
+                padding: "4px",
+                background: "#fafbfc",
+                borderRadius: 8,
+              }}>
+                {!currentTunnel?.work_areas?.length ? (
+                  <div style={{ color: "#bbb", fontSize: 14, padding: "12px 16px", textAlign: "center" }}>暂无工区</div>
+                ) : (
+                  currentTunnel.work_areas.map((workArea) => (
+                    <div
+                      key={workArea.id}
+                      style={{
+                        padding: "10px 14px",
+                        borderRadius: 6,
+                        marginBottom: 4,
+                        cursor: "pointer",
+                        fontSize: 14,
+                        color: selectedWorkArea === workArea.id ? "#357abd" : "#444",
+                        background: selectedWorkArea === workArea.id ? "#e3edfa" : "transparent",
+                        fontWeight: selectedWorkArea === workArea.id ? 600 : 400,
+                        transition: "all 0.15s",
+                      }}
+                      onClick={() => setSelectedWorkArea(workArea.id)}
+                      onMouseEnter={(e) => {
+                        if (selectedWorkArea !== workArea.id) {
+                          e.currentTarget.style.background = "#f3f7fd"
+                        }
+                      }}
+                      onMouseLeave={(e) => {
+                        if (selectedWorkArea !== workArea.id) {
+                          e.currentTarget.style.background = "transparent"
+                        }
+                      }}
+                    >
+                      {workArea.name}
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
         </div>
 
-        <div style={{ padding: "18px", minWidth: 178, background: "#fff", borderRadius: "0 10px 10px 0", display: "flex", flexDirection: "column" }}>
-          <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 12 }}>选择工区</div>
-          <div style={{ flex: 1, overflowY: "auto", minHeight: 100, marginBottom: 16 }}>
-            {!selectedTunnel && <div style={{ color: "#bbb", marginTop: 10, fontSize: 14 }}>请先选择分项工程</div>}
-            {currentTunnel?.work_areas.map((workArea) => (
-              <div
-                key={workArea.id}
-                style={{
-                  padding: "8px 16px",
-                  borderRadius: 6,
-                  marginBottom: 6,
-                  cursor: "pointer",
-                  fontSize: 14,
-                  color: selectedWorkArea === workArea.id ? "#357abd" : "#333",
-                  background: selectedWorkArea === workArea.id ? "#e3edfa" : "transparent",
-                  fontWeight: selectedWorkArea === workArea.id ? 600 : 400,
-                }}
-                onClick={() => setSelectedWorkArea(workArea.id)}
-              >
-                {workArea.name}
-              </div>
-            ))}
+        <div style={{
+          padding: "16px 24px",
+          background: "#fafbfc",
+          borderTop: "1px solid #eef2f7",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+        }}>
+          <div style={{ fontSize: 12, color: "#888" }}>
+            {isSelectionComplete ? (
+              <span style={{ color: "#4a90e2", fontWeight: 500 }}>✓ 已完成选择，可进行下一步</span>
+            ) : (
+              <span>请按步骤完成以上选择</span>
+            )}
           </div>
-
-          <div style={{ textAlign: "right", marginTop: "auto" }}>
-            <button
-              style={{
-                padding: "6px 20px",
-                fontSize: 14,
-                borderRadius: 6,
-                background: isSelectionComplete ? "linear-gradient(90deg, #4a90e2 0%, #7a2de7 100%)" : "#ccc",
-                color: "#fff",
-                fontWeight: 600,
-                border: "none",
-                cursor: isSelectionComplete ? "pointer" : "not-allowed",
-              }}
-              disabled={!isSelectionComplete}
-              onClick={() => setShowInputModal(true)}
-            >
-              下一步：输入桩号
-            </button>
-          </div>
+          <button
+            style={{
+              padding: "9px 28px",
+              fontSize: 14,
+              borderRadius: 8,
+              background: isSelectionComplete ? "linear-gradient(90deg, #4a90e2 0%, #7a2de7 100%)" : "#d9d9d9",
+              color: "#fff",
+              fontWeight: 600,
+              border: "none",
+              cursor: isSelectionComplete ? "pointer" : "not-allowed",
+              boxShadow: isSelectionComplete ? "0 3px 10px rgba(74,144,226,0.3)" : "none",
+              transition: "all 0.2s",
+            }}
+            disabled={!isSelectionComplete}
+            onClick={() => setShowInputModal(true)}
+            onMouseEnter={(e) => {
+              if (isSelectionComplete) {
+                e.currentTarget.style.transform = "translateY(-1px)"
+                e.currentTarget.style.boxShadow = "0 5px 14px rgba(74,144,226,0.4)"
+              }
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.transform = "translateY(0)"
+              e.currentTarget.style.boxShadow = isSelectionComplete ? "0 3px 10px rgba(74,144,226,0.3)" : "none"
+            }}
+          >
+            下一步：输入桩号
+          </button>
         </div>
       </div>
 
