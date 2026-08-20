@@ -21,7 +21,7 @@ export interface SiteConditionParams {
 }
 
 export const initialSiteConditionParams: SiteConditionParams = {
-  stepHeight: '1.5',
+  stepHeight: '12',
   explosive: {
     type: 'emulsion',
     density: '1100',
@@ -30,7 +30,7 @@ export const initialSiteConditionParams: SiteConditionParams = {
   },
   mainHole: {
     diameter: '90',
-    chargeDiameter: '70',
+    chargeDiameter: '90',
     densityCoefficient: '1.25',
     drillingAngle: '90',
     unitConsumption: '',
