@@ -439,7 +439,6 @@ export default function SiteCondition() {
     { label: "周边孔炸药直径", value: perimeterHole.chargeDiameter },
     { label: "周边孔超深系数", value: perimeterHole.overDepthCoefficient },
     { label: "周边孔边坡倾角", value: perimeterHole.slopeAngle },
-    { label: "周边孔类型", value: perimeterHole.type },
     { label: "缓冲孔炮孔直径", value: bufferHole.diameter },
     { label: "缓冲孔炸药直径", value: bufferHole.chargeDiameter },
     { label: "缓冲孔超深系数", value: bufferHole.overDepthCoefficient },
@@ -769,10 +768,10 @@ export default function SiteCondition() {
                 label="类型"
                 value={perimeterHole.type}
                 onChange={(value) => setPerimeterHole({ ...perimeterHole, type: value })}
-                displayValue={perimeterHole.type === "presplit" ? "预裂" : perimeterHole.type === "smooth" ? "光面" : ""}
-                placeholder="请选择类型"
+                displayValue={perimeterHole.type === "presplit" ? "预裂" : perimeterHole.type === "smooth" ? "光面" : "不设置"}
                 displayLeft="calc(50% - 8px)"
                 options={[
+                  { value: "", label: "不设置" },
                   { value: "presplit", label: "预裂" },
                   { value: "smooth", label: "光面" },
                 ]}
