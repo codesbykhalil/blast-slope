@@ -20,13 +20,29 @@ export interface SiteConditionParams {
   bufferHole: Record<BufferHoleKey, string>
 }
 
+export const explosiveDefaultsByType: Record<string, Pick<SiteConditionParams['explosive'], 'density' | 'velocity' | 'heat'>> = {
+  emulsion: {
+    density: '1150',
+    velocity: '4500',
+    heat: '3200',
+  },
+  anfo: {
+    density: '900',
+    velocity: '3200',
+    heat: '3800',
+  },
+  exanfo: {
+    density: '920',
+    velocity: '3500',
+    heat: '3600',
+  },
+}
+
 export const initialSiteConditionParams: SiteConditionParams = {
   stepHeight: '15',
   explosive: {
     type: 'emulsion',
-    density: '1100',
-    velocity: '4100',
-    heat: '3200',
+    ...explosiveDefaultsByType.emulsion,
   },
   mainHole: {
     diameter: '90',

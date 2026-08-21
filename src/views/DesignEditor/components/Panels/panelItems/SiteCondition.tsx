@@ -13,7 +13,7 @@ import { useUserStore } from "~/store/userStore"
 import ProjectManager from "~/utils/projectManager"
 import { getProjectData, readStoredBlastLevel, syncProjectDataFromStores, updateProjectData } from "~/utils/projectDataManager"
 import { useAutoHoleStore } from "~/store/autoHoleStore"
-import { type SiteConditionParams, useSiteConditionStore } from "~/store/siteConditionStore"
+import { explosiveDefaultsByType, type SiteConditionParams, useSiteConditionStore } from "~/store/siteConditionStore"
 import {
   panelTitleStyle,
   panelTitleContainerStyle,
@@ -415,6 +415,14 @@ export default function SiteCondition() {
   const { stepHeight, explosive, mainHole, perimeterHole, bufferHole } = params
   const calculationText = storedCalculationText
   const blastLevelFromPage7 = getBlastLevel()
+  const handleExplosiveTypeChange = (value: string) => {
+    setExplosive({
+      ...explosive,
+      type: value,
+      ...(explosiveDefaultsByType[value] ?? {}),
+    })
+  }
+
   const requiredFields = [
     { label: "台阶高度", value: stepHeight },
     { label: "岩体可爆性等级", value: blastLevelFromPage7 },
@@ -704,7 +712,7 @@ export default function SiteCondition() {
               <NativeTableSelect
                 label="炸药类型"
                 value={explosive.type}
-                onChange={(value) => setExplosive({ ...explosive, type: value })}
+                onChange={handleExplosiveTypeChange}
                 displayValue={
                   explosive.type === "emulsion"
                     ? "乳化炸药"
