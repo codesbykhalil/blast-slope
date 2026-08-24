@@ -6,7 +6,7 @@ import AngleDoubleLeft from "~/components/Icons/common/AngleDoubleLeft"
 import { useStyletron } from "baseui"
 import useSetIsSidebarOpen from "~/hooks/useSetIsSidebarOpen"
 import { Select } from "baseui/select"
-import axios from "axios"
+import { recognizeRockImage, type RockRecognitionInputs } from "~/api/rockRecognition"
 import { useRockSpeciesStore } from "~/store/rockSpeciesStore"
 import Search from "~/components/Icons/toolbar/Search"
 import { Modal } from "baseui/modal"
@@ -32,6 +32,71 @@ interface SelectOption {
   id?: string | number;
 }
 
+interface RecognitionFieldConfig {
+  key: keyof RockRecognitionInputs;
+  label: string;
+  placeholder: string;
+  options: SelectOption[];
+}
+
+const UNKNOWN_OPTION: SelectOption = { label: "无法判断", id: "无法判断" }
+const MAX_RECOGNITION_IMAGE_SIZE = 20 * 1024 * 1024
+
+const recognitionFieldConfigs: RecognitionFieldConfig[] = [
+  {
+    key: "rock_shape",
+    label: "岩石形态",
+    placeholder: "请选择岩石形态",
+    options: [UNKNOWN_OPTION, { label: "块状，没有明显方向性", id: "块状，没有明显方向性" }, { label: "一层一层的，像千层饼", id: "一层一层的，像千层饼" }, { label: "像书页一样薄片状，能一片片剥开", id: "像书页一样薄片状，能一片片剥开" }, { label: "深浅颜色条带交替，像五花肉", id: "深浅颜色条带交替，像五花肉" }, { label: "含有贝壳、植物叶片等印痕或化石", id: "含有贝壳、植物叶片等印痕或化石" }],
+  },
+  {
+    key: "grain_size",
+    label: "颗粒粒径",
+    placeholder: "请选择颗粒粒径",
+    options: [UNKNOWN_OPTION, { label: "完全看不到颗粒，断面像瓷器或玻璃", id: "完全看不到颗粒，断面像瓷器或玻璃" }, { label: "像面粉 / 滑石粉（极细）", id: "像面粉 / 滑石粉（极细）" }, { label: "像细沙", id: "像细沙" }, { label: "像粗盐 / 白糖", id: "像粗盐 / 白糖" }, { label: "像米粒", id: "像米粒" }, { label: "像黄豆或更大", id: "像黄豆或更大" },{ label: "大小混杂，粗细不均", id: "大小混杂，粗细不均" }],
+  },
+  {
+    key: "surface_texture",
+    label: "表面纹理",
+    placeholder: "请选择表面纹理",
+    options: [UNKNOWN_OPTION, { label: "粗糙，像砂纸", id: "粗糙，像砂纸" }, { label: "颗粒感明显，但不太粗糙", id: "颗粒感明显，但不太粗糙" }, { label: "层理明显", id: "层理明显" }, { label: "细腻平滑", id: "细腻平滑" }, { label: "滑腻，像蜡或肥皂", id: "滑腻，像蜡或肥皂" }, { label: "玻璃感，断口光滑反光", id: "玻璃感，断口光滑反光" }, { label: "断口参差不齐，土状", id: "断口参差不齐，土状" }],
+  },
+  {
+    key: "hardness",
+    label: "硬度",
+    placeholder: "请选择硬度",
+    options: [UNKNOWN_OPTION, { label: "指甲能划动", id: "指甲能划动" }, { label: "硬币能划动，指甲划不动", id: "硬币能划动，指甲划不动" }, { label: "小刀能划动，硬币划不动", id: "小刀能划动，硬币划不动" }, { label: "小刀刻不动", id: "小刀刻不动" }],
+  },
+  {
+    key: "odor_after_wetting",
+    label: "湿水气味",
+    placeholder: "请选择湿水气味",
+    options: [UNKNOWN_OPTION, { label: "无明显气味", id: "无明显气味" }, { label: "泥腥味 / 土腥味", id: "泥腥味 / 土腥味" }, { label: "硫磺味 / 臭鸡蛋味", id: "硫磺味 / 臭鸡蛋味" }, { label: "油味 / 沥青味", id: "油味 / 沥青味" },{ label: "铁锈味 / 金属味", id: "铁锈味 / 金属味" }, { label: "霉味 / 腐殖味", id: "霉味 / 腐殖味" }],
+  },
+  {
+    key: "water_absorption",
+    label: "吸水性",
+    placeholder: "请选择吸水性",
+    options: [UNKNOWN_OPTION, { label: "滴一滴水，迅速被吸入", id: "滴一滴水，迅速被吸入" }, { label: "滴一滴水，缓慢渗入", id: "滴一滴水，缓慢渗入" }, { label: "滴一滴水，基本不吸水", id: "滴一滴水，基本不吸水" }, { label: "表面遇水变软、变黏或变泥", id: "表面遇水变软、变黏或变泥" }],
+  },
+  {
+    key: "knock_sound",
+    label: "敲击声",
+    placeholder: "请选择敲击声",
+    options: [UNKNOWN_OPTION, { label: "很清脆，像敲瓷器/玻璃", id: "很清脆，像敲瓷器/玻璃" }, { label: "较清脆", id: "较清脆" }, { label: "一般，既不清脆也不沉闷", id: "一般，既不清脆也不沉闷" }, { label: "较沉闷", id: "较沉闷" },{ label: "很沉闷，像敲木头或土块", id: "很沉闷，像敲木头或土块" }],
+  },
+  {
+    key: "fracture_luster",
+    label: "断口光泽",
+    placeholder: "请选择断口光泽",
+    options: [UNKNOWN_OPTION, { label: "金属光泽", id: "金属光泽" }, { label: "玻璃光泽", id: "玻璃光泽" }, { label: "油脂光泽", id: "油脂光泽" }, { label: "丝绸光泽", id: "丝绸光泽" }, { label: "土状无光泽", id: "土状无光泽" }],
+  },
+]
+
+const defaultRecognitionSelections = recognitionFieldConfigs.reduce((acc, field) => {
+  acc[field.key] = [UNKNOWN_OPTION]
+  return acc
+}, {} as Record<keyof RockRecognitionInputs, SelectOption[]>)
 // 下拉菜单通用样式
 const selectOverrides = {
   ControlContainer: {
@@ -142,6 +207,7 @@ export default function () {
   const inputFileRef = React.useRef<HTMLInputElement>(null)
   const [isPreviewOpen, setIsPreviewOpen] = React.useState(false)
   const [isDragOver, setIsDragOver] = React.useState(false)
+  const [recognitionSelections, setRecognitionSelections] = React.useState(defaultRecognitionSelections)
 
   // 使用持久化状态管理（sessionStorage）
   const {
@@ -186,7 +252,19 @@ export default function () {
     return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i]
   }
 
-  // 处理文件上传 - 使用全局request（注意：图片识别API使用独立服务器）
+  const getRecognitionInputs = (): RockRecognitionInputs => recognitionFieldConfigs.reduce((acc, field) => {
+    acc[field.key] = String(recognitionSelections[field.key]?.[0]?.id || recognitionSelections[field.key]?.[0]?.label || "无法判断")
+    return acc
+  }, {} as RockRecognitionInputs)
+
+  const handleRecognitionFieldChange = (key: keyof RockRecognitionInputs, value: any[]) => {
+    setRecognitionSelections((prev) => ({
+      ...prev,
+      [key]: value.length > 0 ? value as SelectOption[] : [UNKNOWN_OPTION],
+    }))
+  }
+
+  // 处理文件上传 - 调用后端代理的 Dify 岩样识别工作流
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     
@@ -198,6 +276,12 @@ export default function () {
 
     if (!file.type.startsWith('image/')) {
       setUploadStatus("请选择图片文件")
+      if (inputFileRef.current) inputFileRef.current.value = ""
+      return
+    }
+
+    if (file.size > MAX_RECOGNITION_IMAGE_SIZE) {
+      setUploadStatus("图片过大，请压缩到 20MB 以内")
       if (inputFileRef.current) inputFileRef.current.value = ""
       return
     }
@@ -216,30 +300,17 @@ export default function () {
     // 显示上传状态
     setUploadStatus("正在识别...")
 
-    // 构建 FormData，使用后端期望的字段名 myImg
-    const formData = new FormData()
-    formData.append('myImg', file)
-
     try {
-      // 图片识别API使用独立服务器，需要直接调用完整URL
-      // 直接使用 axios 而不是 request，因为外部 API 不支持 withCredentials
-      const response = await axios.post('http://212.64.29.33:1221/uploadImg', formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data'
-        },
-        timeout: 30000
-      })
-
-      // 处理图片识别结果
-      const analysisResult = response.data?.name
+      const result = await recognizeRockImage(file, getRecognitionInputs())
+      const analysisResult = result.rockName || result.rockNameZh || result.rawText
       
       if (analysisResult) {
-        console.log('识别结果:', analysisResult)
+        console.log('识别结果:', result)
         setSelectedRockType(analysisResult)
         setUploadStatus("识别成功！")
       } else {
         setUploadStatus("识别失败：未获取到结果")
-        console.error('识别失败：响应数据格式异常', response.data)
+        console.error('识别失败：响应数据格式异常', result)
       }
     } catch (error: any) {
       console.error('上传识别错误:', error)
@@ -391,6 +462,33 @@ export default function () {
               overrides={sidebarSelectOverrides}
             />
 
+            <Block $style={{
+              ...sectionTitleContainerStyle,
+              marginTop: "4px"
+            }}>
+              <span style={sectionTitleBarStyle}></span>
+              <span style={sectionTitleStyle}>识别辅助特征</span>
+            </Block>
+            <Block
+              $style={{
+                display: "grid",
+                gridTemplateColumns: "1fr 1fr",
+                gap: "10px",
+              }}
+            >
+              {recognitionFieldConfigs.map((field) => (
+                <Block key={field.key} $style={{ minWidth: 0 }}>
+                  <div style={{ ...hintStyle, marginBottom: "4px", color: "#666666" }}>{field.label}</div>
+                  <Select
+                    options={field.options}
+                    value={recognitionSelections[field.key]}
+                    placeholder={field.placeholder}
+                    onChange={({ value }) => handleRecognitionFieldChange(field.key, [...value])}
+                    overrides={sidebarSelectOverrides}
+                  />
+                </Block>
+              ))}
+            </Block>
             {/* 结果显示区域 */}
             <Block
               $style={{
